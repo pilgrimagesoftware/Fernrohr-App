@@ -74,7 +74,7 @@ Connecting a context asks too. The prompt names the context and the tunnel it is
 Showing a context in a window asks too, when only the asking agent has it connected. The prompt
 says that once a window shows it, every agent can use it without asking you. <kbd>Enter</kbd> allows it.
 
-You approve each agent separately. Another agent's approval never counts, and an agent that restarts asks again. When an agent exits, its connections close about 30 seconds later, unless one of your windows uses them too. If an agent reports that its session with Fernrohr has ended, restart the agent's MCP client.
+You approve each agent separately. Another agent's approval never counts, and an agent that restarts asks again. When an agent exits, its connections close about 30 seconds later, unless one of your windows uses them too. Some MCP clients, and gateways that serve Fernrohr's stdio server over HTTP, start that server anew for every request. While such a client or gateway keeps running, a connection it made stays open between its requests for up to 15 minutes without one, and only requests through that same client or gateway can use it. If an agent reports that its session with Fernrohr has ended, restart the agent's MCP client.
 
 Reads and navigation need no approval.
 

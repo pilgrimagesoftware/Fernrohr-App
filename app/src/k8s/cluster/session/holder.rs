@@ -29,8 +29,8 @@ impl AgentId {
 }
 
 /// An ended agent session's hold, kept only until its grace period ends
-/// (`mcp-connections` design decision 3). Unique and never reused, so no later
-/// session can claim it.
+/// (`mcp-connections` design decision 3). Unique and never reused; only a later
+/// session launched by the same running client can take it back (App#490).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LingerId(u64);
 
@@ -40,7 +40,7 @@ impl LingerId {
         self.0
     }
 
-    fn next() -> Self {
+    pub(super) fn next() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Self(NEXT.fetch_add(1, Ordering::Relaxed))
     }
@@ -54,7 +54,8 @@ pub enum Holder {
     /// An agent's MCP session, approved for the context or sharing a window's.
     Agent(AgentId),
     /// What an ended agent session's hold becomes: it keeps the connection open
-    /// until its grace period ends, and no session can claim it.
+    /// until its grace period ends. No session can use it; only a new session
+    /// from the same running client can take it back (App#490).
     Lingering(LingerId),
 }
 
@@ -71,11 +72,6 @@ impl From<AgentId> for Holder {
 }
 
 impl Holder {
-    /// A fresh lingering hold.
-    pub(super) fn lingering() -> Self {
-        Self::Lingering(LingerId::next())
-    }
-
     /// Whether this holder is a window.
     pub fn is_window(&self) -> bool {
         matches!(self, Self::Window(_))

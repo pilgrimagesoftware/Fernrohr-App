@@ -133,7 +133,7 @@ After approval it waits up to 20 seconds for the connection to settle. Returns `
 
 A denied, timed-out or abandoned request connects nothing.
 
-An agent's connections close about 30 seconds after the agent exits, unless a window holds them too. A restarted agent asks for approval again.
+An agent's connections close about 30 seconds after the agent exits, unless a window holds them too. A client or gateway that starts the MCP server for every request keeps its connections between requests, for up to 15 minutes without one, while it keeps running. A restarted agent asks for approval again.
 
 ## Tools that act after approval
 

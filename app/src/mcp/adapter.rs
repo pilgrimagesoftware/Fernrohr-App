@@ -44,10 +44,10 @@ pub(super) fn run() -> i32 {
             return 1;
         }
     };
-    let client = AppClient::new(EndpointPaths::default_location());
     // Taken before anything awaits, so a parent that exits during startup still
     // counts as a change.
     let parent = std::os::unix::process::parent_id();
+    let client = AppClient::new(EndpointPaths::default_location()).with_client_pid(parent);
     let ended = runtime.block_on(serve(
         client,
         rmcp::transport::stdio(),

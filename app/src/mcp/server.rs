@@ -25,7 +25,7 @@ use crate::consts::{
     MCP_HANDSHAKE_TIMEOUT, MCP_MAX_CONNECTIONS, MCP_MAX_REPLY_BYTES, MCP_MAX_REQUEST_BYTES,
     MCP_MAX_SESSIONS, MCP_SESSION_GRACE,
 };
-use crate::k8s::cluster::session::{AgentId, LiveAgents};
+use crate::k8s::cluster::session::{AgentId, ClientProcess, LiveAgents};
 use gpui_kit::{App, Global};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -263,8 +263,12 @@ async fn serve_connection(stream: UnixStream, state: &ServerState, slot: OwnedSe
     };
     let started = Instant::now();
     let (label, reply) = match request {
-        Request::OpenSession { client_name } => {
-            return serve_session(client_name, reader, writer, state, slot).await;
+        Request::OpenSession {
+            client_name,
+            client_pid,
+        } => {
+            let client = client_pid.and_then(ClientProcess::new);
+            return serve_session(client_name, client, reader, writer, state, slot).await;
         }
         Request::ListTools { session } => ("tools/list".to_string(), list_tools(state, &session)),
         Request::CallTool {
@@ -385,6 +389,7 @@ async fn refuse_session(writer: &mut tokio::net::unix::OwnedWriteHalf, error: To
 /// the adapter closes it - which ends the session.
 async fn serve_session(
     client_name: Option<String>,
+    client: Option<ClientProcess>,
     mut reader: OwnedReadHalf,
     mut writer: tokio::net::unix::OwnedWriteHalf,
     state: &ServerState,
@@ -418,7 +423,7 @@ async fn serve_session(
     let _ = state
         .context
         .foreground
-        .run(move |cx| LiveAgents::open(cx, agent, name))
+        .run(move |cx| LiveAgents::open_for(cx, agent, name, client))
         .await;
     // Never the identifier, nor the self-reported name: the in-app handle only.
     log::info!(target: LOG_TARGET, "session opened agent={agent:?}");

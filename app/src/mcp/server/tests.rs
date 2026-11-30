@@ -34,6 +34,7 @@ async fn open_session(server: &TestServer, client_name: Option<&str>) -> (Sessio
     assert_eq!(reply, Some(HelloReply::Accepted));
     let open = Request::OpenSession {
         client_name: client_name.map(str::to_string),
+        client_pid: None,
     };
     frame::write(&mut stream, &open, MCP_MAX_REQUEST_BYTES)
         .await
@@ -127,7 +128,10 @@ async fn a_refused_handshake_gets_no_request_served() {
     let server = TestServer::start(temp_endpoint_paths(), echo_tool_registry());
     let (_, mut stream) = handshake(&server, hello_with("wrong")).await;
     // The app has closed its end: a request goes nowhere and nothing answers.
-    let open = Request::OpenSession { client_name: None };
+    let open = Request::OpenSession {
+        client_name: None,
+        client_pid: None,
+    };
     let _ = frame::write(&mut stream, &open, MCP_MAX_REQUEST_BYTES).await;
     assert!(matches!(
         frame::read::<Reply>(&mut stream, MCP_MAX_REPLY_BYTES).await,

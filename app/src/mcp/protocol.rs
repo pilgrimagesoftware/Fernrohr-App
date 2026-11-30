@@ -28,7 +28,7 @@ use std::io;
 use std::path::Path;
 
 /// The version of the shapes in this module.
-pub(super) const PROTOCOL_VERSION: u32 = 2;
+pub(super) const PROTOCOL_VERSION: u32 = 3;
 
 /// The adapter's opening message.
 #[derive(Debug, Serialize, Deserialize)]
@@ -62,9 +62,13 @@ pub(super) enum Rejection {
 pub(super) enum Request {
     /// Opens the adapter's session, carrying the name its MCP client reported
     /// in `initialize`, if any. Self-reported: a label, never an identity.
+    /// `client_pid` is the process that launched the adapter, so a client that
+    /// starts an adapter per request keeps its connections (App#490).
     OpenSession {
         #[serde(default)]
         client_name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        client_pid: Option<u32>,
     },
     ListTools {
         session: SessionId,
@@ -187,6 +191,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(Request::OpenSession {
                 client_name: Some("assistant".into()),
+                client_pid: None,
             })
             .unwrap(),
             json!({"method": "open_session", "client_name": "assistant"})

@@ -23,7 +23,7 @@ use gpui_kit::*;
 /// What the window says when no context is connected.
 pub(super) const EMPTY_TEXT: &str = "No context is connected";
 /// The row note for a connection only an ended agent session still holds.
-pub(super) const LINGERING_TEXT: &str = "Kept open briefly after an agent's session ended";
+pub(super) const LINGERING_TEXT: &str = "Kept open after an agent's session ended";
 
 /// The tooltips of the row buttons.
 pub(super) const OPEN_TOOLTIP: &str = "Open in window";

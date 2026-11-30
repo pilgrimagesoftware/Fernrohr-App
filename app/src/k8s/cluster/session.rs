@@ -26,9 +26,9 @@ mod registry;
 #[cfg(test)]
 mod test_support;
 
-pub use holder::{AgentId, Holder};
+pub use holder::{AgentId, Holder, LingerId};
 pub(crate) use kind_scope::{KindSubscription, NamespaceFollow};
-pub use live_agents::LiveAgents;
+pub use live_agents::{ClientProcess, LiveAgents};
 pub(crate) use pods_scope::PodsFollow;
 pub use registry::ClusterRegistry;
 

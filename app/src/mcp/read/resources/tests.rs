@@ -388,3 +388,106 @@ async fn an_agent_still_reads_after_every_window_closes(cx: &mut TestAppContext)
     listed.sort();
     assert_eq!(listed, ["api", "db", "web"]);
 }
+
+/// What the client's sessions in App#490's tests share: a connected `dev` with
+/// three pods, held by nothing yet. Keep the cluster for the test's length.
+fn connected_dev(cx: &mut TestAppContext) -> (ToolContext, FakeCluster) {
+    let tools = crate::mcp::read::test_support::tools(cx, &["dev"]);
+    let (cluster, client) = FakeCluster::start(cx);
+    for (namespace, name) in [("team-a", "api"), ("team-a", "web"), ("team-b", "db")] {
+        cluster.apply("/api/v1", "pods", pod(namespace, name));
+    }
+    crate::mcp::read::test_support::open_unheld(
+        cx,
+        "dev",
+        ConnectionState::Connected(client),
+        Some(kinds()),
+    );
+    (tools, cluster)
+}
+
+/// `tools` as `agent`'s session sees them.
+fn as_agent(tools: &ToolContext, agent: crate::k8s::cluster::session::AgentId) -> ToolContext {
+    ToolContext {
+        caller: Some(crate::mcp::session::Caller {
+            agent,
+            client_name: None,
+        }),
+        ..tools.clone()
+    }
+}
+
+/// A session from `client` that holds `dev`, as `connect_context` leaves it,
+/// and has ended.
+fn connected_then_ended(
+    cx: &mut TestAppContext,
+    client: Option<crate::k8s::cluster::session::ClientProcess>,
+) {
+    use crate::k8s::cluster::session::{AgentId, ClusterRegistry, LiveAgents};
+    let first = AgentId::next();
+    cx.update(|cx| {
+        LiveAgents::open_for(cx, first, None, client);
+        assert!(ClusterRegistry::hold(cx, "dev", first));
+        LiveAgents::end(cx, first, crate::consts::MCP_SESSION_GRACE);
+    });
+}
+
+/// App#490: a client behind a gateway that starts an adapter per request ends
+/// its session after `connect_context`. Its next session - launched by the same,
+/// still running process - reads the context without connecting again.
+#[gpui_kit::test]
+async fn a_clients_next_session_reads_what_its_last_one_connected(cx: &mut TestAppContext) {
+    use crate::k8s::cluster::session::{AgentId, ClientProcess, LiveAgents};
+    let (tools, _cluster) = connected_dev(cx);
+    // This test process: a client that is certainly still running.
+    let client = ClientProcess::new(std::process::id());
+    connected_then_ended(cx, client);
+
+    let next = AgentId::next();
+    cx.update(|cx| LiveAgents::open_for(cx, next, None, client));
+    let output = call(
+        cx,
+        &as_agent(&tools, next),
+        "list_resources",
+        json!({"context": "dev", "kind": "pod"}),
+    )
+    .await
+    .expect("the same client's next session reads the context");
+    let mut listed = names(&output.content);
+    listed.sort();
+    assert_eq!(listed, ["api", "db", "web"]);
+}
+
+/// App#490 keeps `mcp-connections` Security 6: an ended session's hold goes
+/// only to the client that launched it, never to another one or to a client
+/// that reported none; and a client that has exited takes nothing back.
+#[gpui_kit::test]
+async fn an_ended_sessions_hold_goes_to_no_other_client(cx: &mut TestAppContext) {
+    use crate::k8s::cluster::session::{AgentId, ClientProcess, LiveAgents};
+    let (tools, _cluster) = connected_dev(cx);
+    connected_then_ended(cx, ClientProcess::new(std::process::id()));
+    // An id no process has: a launcher that has exited.
+    connected_then_ended(cx, ClientProcess::new(i32::MAX as u32));
+
+    for (other, label) in [
+        (None, "a client that reported no launcher"),
+        (
+            ClientProcess::new(i32::MAX as u32),
+            "a client that has exited",
+        ),
+    ] {
+        let agent = AgentId::next();
+        cx.update(|cx| LiveAgents::open_for(cx, agent, None, other));
+        let result = call(
+            cx,
+            &as_agent(&tools, agent),
+            "list_resources",
+            json!({"context": "dev", "kind": "pod"}),
+        )
+        .await;
+        assert!(
+            matches!(result, Err(ToolError::Disconnected { .. })),
+            "{label}: {result:?}"
+        );
+    }
+}
