@@ -20,7 +20,7 @@ use crate::k8s::cluster::context_health::ContextHealth;
 use crate::k8s::cluster::discovery::{DiscoveredKind, discover_kinds};
 use crate::k8s::cluster::discovery_registry::DiscoveryRegistry;
 use crate::k8s::cluster::kubeconfig;
-use crate::k8s::cluster::session::{AgentId, ClusterRegistry, Holder};
+use crate::k8s::cluster::session::{AgentId, ClusterRegistry, Holder, LiveAgents};
 use gpui_kit::App;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -159,15 +159,31 @@ pub(super) fn caller_agent(tools: &ToolContext) -> Option<AgentId> {
 }
 
 /// Whether `agent` may use `context` (`mcp-connections` Security 6): a user
-/// window holds it, or `agent`'s own session does. Another agent's hold, or a
-/// lingering one, grants nothing.
+/// window holds it, its own session does, or its client does
+/// ([`client_holds`]). Another client's hold grants nothing.
 pub(super) fn accessible(cx: &App, context: &str, agent: Option<AgentId>) -> bool {
+    let holders = ClusterRegistry::holders(cx, context);
+    holders.iter().any(|holder| match (holder, agent) {
+        (Holder::Window(_), _) => true,
+        (Holder::Agent(holder), Some(agent)) => *holder == agent,
+        (Holder::Agent(_) | Holder::Lingering(_), None) | (Holder::Lingering(_), Some(_)) => false,
+    }) || agent.is_some_and(|agent| client_holds(cx, context, agent))
+}
+
+/// Whether `agent`'s client holds `context` for all its sessions: a hold the
+/// user allowed until that client exits, held by another of its live sessions
+/// or lingering for it (App#490: a client behind a per-request gateway has a
+/// session per call). A hold allowed for one session grants its siblings
+/// nothing.
+pub(super) fn client_holds(cx: &App, context: &str, agent: AgentId) -> bool {
     ClusterRegistry::holders(cx, context)
         .iter()
         .any(|holder| match holder {
-            Holder::Window(_) => true,
-            Holder::Agent(holder) => Some(*holder) == agent,
-            Holder::Lingering(_) => false,
+            Holder::Window(_) => false,
+            Holder::Agent(holder) => {
+                *holder != agent && LiveAgents::shares_hold(cx, *holder, agent, context)
+            }
+            Holder::Lingering(hold) => LiveAgents::may_take(cx, *hold, agent),
         })
 }
 

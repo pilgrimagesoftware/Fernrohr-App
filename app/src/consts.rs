@@ -351,8 +351,16 @@ pub(crate) const MCP_MAX_SESSIONS: usize = 8;
 
 /// `mcp-connections` design decision 3: how long an ended MCP session's
 /// connections stay open, ownerless, before they're released. Only delays the
-/// disconnect - nothing can claim them meanwhile (Security 2).
+/// disconnect - nothing can claim them meanwhile (Security 2), unless the
+/// session's client still runs ([`MCP_CLIENT_IDLE_LINGER`]).
 pub(crate) const MCP_SESSION_GRACE: Duration = Duration::from_secs(30);
+
+/// App#490: how long an ended MCP session's connections stay open while the
+/// process that launched its adapter still runs, for that client's next
+/// session to take back. A client behind a gateway that starts an adapter per
+/// request ends a session after every call, so this is how long it may sit
+/// idle between calls before a context it connected closes.
+pub(crate) const MCP_CLIENT_IDLE_LINGER: Duration = Duration::from_secs(15 * 60);
 
 /// `agent-mcp`: how many objects `list_resources` returns in one page when
 /// the client doesn't say, and the most it may ask for - a page, not a whole

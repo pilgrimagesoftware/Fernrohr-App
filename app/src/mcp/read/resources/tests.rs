@@ -388,3 +388,5 @@ async fn an_agent_still_reads_after_every_window_closes(cx: &mut TestAppContext)
     listed.sort();
     assert_eq!(listed, ["api", "db", "web"]);
 }
+
+mod client_sessions;

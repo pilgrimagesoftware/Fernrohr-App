@@ -1,0 +1,127 @@
+//! App#490's two approval scopes through `connect_context`: allowed for the
+//! asking session (the default), a sibling or later session of the same
+//! client asks again; allowed until the client exits, the client's sessions
+//! use it without asking. The second choice is offered only for a client the
+//! kernel named.
+
+use super::{connect, content, known, staging};
+use crate::consts::MCP_SESSION_GRACE;
+use crate::k8s::cluster::connection::ConnectionState;
+use crate::k8s::cluster::session::{AgentId, ClientProcess, LiveAgents};
+use crate::mcp::approval::Asking;
+use crate::mcp::approval::scripted::{Script, Scripted};
+use crate::mcp::navigate::test_support::{Harness, workspace};
+use crate::mcp::session::Caller;
+use crate::mcp::tools::ToolContext;
+use gpui_kit::TestAppContext;
+use serde_json::json;
+use std::sync::Arc;
+
+/// A live session of `client`, its questions answered by `script`.
+fn session_of(
+    cx: &mut TestAppContext,
+    h: &Harness,
+    client: Option<ClientProcess>,
+    script: Script,
+) -> (ToolContext, Arc<Scripted>, AgentId) {
+    let user = Scripted::new(script);
+    let agent = AgentId::next();
+    cx.update(|cx| LiveAgents::open_for(cx, agent, None, client));
+    let tools = ToolContext {
+        approvals: user.gate(),
+        caller: Some(Caller {
+            agent,
+            client_name: None,
+        }),
+        ..h.tools.clone()
+    };
+    (tools, user, agent)
+}
+
+fn end(cx: &mut TestAppContext, agent: AgentId) {
+    cx.update(|cx| LiveAgents::end(cx, agent, MCP_SESSION_GRACE));
+}
+
+/// This test process: a client that is certainly still running.
+fn running_client() -> Option<ClientProcess> {
+    ClientProcess::of(std::process::id())
+}
+
+#[gpui_kit::test]
+async fn allowed_for_the_session_its_clients_other_sessions_ask_again(cx: &mut TestAppContext) {
+    let h = known(cx);
+    let _ = workspace(cx, &["dev"]);
+    staging(cx, ConnectionState::Connected(h.client.clone()));
+    let client = running_client();
+
+    let (first, first_user, first_agent) = session_of(cx, &h, client, Script::Allow);
+    content(connect(cx, &first, "staging").await);
+    assert_eq!(
+        first_user.asked()[0].asking,
+        Asking::Connect { for_client: true },
+        "both choices offered for a known client"
+    );
+
+    let (parallel, parallel_user, _) = session_of(cx, &h, client, Script::Allow);
+    content(connect(cx, &parallel, "staging").await);
+    assert_eq!(parallel_user.asked().len(), 1, "a sibling session asks");
+
+    end(cx, first_agent);
+    let (later, later_user, _) = session_of(cx, &h, client, Script::Deny);
+    assert!(connect(cx, &later, "staging").await.is_err());
+    assert_eq!(later_user.asked().len(), 1, "a later session asks");
+}
+
+#[gpui_kit::test]
+async fn allowed_until_the_client_exits_its_sessions_ask_nothing(cx: &mut TestAppContext) {
+    let h = known(cx);
+    let _ = workspace(cx, &["dev"]);
+    staging(cx, ConnectionState::Connected(h.client.clone()));
+    let client = running_client();
+
+    let (first, _, first_agent) = session_of(cx, &h, client, Script::AllowForClient);
+    content(connect(cx, &first, "staging").await);
+
+    let (parallel, parallel_user, parallel_agent) = session_of(cx, &h, client, Script::Deny);
+    let output = content(connect(cx, &parallel, "staging").await);
+    assert_eq!(output["already_open"], json!(true));
+    assert!(
+        parallel_user.asked().is_empty(),
+        "a sibling session asks nothing"
+    );
+
+    end(cx, first_agent);
+    end(cx, parallel_agent);
+    let (later, later_user, _) = session_of(cx, &h, client, Script::Deny);
+    let output = content(connect(cx, &later, "staging").await);
+    assert_eq!(output["already_open"], json!(true));
+    assert!(
+        later_user.asked().is_empty(),
+        "a later session asks nothing"
+    );
+
+    // Another client still asks.
+    let (other, other_user, _) = session_of(cx, &h, None, Script::Deny);
+    assert!(connect(cx, &other, "staging").await.is_err());
+    assert_eq!(other_user.asked().len(), 1);
+}
+
+/// With no client named, only "for this session" is offered - and an answer
+/// that wasn't offered grants no more than that.
+#[gpui_kit::test]
+async fn an_unknown_client_is_offered_this_session_only(cx: &mut TestAppContext) {
+    let h = known(cx);
+    let _ = workspace(cx, &["dev"]);
+    staging(cx, ConnectionState::Connected(h.client.clone()));
+
+    let (tools, user, agent) = session_of(cx, &h, None, Script::AllowForClient);
+    content(connect(cx, &tools, "staging").await);
+    assert_eq!(
+        user.asked()[0].asking,
+        Asking::Connect { for_client: false }
+    );
+    assert!(
+        cx.update(|cx| LiveAgents::client(cx, agent)).is_none(),
+        "no client to hold it for"
+    );
+}

@@ -78,41 +78,76 @@ impl ClusterRegistry {
 
     /// What `agent`'s MCP session ending does (`mcp-connections` design decision
     /// 3): each of its holds becomes a [`Holder::Lingering`] that keeps the
-    /// connection open for `grace`, then is released. No session can claim a
-    /// lingering hold, so a restarted client asks for approval again; the grace
-    /// period only spares the cluster a redial if the user approves it in time.
-    pub fn linger_agent(cx: &mut App, agent: AgentId, grace: std::time::Duration) {
+    /// connection open for `grace`, then is released. Returns the lingering
+    /// holds. No session can use one, so a restarted client asks for approval
+    /// again; the grace period only spares the cluster a redial if the user
+    /// approves it in time.
+    #[cfg(test)]
+    pub fn linger_agent(cx: &mut App, agent: AgentId, grace: std::time::Duration) -> Vec<LingerId> {
+        Self::linger_agent_by(cx, agent, |_| grace)
+            .into_iter()
+            .map(|(_, hold)| hold)
+            .collect()
+    }
+
+    /// [`Self::linger_agent`], each hold for its own context's `grace`:
+    /// [`LiveAgents`] keeps a hold allowed until the client exits for longer,
+    /// for that client's next session to take back (App#490). Returns each
+    /// lingering hold with its context.
+    pub(super) fn linger_agent_by(
+        cx: &mut App,
+        agent: AgentId,
+        grace: impl Fn(&str) -> std::time::Duration,
+    ) -> Vec<(String, LingerId)> {
         if !cx.has_global::<Self>() {
-            return;
+            return Vec::new();
         }
-        let lingering: Vec<Holder> = cx
+        let lingering: Vec<(String, LingerId)> = cx
             .global_mut::<Self>()
             .sessions
-            .values_mut()
-            .filter_map(|session| {
+            .iter_mut()
+            .filter_map(|(context, session)| {
                 if !session.holders.remove(&Holder::Agent(agent)) {
                     return None;
                 }
-                let hold = Holder::lingering();
-                session.holders.insert(hold);
-                Some(hold)
+                let id = LingerId::next();
+                session.holders.insert(Holder::Lingering(id));
+                Some((context.clone(), id))
             })
             .collect();
-        if lingering.is_empty() {
+        for (context, hold) in &lingering {
+            let (hold, grace) = (*hold, grace(context));
+            // Detached on purpose: the timer owns only the id, and releasing
+            // one that something else already dropped (the session's last
+            // window disconnecting it, or a new session taking it back) is a
+            // no-op.
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(grace).await;
+                cx.update(|cx| {
+                    LiveAgents::forget_lingering(cx, &[hold]);
+                    Self::release_everywhere(cx, Holder::Lingering(hold));
+                });
+            })
+            .detach();
+        }
+        lingering
+    }
+
+    /// Hands the lingering `holds` to `agent`: each becomes `agent`'s own hold,
+    /// on whichever context it keeps open. A hold already released is skipped.
+    /// Only [`LiveAgents::open_for`] calls this, for client-scoped holds the
+    /// same client's earlier session left (App#490).
+    pub(super) fn reclaim(cx: &mut App, holds: &[LingerId], agent: AgentId) {
+        if holds.is_empty() || !cx.has_global::<Self>() {
             return;
         }
-        // Detached on purpose: the timer owns only the ids, and releasing one
-        // that something else already dropped (the session's last window
-        // disconnecting it, say) is a no-op.
-        cx.spawn(async move |cx| {
-            cx.background_executor().timer(grace).await;
-            cx.update(|cx| {
-                for hold in lingering {
-                    Self::release_everywhere(cx, hold);
+        for session in cx.global_mut::<Self>().sessions.values_mut() {
+            for hold in holds {
+                if session.holders.remove(&Holder::Lingering(*hold)) {
+                    session.holders.insert(Holder::Agent(agent));
                 }
-            });
-        })
-        .detach();
+            }
+        }
     }
 
     /// Releases every holder of `context_name` - windows, agents and lingering

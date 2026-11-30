@@ -1,4 +1,17 @@
 
+## 0.21.0 - 2026-11-30
+
+### <!-- 0 -->🚀 Features
+- Let the user choose a connection's scope: this session or this client
+
+
+### <!-- 1 -->🐛 Bug Fixes
+- Keep a client's connections across its per-request sessions
+- Read a session's client from the kernel; share holds across its sessions
+- Keep a three-button confirmation's buttons inside the dialog
+
+
+
 ## 0.20.0 - 2026-11-26
 
 ### <!-- 0 -->🚀 Features
