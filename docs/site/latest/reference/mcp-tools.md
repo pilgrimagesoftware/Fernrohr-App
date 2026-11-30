@@ -117,7 +117,7 @@ Returns `name` and `placeholders`: a list of objects with the `context` each pla
 
 ### connect_context
 
-Connects a kubeconfig context for the agent that asks, after you approve it in the app. No window opens for it, and closing your windows doesn't disconnect it while the agent is running. A context one of your windows already holds needs no approval: the agent shares that connection, and the window comes forward if it's the frontmost one. Each agent is approved on its own: a context another agent connected still asks you before this one can use it. A name that isn't in the kubeconfig is an unknown-context error, and nothing is asked.
+Connects a kubeconfig context for the agent that asks, after you approve it in the app. No window opens for it, and closing your windows doesn't disconnect it while the agent is running. A context one of your windows already holds needs no approval: the agent shares that connection, and the window comes forward if it's the frontmost one. Each agent is approved on its own: a context another agent connected still asks you before this one can use it. You allow a connection for the asking session, or until its MCP client exits, which lets every session of that client use it without asking (see [Approve actions and connections]({{ '/latest/agents/' | relative_url }}#approve-actions-and-connections)). A name that isn't in the kubeconfig is an unknown-context error, and nothing is asked.
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|
@@ -133,7 +133,7 @@ After approval it waits up to 20 seconds for the connection to settle. Returns `
 
 A denied, timed-out or abandoned request connects nothing.
 
-An agent's connections close about 30 seconds after the agent exits, unless a window holds them too. A client or gateway that starts the MCP server for every request keeps its connections between requests, for up to 15 minutes without one, while it keeps running. A restarted agent asks for approval again.
+A connection allowed for a session closes about 30 seconds after that session ends, unless a window holds it too. One allowed until the client exits stays open between that client's requests for up to 15 minutes without one, while the client keeps running. A restarted agent asks for approval again.
 
 ## Tools that act after approval
 

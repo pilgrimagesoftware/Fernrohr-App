@@ -7,9 +7,10 @@ use crate::consts::MCP_CLIENT_IDLE_LINGER;
 /// `agent-mcp` "Client exits" and App#490, end to end over the socket: a
 /// session holds a context (as `connect_context` does), its adapter goes away,
 /// and the hold lingers on the app's main thread. The adapter here is this test
-/// process, so its launcher - the test runner - keeps running: a new adapter it
-/// launches takes the hold back without asking, and once that one ends too the
-/// hold lingers for the client's idle time, then goes.
+/// process, so its launcher - the test runner - keeps running. Held as a hold
+/// allowed until the client exits: a new adapter it launches takes the hold
+/// back without asking, and once that one ends too the hold lingers for the
+/// client's idle time, then goes.
 #[gpui_kit::test]
 async fn an_ended_sessions_holds_linger_for_its_client_then_go(cx: &mut gpui_kit::TestAppContext) {
     use crate::k8s::cluster::connection::ConnectionState;
@@ -27,9 +28,13 @@ async fn an_ended_sessions_holds_linger_for_its_client_then_go(cx: &mut gpui_kit
         spec("hold_demo"),
         |_: Value, context: ToolContext| async move {
             let agent = context.caller.expect("called in a session").agent;
+            // As connect_context leaves a hold allowed until the client exits.
             context
                 .foreground
-                .run(move |cx| ClusterRegistry::hold(cx, "demo", agent))
+                .run(move |cx| {
+                    ClusterRegistry::hold(cx, "demo", agent);
+                    LiveAgents::hold_for_client(cx, agent, "demo");
+                })
                 .await?;
             Ok(ToolOutput::new(Map::new()))
         },

@@ -159,20 +159,31 @@ pub(super) fn caller_agent(tools: &ToolContext) -> Option<AgentId> {
 }
 
 /// Whether `agent` may use `context` (`mcp-connections` Security 6): a user
-/// window holds it, or `agent`'s own client does - its own session, another
-/// live session the same running client launched, or a lingering hold kept for
-/// that client (App#490: a client behind a per-request gateway has a session
-/// per call). Another client's hold grants nothing.
+/// window holds it, its own session does, or its client does
+/// ([`client_holds`]). Another client's hold grants nothing.
 pub(super) fn accessible(cx: &App, context: &str, agent: Option<AgentId>) -> bool {
+    let holders = ClusterRegistry::holders(cx, context);
+    holders.iter().any(|holder| match (holder, agent) {
+        (Holder::Window(_), _) => true,
+        (Holder::Agent(holder), Some(agent)) => *holder == agent,
+        (Holder::Agent(_) | Holder::Lingering(_), None) | (Holder::Lingering(_), Some(_)) => false,
+    }) || agent.is_some_and(|agent| client_holds(cx, context, agent))
+}
+
+/// Whether `agent`'s client holds `context` for all its sessions: a hold the
+/// user allowed until that client exits, held by another of its live sessions
+/// or lingering for it (App#490: a client behind a per-request gateway has a
+/// session per call). A hold allowed for one session grants its siblings
+/// nothing.
+pub(super) fn client_holds(cx: &App, context: &str, agent: AgentId) -> bool {
     ClusterRegistry::holders(cx, context)
         .iter()
-        .any(|holder| match (holder, agent) {
-            (Holder::Window(_), _) => true,
-            (Holder::Agent(holder), Some(agent)) => {
-                *holder == agent || LiveAgents::same_client(cx, *holder, agent)
+        .any(|holder| match holder {
+            Holder::Window(_) => false,
+            Holder::Agent(holder) => {
+                *holder != agent && LiveAgents::shares_hold(cx, *holder, agent, context)
             }
-            (Holder::Lingering(hold), Some(agent)) => LiveAgents::may_take(cx, *hold, agent),
-            (Holder::Agent(_) | Holder::Lingering(_), None) => false,
+            Holder::Lingering(hold) => LiveAgents::may_take(cx, *hold, agent),
         })
 }
 

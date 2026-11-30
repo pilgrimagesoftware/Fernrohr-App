@@ -71,10 +71,15 @@ Every action opens a confirmation in Fernrohr. It names the action, context, nam
 
 Connecting a context asks too. The prompt names the context and the tunnel it is bound to, with the tunnel's kind, and says the agent will be able to read it. Connecting changes nothing in the cluster and disconnecting undoes it, so <kbd>Enter</kbd> allows it. A denied or unanswered request connects nothing and starts no tunnel or sign-in.
 
+The prompt offers two ways to allow a connection:
+
+- **Allow for this session** (<kbd>Enter</kbd>, the default) lets only the asking session use the connection. Another session asks again, even one from the same agent, and the connection closes about 30 seconds after the session ends.
+- **Allow until this client exits** (<kbd>⌘↵</kbd>, <kbd>Ctrl</kbd><kbd>Enter</kbd> off macOS) lets every session the same MCP client starts use the connection without asking, until that client exits. Choose it for a client or gateway that starts Fernrohr's MCP server anew for every request, such as `supergateway` serving it over HTTP: with **Allow for this session**, each of its requests would be a new session and would ask again. Everything behind one gateway counts as one client. Fernrohr offers this choice only when it can tell which process started the agent's MCP server.
+
 Showing a context in a window asks too, when only the asking agent has it connected. The prompt
 says that once a window shows it, every agent can use it without asking you. <kbd>Enter</kbd> allows it.
 
-You approve each agent separately. Another agent's approval never counts, and an agent that restarts asks again. When an agent exits, its connections close about 30 seconds later, unless one of your windows uses them too. Some MCP clients, and gateways that serve Fernrohr's stdio server over HTTP, start that server anew for every request. While such a client or gateway keeps running, a connection it made stays open between its requests for up to 15 minutes without one, and only requests through that same client or gateway can use it. If an agent reports that its session with Fernrohr has ended, restart the agent's MCP client.
+You approve each agent separately. Another agent's approval never counts, and an agent that restarts asks again. When an agent exits, its connections close about 30 seconds later, unless one of your windows uses them too. A connection you allowed until the client exits stays open between that client's requests for up to 15 minutes without one, while the client keeps running, and only that client's sessions can use it. If an agent reports that its session with Fernrohr has ended, restart the agent's MCP client.
 
 Reads and navigation need no approval.
 

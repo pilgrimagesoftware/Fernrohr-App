@@ -39,19 +39,53 @@ fn as_agent(tools: &ToolContext, agent: crate::k8s::cluster::session::AgentId) -
     }
 }
 
-/// A session from `client` that holds `dev`, as `connect_context` leaves it,
-/// and has ended.
+/// A live session from `client` that holds `dev`, as `connect_context` leaves
+/// it: allowed until the client exits when `for_client`, else for itself.
+fn connected(
+    cx: &mut TestAppContext,
+    client: Option<crate::k8s::cluster::session::ClientProcess>,
+    for_client: bool,
+) -> crate::k8s::cluster::session::AgentId {
+    use crate::k8s::cluster::session::{AgentId, ClusterRegistry, LiveAgents};
+    let agent = AgentId::next();
+    cx.update(|cx| {
+        LiveAgents::open_for(cx, agent, None, client);
+        assert!(ClusterRegistry::hold(cx, "dev", agent));
+        if for_client {
+            LiveAgents::hold_for_client(cx, agent, "dev");
+        }
+    });
+    agent
+}
+
+/// [`connected`] allowed until the client exits, then ended.
 fn connected_then_ended(
     cx: &mut TestAppContext,
     client: Option<crate::k8s::cluster::session::ClientProcess>,
 ) {
-    use crate::k8s::cluster::session::{AgentId, ClusterRegistry, LiveAgents};
-    let first = AgentId::next();
+    let agent = connected(cx, client, true);
+    end(cx, agent);
+}
+
+fn end(cx: &mut TestAppContext, agent: crate::k8s::cluster::session::AgentId) {
     cx.update(|cx| {
-        LiveAgents::open_for(cx, first, None, client);
-        assert!(ClusterRegistry::hold(cx, "dev", first));
-        LiveAgents::end(cx, first, crate::consts::MCP_SESSION_GRACE);
+        crate::k8s::cluster::session::LiveAgents::end(cx, agent, crate::consts::MCP_SESSION_GRACE)
     });
+}
+
+/// `agent`'s `list_resources` on `dev`.
+async fn list(
+    cx: &mut TestAppContext,
+    tools: &ToolContext,
+    agent: crate::k8s::cluster::session::AgentId,
+) -> Result<crate::mcp::tools::ToolOutput, ToolError> {
+    call(
+        cx,
+        &as_agent(tools, agent),
+        "list_resources",
+        json!({"context": "dev", "kind": "pod"}),
+    )
+    .await
 }
 
 /// App#490: a client behind a gateway that starts an adapter per request ends
@@ -139,4 +173,34 @@ async fn a_clients_parallel_sessions_both_read_what_it_connected(cx: &mut TestAp
         .expect("each of the client's sessions reads the context");
         assert_eq!(names(&output.content).len(), 3);
     }
+}
+
+/// App#490, the default scope: a hold allowed for one session is that
+/// session's alone. A sibling session of the same running client can't use
+/// it, and once the session ends neither can its client's next one.
+#[gpui_kit::test]
+async fn a_hold_allowed_for_one_session_serves_no_other(cx: &mut TestAppContext) {
+    use crate::k8s::cluster::session::{AgentId, ClientProcess, LiveAgents};
+    let (tools, _cluster) = connected_dev(cx);
+    let client = ClientProcess::of(std::process::id());
+    let first = connected(cx, client, false);
+
+    let sibling = AgentId::next();
+    cx.update(|cx| LiveAgents::open_for(cx, sibling, None, client));
+    assert!(matches!(
+        list(cx, &tools, sibling).await,
+        Err(ToolError::Disconnected { .. })
+    ));
+    assert!(
+        list(cx, &tools, first).await.is_ok(),
+        "its own session reads"
+    );
+
+    end(cx, first);
+    let next = AgentId::next();
+    cx.update(|cx| LiveAgents::open_for(cx, next, None, client));
+    assert!(matches!(
+        list(cx, &tools, next).await,
+        Err(ToolError::Disconnected { .. })
+    ));
 }

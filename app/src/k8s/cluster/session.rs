@@ -11,6 +11,7 @@ use gpui_kit::{App, AppContext as _, Entity, Global, WindowId};
 use kube::Client;
 use std::collections::{HashMap, HashSet};
 
+mod client_process;
 mod events_watch;
 mod helm_watch;
 mod holder;
@@ -26,9 +27,10 @@ mod registry;
 #[cfg(test)]
 mod test_support;
 
+pub use client_process::ClientProcess;
 pub use holder::{AgentId, Holder, LingerId};
 pub(crate) use kind_scope::{KindSubscription, NamespaceFollow};
-pub use live_agents::{ClientProcess, LiveAgents};
+pub use live_agents::LiveAgents;
 pub(crate) use pods_scope::PodsFollow;
 pub use registry::ClusterRegistry;
 

@@ -413,6 +413,7 @@ Pods, Deployments, StatefulSets, DaemonSets and Services, in their lists and det
 | Show Key Hints | <kbd>?</kbd> | `!Input` | — | `global.show_key_hints` |
 | Go to Reference… | <kbd>G</kbd> | `ReferenceLinks` | — | `links.go_to` |
 | Confirm Irreversible Action | <kbd>⌘⌫</kbd> | `Dialog` | — | `dialog.confirm_irreversible` |
+| Confirm with the Dialog's Other Choice | <kbd>⌘↵</kbd> | `Dialog` | — | `dialog.confirm_alternate` |
 
 Show Key Hints lists every key available where focus is, including the hints a
 narrow panel has hidden behind its **⋯** button. <kbd>↵</kbd> or

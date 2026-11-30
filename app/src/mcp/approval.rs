@@ -54,8 +54,10 @@ pub(crate) enum Asking {
     Action { irreversible: bool },
     /// Connecting a context (`connect_context`), which lets the agent read
     /// it. It changes nothing in the cluster and disconnecting undoes it, so
-    /// it is the recoverable tier (`mcp-connect-and-focus` D2).
-    Connect,
+    /// it is the recoverable tier (`mcp-connect-and-focus` D2). Allowed for
+    /// the asking session by default; `for_client` offers allowing it until
+    /// the session's client exits too, when that client is known (App#490).
+    Connect { for_client: bool },
     /// Showing a context only the asking agent holds in a window
     /// (`open_panel`, `mcp-connections`: the user's decision on review of
     /// App#435). The window then holds it, so every other agent can use it
@@ -68,7 +70,7 @@ impl ApprovalRequest {
     pub(crate) fn irreversible(&self) -> bool {
         match self.asking {
             Asking::Action { irreversible } => irreversible,
-            Asking::Connect | Asking::ShowInWindow => false,
+            Asking::Connect { .. } | Asking::ShowInWindow => false,
         }
     }
 
@@ -90,21 +92,26 @@ impl ApprovalRequest {
 
     /// The question `connect_context` asks before connecting `context`,
     /// naming the tunnel it is bound to and that tunnel's kind, if any.
-    pub(crate) fn connect(context: &str, tunnel: Option<(&str, TunnelKind)>) -> Self {
+    /// `for_client` offers allowing it until the asking client exits.
+    pub(crate) fn connect(
+        context: &str,
+        tunnel: Option<(&str, TunnelKind)>,
+        for_client: bool,
+    ) -> Self {
         let tunnel = match tunnel {
             Some((name, kind)) => format!("{name} ({})", tunnel_kind_name(kind)),
             None => "None (direct connection)".to_string(),
         };
         Self {
             title: format!("Connect {context}?"),
-            confirm: "Connect".into(),
+            confirm: "Allow for this session".into(),
             tool: "connect_context".into(),
             context: context.to_string(),
             namespace: String::new(),
             kind: String::new(),
             targets: Vec::new(),
             parameters: vec![("Tunnel".into(), tunnel)],
-            asking: Asking::Connect,
+            asking: Asking::Connect { for_client },
         }
     }
 }
@@ -120,9 +127,22 @@ fn tunnel_kind_name(kind: TunnelKind) -> &'static str {
 
 /// The user's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::mcp) enum Answer {
+pub(crate) enum Answer {
+    /// Allowed, for the asking session.
     Allow,
+    /// Allowed until the asking session's client exits: only offered for a
+    /// connection whose client is known ([`Asking::Connect`]).
+    AllowForClient,
     Deny,
+}
+
+/// Whom an allowed request is allowed for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::mcp) enum Scope {
+    /// The asking session alone: the default.
+    Session,
+    /// Every session of the asking client, until it exits (App#490).
+    Client,
 }
 
 /// Asks the user to approve a request. The returned future must withdraw the
@@ -155,15 +175,21 @@ impl ApprovalGate {
     }
 }
 
-/// Asks `gate`'s approver about `request`; `Ok` only when the user allowed it.
-/// The timeout covers the user's answer, not the wait for an earlier question.
+/// Asks `gate`'s approver about `request`; `Ok` only when the user allowed it,
+/// with whom for. The timeout covers the user's answer, not the wait for an
+/// earlier question.
 pub(in crate::mcp) async fn approve(
     gate: &ApprovalGate,
     request: ApprovalRequest,
-) -> Result<(), ToolError> {
+) -> Result<Scope, ToolError> {
     let _turn = gate.turn.lock().await;
+    let offers_client = matches!(request.asking, Asking::Connect { for_client: true });
     match tokio::time::timeout(gate.timeout, gate.approver.ask(request)).await {
-        Ok(Ok(Answer::Allow)) => Ok(()),
+        Ok(Ok(Answer::Allow)) => Ok(Scope::Session),
+        // Only what was offered: an answer the dialog didn't offer is the
+        // narrower one.
+        Ok(Ok(Answer::AllowForClient)) if offers_client => Ok(Scope::Client),
+        Ok(Ok(Answer::AllowForClient)) => Ok(Scope::Session),
         Ok(Ok(Answer::Deny)) => Err(ToolError::Denied),
         Ok(Err(error)) => Err(error),
         Err(_) => Err(ToolError::ApprovalTimedOut),
@@ -193,9 +219,9 @@ impl Approver for UiApprover {
             };
             // A reply dropped unanswered - its dialog closed some other way -
             // is a denial.
-            let answer = answer.await.unwrap_or(false);
+            let answer = answer.await.unwrap_or(Answer::Deny);
             withdraw.question = None;
-            Ok(if answer { Answer::Allow } else { Answer::Deny })
+            Ok(answer)
         }
         .boxed()
     }
