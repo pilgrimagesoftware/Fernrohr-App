@@ -266,3 +266,30 @@ fn click(vcx: &mut VisualTestContext, id: &str) {
     vcx.simulate_click(at, gpui_kit::Modifiers::none());
     vcx.run_until_parked();
 }
+
+/// The three buttons stay inside the dialog: one drawn past its edge is a
+/// press on the backdrop, which denies (App#491's Linux CI, where wider text
+/// pushed "Allow until this client exits" off the default-width dialog).
+#[gpui_kit::test]
+async fn every_button_lies_inside_the_dialog(cx: &mut TestAppContext) {
+    use crate::ui::confirm_dialog::{alternate_id, cancel_id, confirm_id};
+    use gpui_kit::test::TestWindowExt as _;
+    let (mut vcx, _answer, _) = asked(cx, ApprovalRequest::connect("staging", None, true));
+    vcx.update(|window, cx| window.render_frame(cx));
+    // gpui-component's selector for the first dialog layer's popup.
+    let dialog = vcx.debug_bounds("dialog-0").expect("the dialog is drawn");
+    vcx.update(|window, _| {
+        for id in [
+            cancel_id(super::ID_PREFIX),
+            alternate_id(super::ID_PREFIX),
+            confirm_id(super::ID_PREFIX),
+        ] {
+            let id: &'static str = Box::leak(id.to_string().into_boxed_str());
+            let bounds = window.find(id).bounds();
+            assert!(
+                bounds.left() >= dialog.left() && bounds.right() <= dialog.right(),
+                "{id} at {bounds:?} is outside the dialog at {dialog:?}"
+            );
+        }
+    });
+}

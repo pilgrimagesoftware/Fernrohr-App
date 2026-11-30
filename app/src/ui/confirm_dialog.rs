@@ -50,6 +50,11 @@ const DIALOG_KEY_CONTEXT: &str = "Dialog";
 const CONFIRM_KEY: &str = "enter";
 const CANCEL_KEY: &str = "escape";
 
+/// The width of a dialog with an alternate button: three labelled buttons,
+/// each with its key, are wider than the dialog's default 448 px, and a button
+/// drawn past the dialog's edge is a press on its backdrop, which cancels.
+pub(crate) const ALTERNATE_DIALOG_WIDTH: Pixels = px(640.);
+
 /// How hard what a confirmation confirms is to undo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Severity {
@@ -216,6 +221,9 @@ fn show(
             button_key(&Confirm { secondary: false }, CONFIRM_KEY, window)
         };
         dialog
+            .when(alternate.is_some(), |dialog| {
+                dialog.w(ALTERNATE_DIALOG_WIDTH)
+            })
             .title(title.clone())
             .child(body.render(cx))
             .when(!details.is_empty(), |dialog| {
@@ -242,7 +250,12 @@ fn show(
             .footer(
                 DialogFooter::new().child(
                     // The buttons' parent, so the shortcut is heard from either.
+                    // Wrapping, so with wider text the buttons go onto another
+                    // row rather than past the dialog's edge.
                     h_flex()
+                        .w_full()
+                        .flex_wrap()
+                        .justify_end()
                         .gap_2()
                         .when(irreversible, |buttons| {
                             buttons.on_action(move |_: &ConfirmIrreversible, window, cx| {
