@@ -20,7 +20,7 @@ use crate::k8s::cluster::context_health::ContextHealth;
 use crate::k8s::cluster::discovery::{DiscoveredKind, discover_kinds};
 use crate::k8s::cluster::discovery_registry::DiscoveryRegistry;
 use crate::k8s::cluster::kubeconfig;
-use crate::k8s::cluster::session::{AgentId, ClusterRegistry, Holder};
+use crate::k8s::cluster::session::{AgentId, ClusterRegistry, Holder, LiveAgents};
 use gpui_kit::App;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -159,15 +159,20 @@ pub(super) fn caller_agent(tools: &ToolContext) -> Option<AgentId> {
 }
 
 /// Whether `agent` may use `context` (`mcp-connections` Security 6): a user
-/// window holds it, or `agent`'s own session does. Another agent's hold, or a
-/// lingering one, grants nothing.
+/// window holds it, or `agent`'s own client does - its own session, another
+/// live session the same running client launched, or a lingering hold kept for
+/// that client (App#490: a client behind a per-request gateway has a session
+/// per call). Another client's hold grants nothing.
 pub(super) fn accessible(cx: &App, context: &str, agent: Option<AgentId>) -> bool {
     ClusterRegistry::holders(cx, context)
         .iter()
-        .any(|holder| match holder {
-            Holder::Window(_) => true,
-            Holder::Agent(holder) => Some(*holder) == agent,
-            Holder::Lingering(_) => false,
+        .any(|holder| match (holder, agent) {
+            (Holder::Window(_), _) => true,
+            (Holder::Agent(holder), Some(agent)) => {
+                *holder == agent || LiveAgents::same_client(cx, *holder, agent)
+            }
+            (Holder::Lingering(hold), Some(agent)) => LiveAgents::may_take(cx, *hold, agent),
+            (Holder::Agent(_) | Holder::Lingering(_), None) => false,
         })
 }
 

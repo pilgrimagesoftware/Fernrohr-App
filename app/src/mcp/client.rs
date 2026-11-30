@@ -68,8 +68,6 @@ pub(super) struct AppClient {
     /// A tokio mutex: opening a session awaits its handshake under the lock, so
     /// two first requests can't open two sessions.
     session: Arc<tokio::sync::Mutex<Option<OpenSession>>>,
-    /// The process that launched this adapter, reported when a session opens.
-    client_pid: Option<u32>,
 }
 
 impl AppClient {
@@ -77,16 +75,7 @@ impl AppClient {
         Self {
             paths,
             session: Arc::default(),
-            client_pid: None,
         }
-    }
-
-    /// Reports `pid` as the process that launched this adapter, so the app
-    /// can hand a session the connections this client's earlier session left
-    /// (App#490).
-    pub(super) fn with_client_pid(mut self, pid: u32) -> Self {
-        self.client_pid = Some(pid);
-        self
     }
 
     /// Sends `call` in this adapter's session, opening the session first if it
@@ -116,7 +105,6 @@ impl AppClient {
         let (mut reader, mut writer) = self.connect().await?;
         let open = Request::OpenSession {
             client_name: client_name.map(str::to_string),
-            client_pid: self.client_pid,
         };
         send(&mut writer, &open).await?;
         match receive(&mut reader).await? {

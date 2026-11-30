@@ -232,7 +232,8 @@ pub(super) async fn serve(listener: UnixListener, state: Arc<ServerState>) {
 /// [`MCP_MAX_CONNECTIONS`]; a session gives it back once it holds a session
 /// slot instead.
 async fn serve_connection(stream: UnixStream, state: &ServerState, slot: OwnedSemaphorePermit) {
-    let peer_uid = stream.peer_cred().map(|cred| cred.uid());
+    let peer = stream.peer_cred();
+    let peer_uid = peer.as_ref().map(|cred| cred.uid());
     if peer_uid.as_ref().ok() != Some(&state.owner_uid) {
         log::warn!(target: LOG_TARGET, "refused a connection from another user");
         return;
@@ -263,11 +264,17 @@ async fn serve_connection(stream: UnixStream, state: &ServerState, slot: OwnedSe
     };
     let started = Instant::now();
     let (label, reply) = match request {
-        Request::OpenSession {
-            client_name,
-            client_pid,
-        } => {
-            let client = client_pid.and_then(ClientProcess::new);
+        Request::OpenSession { client_name } => {
+            // The client is read from the kernel, never taken from the request:
+            // taking back a lingering hold skips the user's approval (App#490).
+            let peer_pid = peer.ok().and_then(|cred| cred.pid());
+            let client = match peer_pid.and_then(|pid| u32::try_from(pid).ok()) {
+                Some(pid) => tokio::task::spawn_blocking(move || ClientProcess::launcher_of(pid))
+                    .await
+                    .ok()
+                    .flatten(),
+                None => None,
+            };
             return serve_session(client_name, client, reader, writer, state, slot).await;
         }
         Request::ListTools { session } => ("tools/list".to_string(), list_tools(state, &session)),

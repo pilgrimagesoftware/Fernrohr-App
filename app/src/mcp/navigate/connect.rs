@@ -20,7 +20,7 @@
 //! window holds also opens the Connections window with its row selected.
 
 use super::super::approval::{ApprovalRequest, approve};
-use super::super::cluster::{ContextStatus, caller_agent, kubeconfig_contexts, status};
+use super::super::cluster::{ContextStatus, accessible, caller_agent, kubeconfig_contexts, status};
 use super::super::error::{ToolError, Unavailability};
 use super::super::tools::{ToolContext, ToolKind, ToolOutput, ToolRegistry, ToolResult};
 use crate::config::tunnels::TunnelKind;
@@ -128,11 +128,11 @@ fn session_ended() -> ToolError {
 /// Whether `connect_context` can go ahead without asking.
 #[derive(Debug, PartialEq, Eq)]
 enum Standing {
-    /// The session holds the context now: it already did, or a user window
-    /// does, so it took a hold of its own.
+    /// The session holds the context now: it already did, or a user window or
+    /// its own client does (App#490), so it took a hold of its own.
     Held,
-    /// Only other sessions, lingering holds, or nobody have it: the user must
-    /// approve this session.
+    /// Only other clients' sessions, their lingering holds, or nobody have it:
+    /// the user must approve this session.
     NeedsApproval,
     /// The session ended while the call was on its way: it can hold nothing.
     Ended,
@@ -144,7 +144,7 @@ fn take_without_approval(cx: &mut gpui_kit::App, context: &str, agent: AgentId) 
     if holders.contains(&Holder::Agent(agent)) {
         return Standing::Held;
     }
-    if !holders.iter().any(Holder::is_window) {
+    if !accessible(cx, context, Some(agent)) {
         return Standing::NeedsApproval;
     }
     if !ClusterRegistry::hold(cx, context, agent) {

@@ -17,35 +17,54 @@
 
 use super::{AgentId, ClusterRegistry, LingerId};
 use crate::consts::MCP_CLIENT_IDLE_LINGER;
+use crate::util::process_facts;
 use gpui_kit::{App, Global};
 use std::collections::HashMap;
 use std::time::Duration;
 
 /// The process that launched an agent's MCP adapter - the MCP client, or a
-/// gateway in front of it - by process id. The adapter reports it, so it's as
-/// trustworthy as anything else that holds the endpoint's token: enough to tell
-/// one well-behaved client from another, not a security boundary.
+/// gateway in front of it - by process id and start time. Read from the kernel
+/// ([`Self::launcher_of`] the adapter's socket peer), never reported by the
+/// adapter: taking back a lingering hold skips the user's approval, so a
+/// client must not be able to claim another's. The start time keeps a later
+/// process that reuses the pid from passing as the same client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ClientProcess(u32);
+pub struct ClientProcess {
+    pid: u32,
+    started: u64,
+}
 
 impl ClientProcess {
-    /// `pid`, unless it's no real launcher: 0, or 1 (init or launchd, which
-    /// an adapter whose client already exited has been handed to).
-    pub fn new(pid: u32) -> Option<Self> {
-        (pid > 1).then_some(Self(pid))
+    /// The process that launched `adapter` (a pid the kernel named as the
+    /// socket's peer), unless there's no real launcher: one that already
+    /// exited leaves the adapter to init or launchd (pid 1).
+    pub fn launcher_of(adapter: u32) -> Option<Self> {
+        let parent = process_facts::read(adapter)?.parent;
+        if parent <= 1 {
+            return None;
+        }
+        Self::of(parent)
     }
 
-    /// Whether the process still runs. One we may not signal still exists.
+    /// `pid` as it runs now, with its start time.
+    pub(crate) fn of(pid: u32) -> Option<Self> {
+        let started = process_facts::read(pid)?.started;
+        Some(Self { pid, started })
+    }
+
+    /// Whether this same process still runs: the pid is live and started when
+    /// this one did.
     fn is_running(self) -> bool {
-        let Ok(pid) = i32::try_from(self.0) else {
-            return false;
-        };
-        let Some(pid) = rustix::process::Pid::from_raw(pid) else {
-            return false;
-        };
-        match rustix::process::test_kill_process(pid) {
-            Ok(()) => true,
-            Err(error) => error == rustix::io::Errno::PERM,
+        Self::of(self.pid) == Some(self)
+    }
+
+    /// A process with this test process's pid that started at another time -
+    /// one that has exited, its pid since reused.
+    #[cfg(test)]
+    pub(crate) fn exited() -> Self {
+        Self {
+            pid: std::process::id(),
+            started: u64::MAX,
         }
     }
 }
@@ -141,6 +160,29 @@ impl LiveAgents {
         if cx.has_global::<Self>() {
             cx.global_mut::<Self>().reclaimable.clear();
         }
+    }
+
+    /// Whether live agents `a` and `b` were launched by the same running
+    /// client: per-request sessions of one client run side by side, and each
+    /// may use what another holds (App#490).
+    pub fn same_client(cx: &App, a: AgentId, b: AgentId) -> bool {
+        let Some(live) = cx.try_global::<Self>() else {
+            return false;
+        };
+        let client = |agent| live.agents.get(&agent).and_then(|agent| agent.client);
+        client(a).is_some_and(|a| Some(a) == client(b))
+    }
+
+    /// Whether live `agent`'s client is the one lingering `hold` was kept for,
+    /// so `agent` may use it before any session takes it back.
+    pub fn may_take(cx: &App, hold: LingerId, agent: AgentId) -> bool {
+        let Some(live) = cx.try_global::<Self>() else {
+            return false;
+        };
+        live.agents
+            .get(&agent)
+            .and_then(|agent| agent.client)
+            .is_some_and(|client| live.reclaimable.get(&hold) == Some(&client))
     }
 
     /// Forgets lingering holds that have gone, so none is taken back later.
