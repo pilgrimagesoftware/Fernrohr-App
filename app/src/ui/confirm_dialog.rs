@@ -19,6 +19,11 @@
 //! [`open_with`] adds what a caller asking on someone else's behalf needs
 //! (`agent-mcp`'s action approval): labelled detail rows under the question,
 //! and a callback for every way the dialog is turned down.
+//! [`open_with_alternate`] adds a second, broader way to confirm, between
+//! Cancel and the default confirm button, on its own key ([`ConfirmAlternate`],
+//! `cmd-enter` by default): an agent's connection allowed until its client
+//! exits rather than for one session (App#490). Enter still presses the
+//! default.
 
 use crate::ui::confirm_text::ConfirmText;
 use gpui_kit::component::WindowExt as _;
@@ -30,17 +35,25 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::rc::Rc;
 
-actions!(confirm_dialog, [ConfirmIrreversible]);
+actions!(confirm_dialog, [ConfirmIrreversible, ConfirmAlternate]);
 
 /// The registered command for [`ConfirmIrreversible`], and its default key.
 const CONFIRM_IRREVERSIBLE_ID: &str = "dialog.confirm_irreversible";
 const CONFIRM_IRREVERSIBLE_KEY: &str = "secondary-backspace";
+/// The registered command for [`ConfirmAlternate`], and its default key.
+const CONFIRM_ALTERNATE_ID: &str = "dialog.confirm_alternate";
+const CONFIRM_ALTERNATE_KEY: &str = "secondary-enter";
 
 /// The key context gpui-component binds the dialog's Enter and Escape in.
 const DIALOG_KEY_CONTEXT: &str = "Dialog";
 /// Their default keys, the hint's fallback when the keymap has none.
 const CONFIRM_KEY: &str = "enter";
 const CANCEL_KEY: &str = "escape";
+
+/// The width of a dialog with an alternate button: three labelled buttons,
+/// each with its key, are wider than the dialog's default 448 px, and a button
+/// drawn past the dialog's edge is a press on its backdrop, which cancels.
+pub(crate) const ALTERNATE_DIALOG_WIDTH: Pixels = px(640.);
 
 /// How hard what a confirmation confirms is to undo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +90,14 @@ pub fn register_commands(registry: &mut crate::command::CommandRegistry) {
         action: Box::new(ConfirmIrreversible),
         menu: None,
     });
+    registry.register(crate::command::Command {
+        id: CONFIRM_ALTERNATE_ID,
+        title: "Confirm with the Dialog's Other Choice",
+        default_binding: CONFIRM_ALTERNATE_KEY,
+        context: Some(DIALOG_KEY_CONTEXT),
+        action: Box::new(ConfirmAlternate),
+        menu: None,
+    });
 }
 
 /// The ids [`open`] gives `id_prefix`'s buttons.
@@ -86,6 +107,16 @@ pub(crate) fn cancel_id(id_prefix: &str) -> SharedString {
 pub(crate) fn confirm_id(id_prefix: &str) -> SharedString {
     format!("{id_prefix}-confirm").into()
 }
+/// The id [`open_with_alternate`] gives `id_prefix`'s alternate button.
+pub(crate) fn alternate_id(id_prefix: &str) -> SharedString {
+    format!("{id_prefix}-alternate").into()
+}
+
+/// What a dialog button runs.
+type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// A dialog's second way to confirm: its button's label, and what it does.
+type Alternate = (SharedString, Handler);
 
 /// One labelled row under a confirmation's question: "Replicas", "2 → 3".
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,8 +154,53 @@ pub(crate) fn open_with(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let on_confirm = Rc::new(on_confirm);
-    let on_cancel = Rc::new(on_cancel);
+    show(
+        confirmation,
+        details,
+        Rc::new(on_confirm),
+        None,
+        Rc::new(on_cancel),
+        window,
+        cx,
+    );
+}
+
+/// [`open_with`], with a second confirm button labelled `alternate` that runs
+/// `on_alternate`: clicked, pressed when focused, or on [`ConfirmAlternate`]'s
+/// key. Only for a recoverable confirmation, whose Enter presses the default.
+#[allow(clippy::too_many_arguments)] // Each is one part of the question; a struct would only rename them.
+pub(crate) fn open_with_alternate(
+    confirmation: Confirmation,
+    details: Vec<Detail>,
+    on_confirm: impl Fn(&mut Window, &mut App) + 'static,
+    alternate: impl Into<SharedString>,
+    on_alternate: impl Fn(&mut Window, &mut App) + 'static,
+    on_cancel: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    debug_assert_eq!(confirmation.severity, Severity::Recoverable);
+    show(
+        confirmation,
+        details,
+        Rc::new(on_confirm),
+        Some((alternate.into(), Rc::new(on_alternate))),
+        Rc::new(on_cancel),
+        window,
+        cx,
+    );
+}
+
+/// The dialog [`open_with`] and [`open_with_alternate`] show.
+fn show(
+    confirmation: Confirmation,
+    details: Vec<Detail>,
+    on_confirm: Handler,
+    alternate: Option<Alternate>,
+    on_cancel: Handler,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let Confirmation {
         title,
         body,
@@ -133,6 +209,7 @@ pub(crate) fn open_with(
         severity,
     } = confirmation;
     let irreversible = severity == Severity::Irreversible;
+    let has_alternate = alternate.is_some();
     window.open_dialog(cx, move |dialog, window, cx| {
         let (on_ok, on_click) = (on_confirm.clone(), on_confirm.clone());
         let (on_enter, on_shortcut) = (on_confirm.clone(), on_confirm.clone());
@@ -144,6 +221,9 @@ pub(crate) fn open_with(
             button_key(&Confirm { secondary: false }, CONFIRM_KEY, window)
         };
         dialog
+            .when(alternate.is_some(), |dialog| {
+                dialog.w(ALTERNATE_DIALOG_WIDTH)
+            })
             .title(title.clone())
             .child(body.render(cx))
             .when(!details.is_empty(), |dialog| {
@@ -170,12 +250,23 @@ pub(crate) fn open_with(
             .footer(
                 DialogFooter::new().child(
                     // The buttons' parent, so the shortcut is heard from either.
+                    // Wrapping, so with wider text the buttons go onto another
+                    // row rather than past the dialog's edge.
                     h_flex()
+                        .w_full()
+                        .flex_wrap()
+                        .justify_end()
                         .gap_2()
                         .when(irreversible, |buttons| {
                             buttons.on_action(move |_: &ConfirmIrreversible, window, cx| {
                                 window.close_dialog(cx);
                                 on_shortcut(window, cx);
+                            })
+                        })
+                        .when_some(alternate.clone(), |buttons, (_, on_alternate)| {
+                            buttons.on_action(move |_: &ConfirmAlternate, window, cx| {
+                                window.close_dialog(cx);
+                                on_alternate(window, cx);
                             })
                         })
                         // Each button's parent hears the dialog's Enter
@@ -198,6 +289,30 @@ pub(crate) fn open_with(
                                         }),
                                 ),
                         )
+                        .when_some(alternate.clone(), |buttons, (label, on_alternate)| {
+                            let (on_alt_enter, on_alt_click) =
+                                (on_alternate.clone(), on_alternate.clone());
+                            buttons.child(
+                                div()
+                                    .on_action(move |_: &Confirm, window, cx| {
+                                        window.close_dialog(cx);
+                                        on_alt_enter(window, cx);
+                                    })
+                                    .child(
+                                        Button::new(alternate_id(id_prefix))
+                                            .label(label)
+                                            .child(button_key(
+                                                &ConfirmAlternate,
+                                                CONFIRM_ALTERNATE_KEY,
+                                                window,
+                                            ))
+                                            .on_click(move |_event, window, cx| {
+                                                window.close_dialog(cx);
+                                                on_alt_click(window, cx);
+                                            }),
+                                    ),
+                            )
+                        })
                         .child(
                             div()
                                 .on_action(move |_: &Confirm, window, cx| {
@@ -227,6 +342,23 @@ pub(crate) fn open_with(
             window.on_next_frame(move |window, cx| {
                 if dialog.is_focused(window) {
                     focus_first_stop_in(&dialog, window, cx);
+                }
+            });
+        }
+    } else if has_alternate {
+        // The alternate's key is heard by the buttons' row, so focus starts
+        // inside it: on the default confirm button, the third stop after
+        // Cancel and the alternate, which Enter then presses as before.
+        if let Some(dialog) = window.focused(cx) {
+            window.on_next_frame(move |window, cx| {
+                if dialog.is_focused(window) {
+                    focus_first_stop_in(&dialog, window, cx);
+                    for _ in 0..2 {
+                        window.focus_next(cx);
+                    }
+                    if !dialog.contains_focused(window, cx) {
+                        window.focus(&dialog, cx);
+                    }
                 }
             });
         }

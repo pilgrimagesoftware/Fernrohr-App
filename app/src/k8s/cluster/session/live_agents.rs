@@ -7,44 +7,209 @@
 //!
 //! Each live agent also carries the name its MCP client reported: a label for
 //! the user, never an identity, and never used to decide anything.
+//!
+//! And the [`ClientProcess`] that launched its adapter, when the kernel names
+//! one. Some MCP clients - a stdio-to-HTTP gateway, say - start a new adapter,
+//! and so a new session, for every request (App#490). A hold the user allowed
+//! "until this client exits" is the client's, not the session's: every live
+//! session of that client may use it, and when its session ends it lingers for
+//! [`MCP_CLIENT_IDLE_LINGER`] while the client runs, for the client's next
+//! session to take back. A hold allowed "for this session" - the default - is
+//! that session's alone, as before.
 
-use super::{AgentId, ClusterRegistry};
+use super::{AgentId, ClientProcess, ClusterRegistry, LingerId};
+use crate::consts::MCP_CLIENT_IDLE_LINGER;
 use gpui_kit::{App, Global};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-/// The live agents and their self-reported names.
+/// A live agent: its self-reported name, who launched its adapter, and the
+/// contexts it holds for that whole client rather than for itself.
+struct Agent {
+    name: Option<String>,
+    client: Option<ClientProcess>,
+    /// Contexts whose hold the user allowed until the client exits.
+    for_client: HashSet<String>,
+}
+
+/// A lingering hold kept for a running client: whose, and on which context.
+#[derive(Clone)]
+struct Kept {
+    client: ClientProcess,
+    context: String,
+}
+
+/// The live agents, and the lingering holds a later session may take back.
 #[derive(Default)]
 pub struct LiveAgents {
-    agents: HashMap<AgentId, Option<String>>,
+    agents: HashMap<AgentId, Agent>,
+    /// Client-scoped holds lingering for a client still running.
+    reclaimable: HashMap<LingerId, Kept>,
 }
 
 impl Global for LiveAgents {}
 
 impl LiveAgents {
-    /// Records `agent` as live, reporting itself as `name`.
+    /// Records `agent` as live, reporting itself as `name`, with no known
+    /// client process.
+    #[cfg(test)]
     pub fn open(cx: &mut App, agent: AgentId, name: Option<String>) {
-        cx.default_global::<Self>().agents.insert(agent, name);
+        Self::open_for(cx, agent, name, None);
+    }
+
+    /// Records `agent` as live, reporting itself as `name`, its adapter
+    /// launched by `client`. Client-scoped holds an earlier session of the
+    /// same client left lingering become `agent`'s, still client-scoped.
+    pub fn open_for(
+        cx: &mut App,
+        agent: AgentId,
+        name: Option<String>,
+        client: Option<ClientProcess>,
+    ) {
+        let live = cx.default_global::<Self>();
+        let mut taken = Vec::new();
+        if let Some(client) = client {
+            live.reclaimable.retain(|hold, kept| {
+                let mine = kept.client == client;
+                if mine {
+                    taken.push((*hold, kept.context.clone()));
+                }
+                !mine
+            });
+        }
+        let for_client = taken.iter().map(|(_, context)| context.clone()).collect();
+        live.agents.insert(
+            agent,
+            Agent {
+                name,
+                client,
+                for_client,
+            },
+        );
+        let holds: Vec<LingerId> = taken.into_iter().map(|(hold, _)| hold).collect();
+        ClusterRegistry::reclaim(cx, &holds, agent);
     }
 
     /// Ends `agent`, if it is live: it can't hold anything from now on, and its
-    /// holds linger for `grace`, then go (`ClusterRegistry::linger_agent`).
+    /// holds linger, then go (`ClusterRegistry::linger_agent_by`) - for
+    /// `grace`, but a client-scoped hold for [`MCP_CLIENT_IDLE_LINGER`] while
+    /// the client still runs, for its next session to take back.
     pub fn end(cx: &mut App, agent: AgentId, grace: Duration) {
-        if cx.has_global::<Self>() {
-            cx.global_mut::<Self>().agents.remove(&agent);
-        }
-        ClusterRegistry::linger_agent(cx, agent, grace);
+        Self::end_with(cx, agent, grace, true);
+    }
+
+    fn end_with(cx: &mut App, agent: AgentId, grace: Duration, reclaimable: bool) {
+        let ended = cx
+            .try_global::<Self>()
+            .is_some()
+            .then(|| cx.global_mut::<Self>().agents.remove(&agent))
+            .flatten();
+        let (client, for_client) = match ended {
+            Some(Agent {
+                client: Some(client),
+                for_client,
+                ..
+            }) if reclaimable && !for_client.is_empty() && client.is_running() => {
+                (Some(client), for_client)
+            }
+            _ => (None, HashSet::new()),
+        };
+        let idle = grace.max(MCP_CLIENT_IDLE_LINGER);
+        let lingering = ClusterRegistry::linger_agent_by(cx, agent, |context| {
+            if for_client.contains(context) {
+                idle
+            } else {
+                grace
+            }
+        });
+        let Some(client) = client else {
+            return;
+        };
+        let live = cx.default_global::<Self>();
+        live.reclaimable.extend(
+            lingering
+                .into_iter()
+                .filter(|(context, _)| for_client.contains(context))
+                .map(|(context, hold)| (hold, Kept { client, context })),
+        );
     }
 
     /// Ends every live agent, as stopping the MCP server does. Covers agents
-    /// whose own end hadn't reached the main thread yet.
+    /// whose own end hadn't reached the main thread yet. Nothing can take
+    /// their holds back, so each lingers for `grace` only.
     pub fn end_all(cx: &mut App, grace: Duration) {
         let agents: Vec<AgentId> = cx
             .try_global::<Self>()
             .map(|live| live.agents.keys().copied().collect())
             .unwrap_or_default();
         for agent in agents {
-            Self::end(cx, agent, grace);
+            Self::end_with(cx, agent, grace, false);
+        }
+        if cx.has_global::<Self>() {
+            cx.global_mut::<Self>().reclaimable.clear();
+        }
+    }
+
+    /// The process that launched live `agent`'s adapter, if the kernel named
+    /// one: only then can the user allow a hold until that client exits.
+    pub fn client(cx: &App, agent: AgentId) -> Option<ClientProcess> {
+        cx.try_global::<Self>()
+            .and_then(|live| live.agents.get(&agent))
+            .and_then(|agent| agent.client)
+    }
+
+    /// Marks live `agent`'s hold on `context` as allowed until its client
+    /// exits. A no-op for an agent with no known client.
+    pub fn hold_for_client(cx: &mut App, agent: AgentId, context: &str) {
+        if let Some(agent) = cx
+            .try_global::<Self>()
+            .is_some()
+            .then(|| cx.global_mut::<Self>().agents.get_mut(&agent))
+            .flatten()
+            .filter(|agent| agent.client.is_some())
+        {
+            agent.for_client.insert(context.to_string());
+        }
+    }
+
+    /// Whether live `agent` may use `holder`'s hold on `context`: `holder`
+    /// holds it for their shared, running client - parallel per-request
+    /// sessions of one client (App#490). A hold `holder` has for itself alone
+    /// grants nothing.
+    pub fn shares_hold(cx: &App, holder: AgentId, agent: AgentId, context: &str) -> bool {
+        let Some(live) = cx.try_global::<Self>() else {
+            return false;
+        };
+        let (Some(holder), Some(agent)) = (live.agents.get(&holder), live.agents.get(&agent))
+        else {
+            return false;
+        };
+        holder.for_client.contains(context)
+            && holder.client.is_some()
+            && holder.client == agent.client
+    }
+
+    /// Whether live `agent`'s client is the one lingering `hold` was kept for,
+    /// so `agent` may use it before any session takes it back.
+    pub fn may_take(cx: &App, hold: LingerId, agent: AgentId) -> bool {
+        let Some(live) = cx.try_global::<Self>() else {
+            return false;
+        };
+        let client = live.agents.get(&agent).and_then(|agent| agent.client);
+        client.is_some_and(|client| {
+            live.reclaimable
+                .get(&hold)
+                .is_some_and(|kept| kept.client == client)
+        })
+    }
+
+    /// Forgets lingering holds that have gone, so none is taken back later.
+    pub(super) fn forget_lingering(cx: &mut App, holds: &[LingerId]) {
+        if cx.has_global::<Self>() {
+            let live = cx.global_mut::<Self>();
+            for hold in holds {
+                live.reclaimable.remove(hold);
+            }
         }
     }
 
@@ -58,6 +223,7 @@ impl LiveAgents {
     /// agent isn't live.
     pub fn name(cx: &App, agent: AgentId) -> Option<String> {
         cx.try_global::<Self>()
-            .and_then(|live| live.agents.get(&agent).cloned().flatten())
+            .and_then(|live| live.agents.get(&agent))
+            .and_then(|live| live.name.clone())
     }
 }

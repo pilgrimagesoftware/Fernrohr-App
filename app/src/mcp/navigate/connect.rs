@@ -19,14 +19,16 @@
 //! wait ends; the connection carries on either way. An approved connection no
 //! window holds also opens the Connections window with its row selected.
 
-use super::super::approval::{ApprovalRequest, approve};
-use super::super::cluster::{ContextStatus, caller_agent, kubeconfig_contexts, status};
+use super::super::approval::{ApprovalRequest, Scope, approve};
+use super::super::cluster::{
+    ContextStatus, caller_agent, client_holds, kubeconfig_contexts, status,
+};
 use super::super::error::{ToolError, Unavailability};
 use super::super::tools::{ToolContext, ToolKind, ToolOutput, ToolRegistry, ToolResult};
 use crate::config::tunnels::TunnelKind;
 use crate::consts::MCP_CONNECT_POLL;
 use crate::k8s::cluster::context_health::ContextHealth;
-use crate::k8s::cluster::session::{AgentId, ClusterRegistry, Holder};
+use crate::k8s::cluster::session::{AgentId, ClusterRegistry, Holder, LiveAgents};
 use crate::tunnel::store::TunnelStore;
 use crate::util::redact::redact;
 use crate::util::shell;
@@ -42,8 +44,10 @@ pub(super) fn register(registry: &mut ToolRegistry) {
     registry.add(
         CONNECT_CONTEXT,
         "Connect context",
-        "Connects a kubeconfig context for this MCP client, without opening a window for it, \
-         after the user approves it in the app. A context a Fernrohr window already has needs \
+        "Connects a kubeconfig context for this MCP session, without opening a window for it, \
+         after the user approves it in the app - for this session, or until this MCP client \
+         exits, which lets the client's later sessions use it without asking (for a gateway \
+         that starts a session per request). A context a Fernrohr window already has needs \
          no approval, and that window comes forward if it's the frontmost one. Waits briefly, then \
          reports `connected`, `waiting_for_tunnel`, `awaiting_confirmation` (the user must \
          confirm a manual tunnel), `failed` with a reason, or `connecting` if it is still \
@@ -89,11 +93,17 @@ async fn connect_context(input: ConnectContextInput, tools: ToolContext) -> Tool
     }
 
     let tunnel = bound_tunnel(tools.tunnels.clone(), &context).await;
-    approve(
+    // "Until this client exits" is offered only for a client the kernel named.
+    let for_client = tools
+        .foreground
+        .run(move |cx| LiveAgents::client(cx, agent).is_some())
+        .await?;
+    let scope = approve(
         &tools.approvals,
         ApprovalRequest::connect(
             &context,
             tunnel.as_ref().map(|(name, kind)| (name.as_str(), *kind)),
+            for_client,
         ),
     )
     .await?;
@@ -106,6 +116,9 @@ async fn connect_context(input: ConnectContextInput, tools: ToolContext) -> Tool
         .run(move |cx| {
             let held = ClusterRegistry::hold(cx, &name, agent);
             if held {
+                if scope == Scope::Client {
+                    LiveAgents::hold_for_client(cx, agent, &name);
+                }
                 show_in_connections(cx, &name);
             }
             held
@@ -128,10 +141,11 @@ fn session_ended() -> ToolError {
 /// Whether `connect_context` can go ahead without asking.
 #[derive(Debug, PartialEq, Eq)]
 enum Standing {
-    /// The session holds the context now: it already did, or a user window
-    /// does, so it took a hold of its own.
+    /// The session holds the context now: it already did, or a user window or
+    /// its own client does (App#490), so it took a hold of its own.
     Held,
-    /// Only other sessions, lingering holds, or nobody have it: the user must
+    /// Only other sessions (but its client's, for a hold allowed until the
+    /// client exits), lingering holds, or nobody have it: the user must
     /// approve this session.
     NeedsApproval,
     /// The session ended while the call was on its way: it can hold nothing.
@@ -144,11 +158,16 @@ fn take_without_approval(cx: &mut gpui_kit::App, context: &str, agent: AgentId) 
     if holders.contains(&Holder::Agent(agent)) {
         return Standing::Held;
     }
-    if !holders.iter().any(Holder::is_window) {
+    let for_client = client_holds(cx, context, agent);
+    if !for_client && !holders.iter().any(Holder::is_window) {
         return Standing::NeedsApproval;
     }
     if !ClusterRegistry::hold(cx, context, agent) {
         return Standing::Ended;
+    }
+    // A hold taken on the client's allowance is the client's too.
+    if for_client {
+        LiveAgents::hold_for_client(cx, agent, context);
     }
     shell::focus_if_held(context, cx);
     Standing::Held

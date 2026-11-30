@@ -191,7 +191,8 @@ Each row shows:
 The list updates as connections open, change state and close. A row disappears when its last
 holder lets go, and the window says "No context is connected" when none is left. A connection that
 only an ended agent session still holds is listed with no holder named, and closes by itself
-shortly after the session ended.
+about 30 seconds after the session ended, or, for a connection allowed until the agent's client
+exits, after up to 15 minutes without a request while that client keeps running and may use it again (see [Work with coding agents]({{ '/latest/agents/' | relative_url }})).
 
 Move the selection with <kbd>↑</kbd> and <kbd>↓</kbd> or by clicking a row. Hovering never moves
 it. Each row has three icon buttons, and the keys below act on the selected row. A hint row at the

@@ -2,7 +2,7 @@
 //! keystrokes through the app's keymap, both tiers.
 
 use super::{Question, open_in, withdraw};
-use crate::mcp::approval::{ApprovalRequest, Asking};
+use crate::mcp::approval::{Answer, ApprovalRequest, Asking};
 use crate::ui::typography::recorder::{RecordingTextSystem, with_recorded_text};
 use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::{
@@ -40,7 +40,7 @@ fn request(irreversible: bool) -> ApprovalRequest {
 fn asked(
     cx: &mut TestAppContext,
     request: ApprovalRequest,
-) -> (VisualTestContext, oneshot::Receiver<bool>, Question) {
+) -> (VisualTestContext, oneshot::Receiver<Answer>, Question) {
     cx.update(|cx| {
         crate::util::test_ui::init(cx);
         crate::ui::theme::init(crate::config::ui::Theme::Light, cx);
@@ -81,7 +81,7 @@ async fn enter_denies_an_irreversible_action(cx: &mut TestAppContext) {
     let (mut vcx, mut answer, _) = asked(cx, request(true));
     press(&mut vcx, "enter");
     assert!(!dialog_open(&mut vcx));
-    assert_eq!(answer.try_recv(), Ok(false));
+    assert_eq!(answer.try_recv(), Ok(Answer::Deny));
 }
 
 #[gpui_kit::test]
@@ -89,7 +89,7 @@ async fn the_shortcut_allows_an_irreversible_action(cx: &mut TestAppContext) {
     let (mut vcx, mut answer, _) = asked(cx, request(true));
     press(&mut vcx, "secondary-backspace");
     assert!(!dialog_open(&mut vcx));
-    assert_eq!(answer.try_recv(), Ok(true));
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow));
 }
 
 #[gpui_kit::test]
@@ -97,7 +97,7 @@ async fn tab_then_enter_allows_an_irreversible_action(cx: &mut TestAppContext) {
     let (mut vcx, mut answer, _) = asked(cx, request(true));
     press(&mut vcx, "tab");
     press(&mut vcx, "enter");
-    assert_eq!(answer.try_recv(), Ok(true));
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow));
 }
 
 #[gpui_kit::test]
@@ -106,7 +106,11 @@ async fn escape_denies(cx: &mut TestAppContext) {
         let (mut vcx, mut answer, _) = asked(cx, request(irreversible));
         press(&mut vcx, "escape");
         assert!(!dialog_open(&mut vcx));
-        assert_eq!(answer.try_recv(), Ok(false), "irreversible: {irreversible}");
+        assert_eq!(
+            answer.try_recv(),
+            Ok(Answer::Deny),
+            "irreversible: {irreversible}"
+        );
     }
 }
 
@@ -115,7 +119,7 @@ async fn enter_allows_a_recoverable_action(cx: &mut TestAppContext) {
     let (mut vcx, mut answer, _) = asked(cx, request(false));
     press(&mut vcx, "enter");
     assert!(!dialog_open(&mut vcx));
-    assert_eq!(answer.try_recv(), Ok(true));
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow));
 }
 
 #[gpui_kit::test]
@@ -157,6 +161,7 @@ async fn enter_allows_a_connection(cx: &mut TestAppContext) {
     let request = ApprovalRequest::connect(
         "staging",
         Some(("qa-bastion", crate::config::tunnels::TunnelKind::Ssh)),
+        false,
     );
     assert_eq!(
         super::details(&request)
@@ -173,15 +178,15 @@ async fn enter_allows_a_connection(cx: &mut TestAppContext) {
     let (mut vcx, mut answer, _) = asked(cx, request);
     press(&mut vcx, "enter");
     assert!(!dialog_open(&mut vcx));
-    assert_eq!(answer.try_recv(), Ok(true));
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow));
 }
 
 #[gpui_kit::test]
 async fn escape_denies_a_connection(cx: &mut TestAppContext) {
-    let (mut vcx, mut answer, _) = asked(cx, ApprovalRequest::connect("staging", None));
+    let (mut vcx, mut answer, _) = asked(cx, ApprovalRequest::connect("staging", None, false));
     press(&mut vcx, "escape");
     assert!(!dialog_open(&mut vcx));
-    assert_eq!(answer.try_recv(), Ok(false));
+    assert_eq!(answer.try_recv(), Ok(Answer::Deny));
 }
 
 /// The user's decision on review of App#435: showing an agent-only context in
@@ -200,5 +205,91 @@ async fn showing_in_a_window_says_other_agents_can_then_use_it(cx: &mut TestAppC
     let (mut vcx, mut answer, _) = asked(cx, request);
     press(&mut vcx, "enter");
     assert!(!dialog_open(&mut vcx));
-    assert_eq!(answer.try_recv(), Ok(true));
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow));
+}
+
+/// App#490: with the asking client known, a connection offers "Allow until
+/// this client exits" beside the default "Allow for this session". Enter
+/// takes the default; the second choice has its own key and its own button.
+#[gpui_kit::test]
+async fn a_known_client_is_offered_both_scopes(cx: &mut TestAppContext) {
+    let request = ApprovalRequest::connect("staging", None, true);
+    assert_eq!(request.confirm, "Allow for this session");
+    let confirmation = super::confirmation(&request);
+    let body = confirmation.body.plain();
+    assert!(body.contains("Allowed until this client exits"), "{body}");
+
+    let (mut vcx, mut answer, _) = asked(cx, request.clone());
+    press(&mut vcx, "enter");
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow), "Enter: this session");
+
+    let (mut vcx, mut answer, _) = asked(cx, request.clone());
+    press(&mut vcx, "secondary-enter");
+    assert!(!dialog_open(&mut vcx));
+    assert_eq!(
+        answer.try_recv(),
+        Ok(Answer::AllowForClient),
+        "its key: until the client exits"
+    );
+
+    let (mut vcx, mut answer, _) = asked(cx, request);
+    click(
+        &mut vcx,
+        &crate::ui::confirm_dialog::alternate_id(super::ID_PREFIX),
+    );
+    assert!(!dialog_open(&mut vcx));
+    assert_eq!(answer.try_recv(), Ok(Answer::AllowForClient), "its button");
+}
+
+/// With no client named, a connection is allowed for the session only: no
+/// second choice, and its key does nothing.
+#[gpui_kit::test]
+async fn an_unknown_client_is_offered_this_session_only(cx: &mut TestAppContext) {
+    let request = ApprovalRequest::connect("staging", None, false);
+    let confirmation = super::confirmation(&request);
+    let body = confirmation.body.plain();
+    assert!(!body.contains("until this client exits"), "{body}");
+    let (mut vcx, mut answer, _) = asked(cx, request);
+    press(&mut vcx, "secondary-enter");
+    assert!(dialog_open(&mut vcx));
+    assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
+}
+
+/// Clicks the element `id` (a button).
+fn click(vcx: &mut VisualTestContext, id: &str) {
+    use gpui_kit::test::TestWindowExt as _;
+    let id: &'static str = Box::leak(id.to_string().into_boxed_str());
+    let at = vcx.update(|window, cx| {
+        window.render_frame(cx);
+        window.find(id).bounds().center()
+    });
+    vcx.simulate_click(at, gpui_kit::Modifiers::none());
+    vcx.run_until_parked();
+}
+
+/// The three buttons stay inside the dialog: one drawn past its edge is a
+/// press on the backdrop, which denies (App#491's Linux CI, where wider text
+/// pushed "Allow until this client exits" off the default-width dialog).
+#[gpui_kit::test]
+async fn every_button_lies_inside_the_dialog(cx: &mut TestAppContext) {
+    use crate::ui::confirm_dialog::{alternate_id, cancel_id, confirm_id};
+    use gpui_kit::test::TestWindowExt as _;
+    let (mut vcx, _answer, _) = asked(cx, ApprovalRequest::connect("staging", None, true));
+    vcx.update(|window, cx| window.render_frame(cx));
+    // gpui-component's selector for the first dialog layer's popup.
+    let dialog = vcx.debug_bounds("dialog-0").expect("the dialog is drawn");
+    vcx.update(|window, _| {
+        for id in [
+            cancel_id(super::ID_PREFIX),
+            alternate_id(super::ID_PREFIX),
+            confirm_id(super::ID_PREFIX),
+        ] {
+            let id: &'static str = Box::leak(id.to_string().into_boxed_str());
+            let bounds = window.find(id).bounds();
+            assert!(
+                bounds.left() >= dialog.left() && bounds.right() <= dialog.right(),
+                "{id} at {bounds:?} is outside the dialog at {dialog:?}"
+            );
+        }
+    });
 }

@@ -25,7 +25,7 @@ use crate::consts::{
     MCP_HANDSHAKE_TIMEOUT, MCP_MAX_CONNECTIONS, MCP_MAX_REPLY_BYTES, MCP_MAX_REQUEST_BYTES,
     MCP_MAX_SESSIONS, MCP_SESSION_GRACE,
 };
-use crate::k8s::cluster::session::{AgentId, LiveAgents};
+use crate::k8s::cluster::session::{AgentId, ClientProcess, LiveAgents};
 use gpui_kit::{App, Global};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -232,7 +232,8 @@ pub(super) async fn serve(listener: UnixListener, state: Arc<ServerState>) {
 /// [`MCP_MAX_CONNECTIONS`]; a session gives it back once it holds a session
 /// slot instead.
 async fn serve_connection(stream: UnixStream, state: &ServerState, slot: OwnedSemaphorePermit) {
-    let peer_uid = stream.peer_cred().map(|cred| cred.uid());
+    let peer = stream.peer_cred();
+    let peer_uid = peer.as_ref().map(|cred| cred.uid());
     if peer_uid.as_ref().ok() != Some(&state.owner_uid) {
         log::warn!(target: LOG_TARGET, "refused a connection from another user");
         return;
@@ -264,7 +265,17 @@ async fn serve_connection(stream: UnixStream, state: &ServerState, slot: OwnedSe
     let started = Instant::now();
     let (label, reply) = match request {
         Request::OpenSession { client_name } => {
-            return serve_session(client_name, reader, writer, state, slot).await;
+            // The client is read from the kernel, never taken from the request:
+            // taking back a lingering hold skips the user's approval (App#490).
+            let peer_pid = peer.ok().and_then(|cred| cred.pid());
+            let client = match peer_pid.and_then(|pid| u32::try_from(pid).ok()) {
+                Some(pid) => tokio::task::spawn_blocking(move || ClientProcess::launcher_of(pid))
+                    .await
+                    .ok()
+                    .flatten(),
+                None => None,
+            };
+            return serve_session(client_name, client, reader, writer, state, slot).await;
         }
         Request::ListTools { session } => ("tools/list".to_string(), list_tools(state, &session)),
         Request::CallTool {
@@ -385,6 +396,7 @@ async fn refuse_session(writer: &mut tokio::net::unix::OwnedWriteHalf, error: To
 /// the adapter closes it - which ends the session.
 async fn serve_session(
     client_name: Option<String>,
+    client: Option<ClientProcess>,
     mut reader: OwnedReadHalf,
     mut writer: tokio::net::unix::OwnedWriteHalf,
     state: &ServerState,
@@ -418,7 +430,7 @@ async fn serve_session(
     let _ = state
         .context
         .foreground
-        .run(move |cx| LiveAgents::open(cx, agent, name))
+        .run(move |cx| LiveAgents::open_for(cx, agent, name, client))
         .await;
     // Never the identifier, nor the self-reported name: the in-app handle only.
     log::info!(target: LOG_TARGET, "session opened agent={agent:?}");

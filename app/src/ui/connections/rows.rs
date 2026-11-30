@@ -3,7 +3,7 @@
 //! it, its bound tunnel, and who holds it. No rendering and no I/O (the tunnel
 //! names are cached by the window), so tests assert on rows directly.
 //!
-//! Lingering holds (an ended agent session's, kept open briefly) are not listed
+//! Lingering holds (an ended agent session's, kept open for a while) are not listed
 //! as holders: no agent owns them. A context held only by them still gets a row,
 //! because the connection is open and Disconnect can close it; the row says so
 //! ([`ConnectionRow::lingering`]).

@@ -15,6 +15,8 @@ use std::time::Duration;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::mcp) enum Script {
     Allow,
+    /// "Allow until this client exits" (App#490).
+    AllowForClient,
     Deny,
     /// Never answers: the question stays open until withdrawn.
     Never,
@@ -65,6 +67,7 @@ impl Approver for Scripted {
         self.asked.lock().push(request);
         match self.script {
             Script::Allow => std::future::ready(Ok(Answer::Allow)).boxed(),
+            Script::AllowForClient => std::future::ready(Ok(Answer::AllowForClient)).boxed(),
             Script::Deny => std::future::ready(Ok(Answer::Deny)).boxed(),
             Script::Never => {
                 let withdrawn = Counted(self.withdrawn.clone());

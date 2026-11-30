@@ -8,7 +8,7 @@
 //! [`withdraw`] when the agent's call goes away first. One question is open at
 //! a time; the gate there sees to that.
 
-use crate::mcp::approval::{ApprovalRequest, Asking};
+use crate::mcp::approval::{Answer, ApprovalRequest, Asking};
 use crate::ui::confirm_dialog::{self, Confirmation, Detail, Severity};
 use crate::ui::confirm_text::ConfirmText;
 use gpui_kit::component::WindowExt as _;
@@ -18,8 +18,12 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::oneshot;
 
-/// The dialog's buttons are `agent-approval-cancel` and `-confirm`.
+/// The dialog's buttons are `agent-approval-cancel`, `-confirm` and, for a
+/// connection whose client is known, `-alternate`.
 pub(crate) const ID_PREFIX: &str = "agent-approval";
+
+/// The second allow choice for a connection (App#490).
+pub(crate) const ALLOW_FOR_CLIENT: &str = "Allow until this client exits";
 
 /// An open question: where its dialog is, and which one it is.
 #[derive(Debug)]
@@ -35,12 +39,12 @@ struct OpenQuestion(Option<u64>);
 impl Global for OpenQuestion {}
 
 /// Shows `request` in the frontmost main window, raising it, and answers
-/// `reply` with the user's choice: `true` to allow. With no main window open -
+/// `reply` with the user's choice. With no main window open -
 /// the app running quiet in the menu bar (#236) - one is reopened to ask in,
 /// so an agent can bring the app back. `None` only when even that fails.
 pub(crate) fn open(
     request: ApprovalRequest,
-    reply: oneshot::Sender<bool>,
+    reply: oneshot::Sender<Answer>,
     cx: &mut App,
 ) -> Option<Question> {
     crate::util::shell::ensure_main_window(cx);
@@ -52,15 +56,15 @@ pub(crate) fn open(
 fn open_in(
     window: AnyWindowHandle,
     request: ApprovalRequest,
-    reply: oneshot::Sender<bool>,
+    reply: oneshot::Sender<Answer>,
     cx: &mut App,
 ) -> Option<Question> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let reply = Rc::new(RefCell::new(Some(reply)));
-    let answer = move |allow: bool, cx: &mut App| {
+    let answer = move |choice: Answer, cx: &mut App| {
         if let Some(reply) = reply.borrow_mut().take() {
-            let _ = reply.send(allow);
+            let _ = reply.send(choice);
         }
         if cx
             .try_global::<OpenQuestion>()
@@ -69,20 +73,29 @@ fn open_in(
             cx.set_global(OpenQuestion(None));
         }
     };
-    let (allow, deny) = (answer.clone(), answer);
+    let (allow, allow_for_client, deny) = (answer.clone(), answer.clone(), answer);
+    let offers_client = matches!(request.asking, Asking::Connect { for_client: true });
     let confirmation = confirmation(&request);
     let details = details(&request);
     window
         .update(cx, move |_, window, cx| {
             window.activate_window();
-            confirm_dialog::open_with(
-                confirmation,
-                details,
-                move |_window, cx| allow(true, cx),
-                move |_window, cx| deny(false, cx),
-                window,
-                cx,
-            );
+            let allow = move |_: &mut Window, cx: &mut App| allow(Answer::Allow, cx);
+            let deny = move |_: &mut Window, cx: &mut App| deny(Answer::Deny, cx);
+            if offers_client {
+                confirm_dialog::open_with_alternate(
+                    confirmation,
+                    details,
+                    allow,
+                    ALLOW_FOR_CLIENT,
+                    move |_window, cx| allow_for_client(Answer::AllowForClient, cx),
+                    deny,
+                    window,
+                    cx,
+                );
+            } else {
+                confirm_dialog::open_with(confirmation, details, allow, deny, window, cx);
+            }
         })
         .ok()?;
     cx.set_global(OpenQuestion(Some(id)));
@@ -121,17 +134,28 @@ fn confirmation(request: &ApprovalRequest) -> Confirmation {
             .text(" in ")
             .name(&request.context)
             .text(". Nothing changes unless you allow it."),
-        Asking::Connect => ConfirmText::from("An agent connected to Fernrohr asks to connect ")
-            .name(&request.context)
-            .text(". Once connected, the agent can read this cluster. Nothing connects unless you allow it."),
-        Asking::ShowInWindow => {
-            ConfirmText::from("An agent connected to Fernrohr asks to show ")
+        Asking::Connect { for_client } => {
+            let text = ConfirmText::from("An agent connected to Fernrohr asks to connect ")
                 .name(&request.context)
                 .text(
-                    " in a window. Once a window shows it, every agent can use this cluster \
-                     without asking you. Nothing changes unless you allow it.",
+                    ". Once connected, the agent can read this cluster. Nothing connects unless \
+                     you allow it. Allowed for this session, its next session asks again.",
+                );
+            if for_client {
+                text.text(
+                    " Allowed until this client exits, every session it starts can use it \
+                     without asking - for an MCP gateway that starts a session per request.",
                 )
+            } else {
+                text
+            }
         }
+        Asking::ShowInWindow => ConfirmText::from("An agent connected to Fernrohr asks to show ")
+            .name(&request.context)
+            .text(
+                " in a window. Once a window shows it, every agent can use this cluster \
+                     without asking you. Nothing changes unless you allow it.",
+            ),
     };
     Confirmation {
         title: request.title.clone().into(),
