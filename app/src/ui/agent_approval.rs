@@ -148,6 +148,10 @@ fn confirmation(request: &ApprovalRequest) -> Confirmation {
                 text
             }
         }
+        Asking::ReplaceLayout => ConfirmText::from(
+            "An agent connected to Fernrohr asks to replace the front window's layout with a \
+             saved one. The panels open in it now close. Nothing changes unless you allow it.",
+        ),
         Asking::ShowInWindow => ConfirmText::from("An agent connected to Fernrohr asks to show ")
             .name(&request.context)
             .text(
@@ -175,10 +179,11 @@ pub(crate) fn details(request: &ApprovalRequest) -> Vec<Detail> {
         label: label.to_string().into(),
         value: value.to_string().into(),
     };
-    let mut rows = vec![
-        row("Agent tool", &request.tool),
-        row("Context", &request.context),
-    ];
+    let mut rows = vec![row("Agent tool", &request.tool)];
+    // A layout spans windows, not one context.
+    if !request.context.is_empty() {
+        rows.push(row("Context", &request.context));
+    }
     // A connection has no namespace or kind, only its tunnel (a parameter).
     if let Asking::Action { .. } = request.asking {
         rows.push(row("Namespace", &request.namespace));

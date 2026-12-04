@@ -63,6 +63,10 @@ pub(crate) enum Asking {
     /// App#435). The window then holds it, so every other agent can use it
     /// without asking; closing the window undoes that, so it is recoverable.
     ShowInWindow,
+    /// Replacing the front window's arrangement with a saved layout
+    /// (`load_layout` with `replace`, security pass 2, S11): its open panels
+    /// close. The layout can be loaded again, so it is recoverable.
+    ReplaceLayout,
 }
 
 impl ApprovalRequest {
@@ -70,7 +74,7 @@ impl ApprovalRequest {
     pub(crate) fn irreversible(&self) -> bool {
         match self.asking {
             Asking::Action { irreversible } => irreversible,
-            Asking::Connect { .. } | Asking::ShowInWindow => false,
+            Asking::Connect { .. } | Asking::ShowInWindow | Asking::ReplaceLayout => false,
         }
     }
 
@@ -87,6 +91,22 @@ impl ApprovalRequest {
             targets: Vec::new(),
             parameters: Vec::new(),
             asking: Asking::ShowInWindow,
+        }
+    }
+
+    /// The question `load_layout` asks before replacing the front window's
+    /// arrangement with the saved layout `name`.
+    pub(crate) fn replace_layout(name: &str) -> Self {
+        Self {
+            title: "Replace this window's layout?".into(),
+            confirm: "Replace".into(),
+            tool: "load_layout".into(),
+            context: String::new(),
+            namespace: String::new(),
+            kind: String::new(),
+            targets: Vec::new(),
+            parameters: vec![("Layout".into(), name.to_string())],
+            asking: Asking::ReplaceLayout,
         }
     }
 

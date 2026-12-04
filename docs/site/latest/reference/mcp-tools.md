@@ -84,7 +84,7 @@ Returns `context`, `namespace`, `pod`, `container`, `previous` and `logs`.
 
 ### list_layouts
 
-Lists your saved layouts by name, with the contexts each was saved with. It takes no arguments. It never takes focus. The tools cannot save, rename or delete layouts.
+Lists your saved layouts by name, with the contexts each was saved with. A layout lists only the contexts the agent can already use: one a window shows, or one you allowed it to connect. It takes no arguments. It never takes focus. The tools cannot save, rename or delete layouts.
 
 Returns `layouts`: a list of objects with `name` and `contexts`.
 
@@ -111,7 +111,7 @@ Loads a saved layout into the frontmost Fernrohr window, as the Load Layout comm
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|
 | `name` | string | required | The saved layout's name, as `list_layouts` gives it. Case doesn't matter. |
-| `mode` | string | required | `replace` swaps the window's arrangement for the layout's. `add` opens the layout's panels beside the ones already open. |
+| `mode` | string | required | `replace` swaps the window's arrangement for the layout's, closing the panels open now, so Fernrohr asks you first. `add` opens the layout's panels beside the ones already open, without asking. |
 
 Returns `name` and `placeholders`: a list of objects with the `context` each placeholder stands for.
 

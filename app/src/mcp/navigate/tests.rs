@@ -17,6 +17,8 @@ use super::test_support::{
 use crate::config::saved_layouts;
 use crate::k8s::cluster::discovery::DiscoveredKind;
 use crate::k8s::cluster::session::ClusterRegistry;
+use crate::mcp::approval::Asking;
+use crate::mcp::approval::scripted::{Script, Scripted};
 use crate::mcp::error::ToolError;
 use crate::ui::nav::NavTarget;
 use gpui_kit::TestAppContext;
@@ -201,13 +203,18 @@ async fn open_panel_with_no_window_opens_one(cx: &mut TestAppContext) {
     );
 }
 
+/// Every saved layout is listed, naming only the contexts the caller may
+/// already use - a window holds `dev`; nothing lets it use `prod`
+/// (security pass 2, S11).
 #[gpui_kit::test]
 async fn list_layouts_names_every_saved_layout(cx: &mut TestAppContext) {
-    let h = harness(cx, &["dev"]);
+    let h = harness(cx, &["dev", "prod"]);
     for name in ["Triage", "Deploys"] {
-        let layout = saved_layout(cx, name, &["dev"], &[]);
+        let layout = saved_layout(cx, name, &["dev", "prod"], &[]);
         saved_layouts::save(&h.layouts_dir, &layout).expect("seeds a layout");
     }
+    reopen(cx, &h, &["dev"]);
+    let (_window, _dev) = workspace(cx, &["dev"]);
     let listed = content(call(cx, &h, "list_layouts", json!({})).await);
     assert_eq!(
         listed["layouts"],
@@ -279,6 +286,22 @@ async fn load_layout_replace_swaps_the_arrangement(cx: &mut TestAppContext) {
     );
     assert!(open_targets(cx, &dev).contains(&NavTarget::Kind(DiscoveredKind::events())));
 
+    // Replacing closes panels, so it asks first (security pass 2, S11):
+    // denied, nothing changes.
+    let events = NavTarget::Kind(DiscoveredKind::events());
+    let denied = call(
+        cx,
+        &h,
+        "load_layout",
+        json!({"name": "Pods only", "mode": "replace"}),
+    )
+    .await;
+    assert!(denied.is_err(), "{denied:?}");
+    assert!(open_targets(cx, &dev).contains(&events), "the panels stay");
+
+    let user = Scripted::new(Script::Allow);
+    let mut h = h;
+    h.tools.approvals = user.gate();
     let loaded = content(
         call(
             cx,
@@ -289,6 +312,7 @@ async fn load_layout_replace_swaps_the_arrangement(cx: &mut TestAppContext) {
         .await,
     );
 
+    assert_eq!(user.asked()[0].asking, Asking::ReplaceLayout);
     assert_eq!(loaded["placeholders"], json!([]));
     assert_eq!(open_targets(cx, &dev), vec![NavTarget::pods()]);
 }
