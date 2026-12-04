@@ -216,6 +216,9 @@ This list matches the commands registered in `app/src/command.rs`.
 | Logs: Edit Label Selector | <kbd>/</kbd> | `TypedLabelLogs && !Input` | — | `logs.focus_selector` |
 | Logs: Pick Context… | <kbd>X</kbd> | `TypedLabelLogs && !Input` | — | `logs.pick_context` |
 | Logs: Clear Selector and Logs | <kbd>⌃L</kbd> | `TypedLabelLogs` | — | `logs.reset_labels` |
+| Logs: Find | <kbd>⌘F</kbd> | `LogsPanel` | — | `logs.find` |
+| Logs: Next Match | <kbd>⌘G</kbd> | `LogsPanel` | — | `logs.next_match` |
+| Logs: Previous Match | <kbd>⌘⇧G</kbd> | `LogsPanel` | — | `logs.previous_match` |
 
 ### Object lists
 

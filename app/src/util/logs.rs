@@ -4,15 +4,19 @@
 //! `kube` log stream onto that view-model, [`panel`] is the dock panel's
 //! state and lifecycle, [`render`] draws it, and [`title`] is its dock
 //! identity (saved-layout dump, title/tab/toolbar/zoom). [`labels`] is the
-//! panel following every pod a label selector picks (#150).
+//! panel following every pod a label selector picks (#150). [`search`] finds
+//! text in the lines and [`search_bar`] is its row (#495).
 
 mod ansi;
 mod commands;
+mod controls;
 mod labels;
 mod line;
 mod line_style;
 mod panel;
 mod render;
+mod search;
+mod search_bar;
 mod stream;
 mod title;
 mod view;
@@ -34,7 +38,7 @@ use line::*;
 use stream::*;
 use view::*;
 
-use commands::{FOLLOW_KEY, PREVIOUS_KEY};
+use commands::PREVIOUS_KEY;
 pub use commands::{
     FocusLabelSelector, NextLabelContainer, OpenWorkloadLogs, PANEL_KEY_CONTEXT, PickLogsContext,
     ResetLabelLogs, ShowLabelLogs, SwitchLabelLogsContext, ToggleFollow, TogglePreviousLogs,
