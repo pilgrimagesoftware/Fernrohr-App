@@ -19,9 +19,9 @@ use gpui_kit::component::kbd::Kbd;
 use gpui_kit::{AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext};
 use kube_runtime::watcher;
 
-struct Harness {
-    vcx: VisualTestContext,
-    panel: Entity<PodsPanel>,
+pub(super) struct Harness {
+    pub(super) vcx: VisualTestContext,
+    pub(super) panel: Entity<PodsPanel>,
 }
 
 fn test_client(cx: &mut TestAppContext) -> kube::Client {
@@ -36,7 +36,7 @@ fn test_client(cx: &mut TestAppContext) -> kube::Client {
 /// the panel before its first render - a restored panel's saved filter, which
 /// has to be in the box before anything reads it (`ui::list_search`'s own doc
 /// comment on why).
-fn harness(
+pub(super) fn harness(
     cx: &mut TestAppContext,
     overrides: &[(&str, &str)],
     setup: impl FnOnce(&mut PodsPanel),
@@ -90,7 +90,7 @@ fn harness(
     Harness { vcx, panel }
 }
 
-fn press(vcx: &mut VisualTestContext, keys: &str) {
+pub(super) fn press(vcx: &mut VisualTestContext, keys: &str) {
     for key in keys.split(' ') {
         let key = crate::util::keystroke::parse(key)
             .expect("valid")
