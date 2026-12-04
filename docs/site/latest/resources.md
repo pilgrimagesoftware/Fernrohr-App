@@ -134,8 +134,8 @@ releases list and the events browser cut off long values the same way.
   column you resized keeps its width. Press <kbd>=</kbd> (**Fit Columns to
   Contents**, also in the View menu) to fit every column to the rows shown now,
   or double-click a column's divider to fit that column alone. A panel restored
-  with a layout keeps the widths it was saved with. The Pods list and the Helm
-  releases list open fitted the same way.
+  with a layout keeps the widths it was saved with. The Pods list, the Helm
+  releases list and the events browser open fitted the same way.
 - **Resize and reorder.** Drag a column boundary to resize it, or drag a header
   to move it.
 - **Move the selection.** <kbd>↓</kbd> on a list with no selection picks the
