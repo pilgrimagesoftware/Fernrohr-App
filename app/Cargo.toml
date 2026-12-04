@@ -50,6 +50,11 @@ http = "=1.5.0"
 # Open Host builds and checks its https URL with it (`resource-specific-actions`);
 # already in the tree through kube and reqwest.
 url = "=2.5.9"
+# Cleaning an MCP client's self-reported name of format, separator and
+# private-use characters (`mcp::session::clean_name`), which could make one
+# client render as another. Already in the build through the text shaper;
+# pinned to that same version.
+unicode-general-category = "=1.1.0"
 base64 = "=0.23.1"
 # Gunzipping a Helm release's stored payload (`k8s::resource::helm::decode`,
 # helm-releases D2). Already in the build through a transitive dependency;

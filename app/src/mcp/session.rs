@@ -126,15 +126,33 @@ impl Sessions {
     }
 }
 
-/// A reported name, cut to [`MAX_CLIENT_NAME_CHARS`] with control characters
-/// removed, so it can't break a log line or the UI.
+/// A reported name, cut to [`MAX_CLIENT_NAME_CHARS`] with every character
+/// that isn't shown as itself removed: controls, so it can't break a log line,
+/// and format (bidi overrides, zero-width joiners), line and paragraph
+/// separator and private-use characters, so one client can't render as
+/// another in the UI.
 fn clean_name(name: String) -> String {
     name.chars()
-        .filter(|c| !c.is_control())
+        .filter(|&c| shown_as_itself(c))
         .take(MAX_CLIENT_NAME_CHARS)
         .collect::<String>()
         .trim()
         .to_string()
+}
+
+/// Whether `c` draws as a visible glyph or a plain space.
+fn shown_as_itself(c: char) -> bool {
+    use unicode_general_category::{GeneralCategory, get_general_category};
+    !matches!(
+        get_general_category(c),
+        GeneralCategory::Control
+            | GeneralCategory::Format
+            | GeneralCategory::LineSeparator
+            | GeneralCategory::ParagraphSeparator
+            | GeneralCategory::PrivateUse
+            | GeneralCategory::Surrogate
+            | GeneralCategory::Unassigned
+    )
 }
 
 #[cfg(test)]

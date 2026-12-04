@@ -2065,6 +2065,7 @@ dependencies = [
  "tokio-rustls",
  "tokio-tungstenite",
  "toml 1.1.6+spec-1.1.0",
+ "unicode-general-category",
  "url",
  "vte",
  "windows-sys 0.61.2",
