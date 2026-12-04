@@ -71,17 +71,19 @@ pub(super) fn reveal_commands(paths: &[PathBuf]) -> Vec<Command> {
 
 /// Shows `paths` off the main thread. A file manager that fails to open is
 /// logged, not reported: the issue is already filed, and its body names them.
-pub(super) fn reveal(paths: Vec<PathBuf>) {
+pub(super) fn reveal(paths: Vec<PathBuf>, cx: &gpui_kit::App) {
+    use gpui_kit::AppContext as _;
     if paths.is_empty() {
         return;
     }
-    std::thread::spawn(move || {
+    cx.background_spawn(async move {
         for mut command in reveal_commands(&paths) {
             if let Err(error) = command.status() {
                 log::warn!("couldn't show the report's screenshots: {error}");
             }
         }
-    });
+    })
+    .detach();
 }
 
 #[cfg(test)]

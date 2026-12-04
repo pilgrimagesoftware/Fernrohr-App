@@ -162,8 +162,8 @@ async fn remove_deletes_a_stale_binding(cx: &mut TestAppContext) {
         .unwrap();
 
     window
-        .update(cx, |this, _window, cx| {
-            this.remove_stale("renamed-away".to_string(), cx);
+        .update(cx, |this, window, cx| {
+            this.remove_stale("renamed-away".to_string(), window, cx);
         })
         .unwrap();
 

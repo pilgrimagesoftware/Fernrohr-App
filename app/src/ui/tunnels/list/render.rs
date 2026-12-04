@@ -207,9 +207,9 @@ impl Render for TunnelsWindow {
                             .icon(IconName::Trash)
                             .ghost()
                             .xsmall()
-                            .on_click(move |_event, _window, cx| {
+                            .on_click(move |_event, window, cx| {
                                 let _ = weak_remove.update(cx, |this, cx| {
-                                    this.remove_stale(context_for_remove.clone(), cx)
+                                    this.remove_stale(context_for_remove.clone(), window, cx)
                                 });
                             }),
                     ))

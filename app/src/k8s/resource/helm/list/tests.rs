@@ -17,6 +17,7 @@ use crate::ui::nav::NavTarget;
 use crate::ui::panel_title::PanelScope;
 use base64::Engine as _;
 use gpui_kit::component::Root;
+use gpui_kit::component::table::ColumnSort;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext};
 use serde_json::{Value, json};
@@ -314,6 +315,41 @@ fn only_alerting_statuses_draw_an_icon_and_the_room_is_its_width_and_gap() {
         crate::ui::table_fit::status_icon_adornment(rem),
         gpui_kit::px(16.)
     );
+}
+
+fn legacy_sort(column: &str, order: &str) -> Value {
+    json!({ "column": column, "order": order })
+}
+
+fn read_sort(sort: Value) -> Option<(super::columns::HelmColumn, ColumnSort)> {
+    from_state(&json!({ "context_name": "c", "sort": sort }))
+        .expect("names its cluster")
+        .sort
+}
+
+/// Every shape saved layouts hold - the old `order` string and the shared
+/// `{ column, descending }` form - restores to the same sort.
+#[test]
+fn legacy_and_current_sort_shapes_restore_alike() {
+    use crate::ui::list_sort::saved::SavedSort;
+    let col = super::columns::HelmColumn::Revision;
+    let id = col.id();
+    for (name, order) in [
+        ("ascending", ColumnSort::Ascending),
+        ("descending", ColumnSort::Descending),
+        ("default", ColumnSort::Default),
+    ] {
+        assert_eq!(
+            read_sort(legacy_sort(id, name)),
+            Some((col, order)),
+            "legacy {name}"
+        );
+        let new = SavedSort::new(id, order).to_value();
+        assert_eq!(read_sort(new), Some((col, order)), "current {name}");
+    }
+    assert_eq!(read_sort(Value::Null), None);
+    assert_eq!(read_sort(legacy_sort("nope", "ascending")), None);
+    assert_eq!(read_sort(legacy_sort(id, "sideways")), None);
 }
 
 /// #234: the releases table opens with its columns fitted to its first

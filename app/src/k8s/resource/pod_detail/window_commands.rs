@@ -101,8 +101,7 @@ impl PodDetailPanel {
     /// The panel root's listeners for every window action.
     pub(super) fn with_window_actions(element: Div, cx: &mut Context<Self>) -> Div {
         let pick = |window: PodEventsWindow| {
-            move |this: &mut Self, window_: &mut Window, cx: &mut Context<Self>| {
-                let _ = window_;
+            move |this: &mut Self, _window: &mut Window, cx: &mut Context<Self>| {
                 this.set_events_window(window, cx)
             }
         };

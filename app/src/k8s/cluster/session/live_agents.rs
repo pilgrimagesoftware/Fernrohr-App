@@ -99,11 +99,12 @@ impl LiveAgents {
     }
 
     fn end_with(cx: &mut App, agent: AgentId, grace: Duration, reclaimable: bool) {
-        let ended = cx
-            .try_global::<Self>()
-            .is_some()
-            .then(|| cx.global_mut::<Self>().agents.remove(&agent))
-            .flatten();
+        // Lingering below still applies to an agent the registry never tracked.
+        let ended = if cx.has_global::<Self>() {
+            cx.global_mut::<Self>().agents.remove(&agent)
+        } else {
+            None
+        };
         let (client, for_client) = match ended {
             Some(Agent {
                 client: Some(client),
@@ -161,11 +162,13 @@ impl LiveAgents {
     /// Marks live `agent`'s hold on `context` as allowed until its client
     /// exits. A no-op for an agent with no known client.
     pub fn hold_for_client(cx: &mut App, agent: AgentId, context: &str) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
         if let Some(agent) = cx
-            .try_global::<Self>()
-            .is_some()
-            .then(|| cx.global_mut::<Self>().agents.get_mut(&agent))
-            .flatten()
+            .global_mut::<Self>()
+            .agents
+            .get_mut(&agent)
             .filter(|agent| agent.client.is_some())
         {
             agent.for_client.insert(context.to_string());

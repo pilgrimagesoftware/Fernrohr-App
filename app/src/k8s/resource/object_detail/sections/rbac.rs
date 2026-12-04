@@ -64,7 +64,7 @@ fn rule(rule: &PolicyRule) -> String {
     )
 }
 
-fn rules(fields: &mut Vec<ObjectField>, rules: Option<&Vec<PolicyRule>>) {
+fn rules(fields: &mut Vec<ObjectField>, rules: Option<&[PolicyRule]>) {
     let lines: Vec<String> = rules.into_iter().flatten().map(rule).collect();
     fields.push(if lines.is_empty() {
         ObjectField::text("Rules", "none")
@@ -75,7 +75,7 @@ fn rules(fields: &mut Vec<ObjectField>, rules: Option<&Vec<PolicyRule>>) {
 
 pub(super) fn role(role: &Role) -> Vec<ObjectSection> {
     let mut fields = Vec::new();
-    rules(&mut fields, role.rules.as_ref());
+    rules(&mut fields, role.rules.as_deref());
     vec![ObjectSection::new("Rules", fields)]
 }
 
@@ -83,7 +83,7 @@ pub(super) fn role(role: &Role) -> Vec<ObjectSection> {
 /// ClusterRole its selectors match, shown so the rules' origin isn't a mystery.
 pub(super) fn cluster_role(role: &ClusterRole) -> Vec<ObjectSection> {
     let mut fields = Vec::new();
-    rules(&mut fields, role.rules.as_ref());
+    rules(&mut fields, role.rules.as_deref());
     let aggregates: Vec<String> = role
         .aggregation_rule
         .iter()

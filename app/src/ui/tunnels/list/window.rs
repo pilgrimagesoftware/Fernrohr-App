@@ -193,10 +193,24 @@ impl TunnelsWindow {
 
     /// Tasks.md 4.1: a stale binding's Remove - `unbind` the context and refresh, so
     /// the row disappears the moment its binding is gone.
-    pub(super) fn remove_stale(&mut self, context_name: String, cx: &mut Context<Self>) {
+    pub(super) fn remove_stale(
+        &mut self,
+        context_name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let store = TunnelStore::new(self.tunnels_path.clone());
-        if store.unbind(&context_name).is_ok() {
-            notify_tunnels_changed(cx);
+        match store.unbind(&context_name) {
+            Ok(()) => notify_tunnels_changed(cx),
+            Err(error) => {
+                log::warn!("failed to remove {context_name}'s stale binding: {error}");
+                crate::ui::exec_library::run::notify(
+                    &format!("Could not remove the binding for {context_name}"),
+                    &error.to_string(),
+                    window,
+                    cx,
+                );
+            }
         }
         self.refresh(cx);
     }

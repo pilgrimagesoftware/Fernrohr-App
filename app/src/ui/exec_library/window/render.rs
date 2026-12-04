@@ -34,7 +34,7 @@ impl LibraryWindow {
     }
 
     pub(super) fn open_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(entry) = self.selected_entry(cx) {
+        if let Some(entry) = self.selected_entry() {
             dialog::open(
                 Some(entry),
                 Origin::Library(self.opener.clone()),
@@ -140,7 +140,7 @@ impl Render for LibraryWindow {
         let space = crate::ui::space::spacing(cx);
         let broken = ExecLibraryStore::broken(cx).map(str::to_string);
         let read_only = broken.is_some();
-        let entries = self.entries(cx);
+        let entries = self.entries();
         let selected = self.selected;
         let rows = entries.iter().enumerate().map(|(index, entry)| {
             let this = cx.weak_entity();

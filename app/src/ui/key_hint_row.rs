@@ -126,9 +126,17 @@ pub fn live_key(
     fallback: &str,
     window: &Window,
 ) -> Kbd {
-    Kbd::binding_for_action(action, context, window).unwrap_or_else(|| {
-        Kbd::new(crate::util::keystroke::parse(fallback).expect("a valid default key"))
-    })
+    Kbd::binding_for_action(action, context, window).unwrap_or_else(|| literal_key(fallback))
+}
+
+/// The key spelled `literal`, for keys that aren't bound through the keymap (arrows,
+/// Enter) and for a default binding that backs up a live lookup.
+///
+/// Callers pass compile-time literals (registered default bindings or fixed keys),
+/// each checked by `every_default_binding_parses`, so a parse failure is a bug in
+/// the literal, not bad input.
+pub fn literal_key(literal: &str) -> Kbd {
+    Kbd::new(crate::util::keystroke::parse(literal).expect("a literal key that parses"))
 }
 
 enum Item {

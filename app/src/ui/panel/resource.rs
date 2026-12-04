@@ -308,7 +308,9 @@ impl ResourcePanel {
     pub fn kinds(&self) -> Option<&[DiscoveredKind]> {
         match &self.state {
             ResourceState::Loaded(kinds) => Some(kinds),
-            _ => None,
+            ResourceState::WaitingForConnection
+            | ResourceState::Loading
+            | ResourceState::Failed { .. } => None,
         }
     }
 
@@ -317,7 +319,7 @@ impl ResourcePanel {
     pub(crate) fn highlighted(&self) -> Option<&NavTarget> {
         match &self.highlighted {
             Some(keyboard::Cursor::Row(target)) => Some(target),
-            _ => None,
+            Some(keyboard::Cursor::Subgroup(_)) | None => None,
         }
     }
 
@@ -326,7 +328,7 @@ impl ResourcePanel {
     pub(crate) fn highlighted_subgroup(&self) -> Option<&str> {
         match &self.highlighted {
             Some(keyboard::Cursor::Subgroup(group)) => Some(group),
-            _ => None,
+            Some(keyboard::Cursor::Row(_)) | None => None,
         }
     }
 
@@ -342,7 +344,9 @@ impl ResourcePanel {
     fn loaded_kinds(&self) -> &[DiscoveredKind] {
         match &self.state {
             ResourceState::Loaded(kinds) => kinds,
-            _ => &[],
+            ResourceState::WaitingForConnection
+            | ResourceState::Loading
+            | ResourceState::Failed { .. } => &[],
         }
     }
 
@@ -372,7 +376,17 @@ impl ResourcePanel {
                 Some(Category::for_gvk(&kind.gvk.group, &kind.plural))
             }
             Some(keyboard::Cursor::Subgroup(_)) => Some(Category::CustomResources),
-            _ => None,
+            Some(keyboard::Cursor::Row(
+                NavTarget::Logs
+                | NavTarget::Pod(_)
+                | NavTarget::Object(_)
+                | NavTarget::Exec(_)
+                | NavTarget::PodLogs(_)
+                | NavTarget::LabelLogs(_)
+                | NavTarget::HelmReleases
+                | NavTarget::HelmRelease(_),
+            ))
+            | None => None,
         }
     }
 

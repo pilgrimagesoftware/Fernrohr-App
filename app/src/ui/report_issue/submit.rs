@@ -78,7 +78,7 @@ impl ReportIssueWindow {
 
         let (Route::Gh, Some(path)) = (self.route, gh_path(cx)) else {
             cx.open_url(&browser_url);
-            screenshots::reveal(shots);
+            screenshots::reveal(shots, cx);
             close(window, cx);
             return;
         };
@@ -110,7 +110,7 @@ impl ReportIssueWindow {
                         .title("Report Issue")
                     }
                 };
-                screenshots::reveal(shots);
+                screenshots::reveal(shots, cx);
                 close(window, cx);
                 notify_main_window(notification, cx);
             });

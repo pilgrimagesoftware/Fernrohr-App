@@ -85,7 +85,15 @@ impl NavTarget {
             NavTarget::Object(object) if shares_name(&object.kind) => {
                 format!("{}: {}", object.kind.label(), object.name)
             }
-            _ => self.item_label(),
+            NavTarget::Kind(_)
+            | NavTarget::Object(_)
+            | NavTarget::Logs
+            | NavTarget::Pod(_)
+            | NavTarget::Exec(_)
+            | NavTarget::PodLogs(_)
+            | NavTarget::LabelLogs(_)
+            | NavTarget::HelmReleases
+            | NavTarget::HelmRelease(_) => self.item_label(),
         }
     }
 
@@ -100,7 +108,7 @@ impl NavTarget {
             NavTarget::Object(object) => format!("{}: {}", object.kind.gvk.kind, object.name),
             NavTarget::Exec(exec) => exec.title(),
             NavTarget::HelmRelease(release) => format!("Helm Release: {}", release.name),
-            _ => self.list_label(),
+            NavTarget::Kind(_) | NavTarget::Logs | NavTarget::HelmReleases => self.list_label(),
         }
     }
 }

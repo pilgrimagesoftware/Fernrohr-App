@@ -28,6 +28,15 @@ fn is_backend_unavailable(err: &keyring::Error) -> bool {
     )
 }
 
+/// Logs that a save fell back to memory: `save` still returns `Ok`, so this is
+/// the only trace that the secret won't survive a restart. The error text of a
+/// keyring failure names the backend, never the secret.
+fn warn_memory_only(tunnel_id: &str, err: &keyring::Error) {
+    log::warn!(
+        "keychain unavailable ({err}); the secret for tunnel {tunnel_id} is kept in memory only and is lost when the app quits"
+    );
+}
+
 /// The in-memory fallback, shared by every [`TunnelSecretStore`] in the process:
 /// callers build a store per operation (each `TunnelStore` does), so a per-store map
 /// would lose a secret saved by one before the next could read it.
@@ -88,6 +97,7 @@ impl TunnelSecretStore {
         let entry = match Self::entry(tunnel_id) {
             Ok(entry) => entry,
             Err(err) if is_backend_unavailable(&err) => {
+                warn_memory_only(tunnel_id, &err);
                 fallback()
                     .lock()
                     .insert(tunnel_id.to_string(), secret.to_string());
@@ -103,6 +113,7 @@ impl TunnelSecretStore {
                 Ok(())
             }
             Err(err) if is_backend_unavailable(&err) => {
+                warn_memory_only(tunnel_id, &err);
                 fallback()
                     .lock()
                     .insert(tunnel_id.to_string(), secret.to_string());

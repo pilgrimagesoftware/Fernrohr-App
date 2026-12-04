@@ -34,6 +34,11 @@ pub(super) struct Attempt {
     pub(super) context_name: String,
     pub(super) connection: Entity<ClusterConnection>,
     connected: bool,
+    /// Watches `connection` for this attempt only: replacing or dropping the attempt
+    /// drops it, so a re-pick or retry doesn't leave earlier observers firing for as
+    /// long as the (shared, reused) connection entity lives. `None` for test attempts
+    /// that never connect.
+    _observation: Option<Subscription>,
 }
 
 pub struct ClusterPicker {
@@ -179,7 +184,18 @@ impl ClusterPicker {
             None => store.unbind(context_name),
         };
         if let Err(error) = result {
-            log::warn!("failed to update {context_name}'s tunnel binding: {error:?}");
+            log::warn!("failed to update {context_name}'s tunnel binding: {error}");
+            // The click has no window in hand, so the notice goes to the active
+            // window (the one the click came from) once the current update finishes.
+            let title = format!("Could not change the tunnel for {context_name}");
+            let reason = error.to_string();
+            if let Some(window) = cx.active_window() {
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |_, window, cx| {
+                        crate::ui::exec_library::run::notify(&title, &reason, window, cx);
+                    });
+                });
+            }
             return;
         }
         // The `TunnelsRevision` observer reloads this picker's caches along with every
@@ -200,6 +216,7 @@ impl ClusterPicker {
             context_name: context_name.to_string(),
             connection,
             connected: false,
+            _observation: None,
         });
         cx.notify();
     }
@@ -221,17 +238,17 @@ impl ClusterPicker {
 
     pub(crate) fn select(&mut self, context_name: String, cx: &mut Context<Self>) {
         let connection = self.new_connection(&context_name, cx);
-        cx.observe(&connection, {
+        let observation = cx.observe(&connection, {
             move |this: &mut Self, _connection, cx| {
                 this.emit_connected(cx);
                 cx.notify();
             }
-        })
-        .detach();
+        });
         self.attempt = Some(Attempt {
             context_name,
             connection,
             connected: false,
+            _observation: Some(observation),
         });
         self.emit_connected(cx);
         cx.notify();

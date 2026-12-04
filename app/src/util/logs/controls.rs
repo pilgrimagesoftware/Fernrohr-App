@@ -14,16 +14,12 @@ pub(super) fn stream_controls(
     window: &Window,
     cx: &Context<LogsPanel>,
 ) -> impl IntoElement + use<> {
-    let follow_key = gpui_kit::component::kbd::Kbd::binding_for_action(
+    let follow_key = crate::ui::key_hint_row::live_key(
         &ToggleFollow,
         Some(PANEL_KEY_CONTEXT),
+        FOLLOW_KEY,
         window,
-    )
-    .unwrap_or_else(|| {
-        gpui_kit::component::kbd::Kbd::new(
-            crate::util::keystroke::parse(FOLLOW_KEY).expect("valid keybinding"),
-        )
-    });
+    );
     let this_top = cx.weak_entity();
     let this_bottom = cx.weak_entity();
     let this_follow = cx.weak_entity();

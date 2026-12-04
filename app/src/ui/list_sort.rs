@@ -248,5 +248,7 @@ fn choose<D: SortableTable>(delegate: &mut D, sort: &Sort, cx: &mut App) {
     }
 }
 
+pub(crate) mod saved;
+
 #[cfg(test)]
 mod tests;

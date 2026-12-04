@@ -257,3 +257,11 @@ fn a_restored_helm_release_panel_is_keyed_by_its_release() {
     );
     assert_eq!(key.context_name, "kind-dev");
 }
+
+#[test]
+fn an_out_of_range_active_index_yields_no_context() {
+    let contexts = vec!["a".to_string(), "b".to_string()];
+    assert_eq!(super::active_context(&contexts, 1), Some("b".to_string()));
+    assert_eq!(super::active_context(&contexts, 2), None);
+    assert_eq!(super::active_context(&[], 0), None);
+}

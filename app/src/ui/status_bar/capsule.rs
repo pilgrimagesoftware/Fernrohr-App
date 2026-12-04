@@ -218,7 +218,10 @@ pub(super) fn render_capsule(
     // While the context waits on a manual tunnel, Proceed and Cancel lead its menu.
     let awaiting_tunnel = match &item.health {
         ContextHealth::AwaitingConfirmation { tunnel_id, .. } => Some(tunnel_id.clone()),
-        _ => None,
+        ContextHealth::Connected
+        | ContextHealth::WaitingForTunnel { .. }
+        | ContextHealth::Paused { .. }
+        | ContextHealth::Failed { .. } => None,
     };
     let failed = matches!(item.health, ContextHealth::Failed { .. });
     let menu_button = Button::new(SharedString::from(format!(

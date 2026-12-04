@@ -200,7 +200,7 @@ impl ResourcePanel {
             {
                 Some(kind.gvk.group.clone())
             }
-            _ => None,
+            Some(Cursor::Row(_)) | None => None,
         }
     }
 

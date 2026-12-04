@@ -126,7 +126,9 @@ impl ResourcePanel {
     pub(crate) fn test_failure(&self) -> Option<String> {
         match &self.state {
             ResourceState::Failed { message, .. } => Some(message.clone()),
-            _ => None,
+            ResourceState::WaitingForConnection
+            | ResourceState::Loading
+            | ResourceState::Loaded(_) => None,
         }
     }
 

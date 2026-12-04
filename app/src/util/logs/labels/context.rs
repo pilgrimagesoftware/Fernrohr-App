@@ -10,7 +10,6 @@ use crate::util::logs::commands::{PICK_CONTEXT_KEY, SwitchLabelLogsContext};
 use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::command::{Command as CommandList, CommandItem, CommandState};
-use gpui_kit::component::kbd::Kbd;
 
 /// The context control's button, for tests.
 pub(in crate::util::logs) const CONTEXT_CONTROL: &str = "logs-label-context";
@@ -36,10 +35,12 @@ impl LogsPanel {
     ) -> Option<AnyElement> {
         let contexts = self.context_choices(window, cx)?;
         let current = self.scope.context_name.clone();
-        let key = Kbd::binding_for_action(&PickLogsContext, Some(PANEL_KEY_CONTEXT), window)
-            .unwrap_or_else(|| {
-                Kbd::new(crate::util::keystroke::parse(PICK_CONTEXT_KEY).expect("valid keybinding"))
-            });
+        let key = crate::ui::key_hint_row::live_key(
+            &PickLogsContext,
+            Some(PANEL_KEY_CONTEXT),
+            PICK_CONTEXT_KEY,
+            window,
+        );
         let this = cx.weak_entity();
         Some(
             div()

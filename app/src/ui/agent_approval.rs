@@ -64,6 +64,8 @@ fn open_in(
     let reply = Rc::new(RefCell::new(Some(reply)));
     let answer = move |choice: Answer, cx: &mut App| {
         if let Some(reply) = reply.borrow_mut().take() {
+            // Intentionally ignored: `send` fails only when the caller hung up (it
+            // stopped waiting), and then nobody is left to hear the answer.
             let _ = reply.send(choice);
         }
         if cx
@@ -109,6 +111,9 @@ pub(crate) fn withdraw(question: Question, cx: &mut App) {
         return;
     }
     cx.set_global(OpenQuestion(None));
+    // Closes the window's active dialog, not this one by handle: gpui-kit offers no
+    // per-dialog close. That is safe only because the `OpenQuestion` check above
+    // proves this question is the one open, and it is cleared first.
     let _ = question.window.update(cx, |_, window, cx| {
         if window.has_active_dialog(cx) {
             window.close_dialog(cx);

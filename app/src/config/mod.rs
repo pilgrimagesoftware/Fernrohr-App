@@ -1,7 +1,8 @@
 use serde::{Serialize, de::DeserializeOwned};
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub mod dock_layouts;
 pub mod exec_library;
@@ -12,16 +13,40 @@ pub mod ui;
 pub mod window_state;
 pub mod workspace;
 
+/// Paths a load couldn't read - a read error other than "not found", such as
+/// permission denied or an I/O error on a flaky mount - which [`save`] refuses
+/// to write until a later load reads them. Every caller loads, changes one
+/// field and saves; without this, a save after a failed read wrote defaults
+/// plus that one change over the user's real file. Keyed by path, so the
+/// guard needs nothing from the ~15 load/change/save call sites.
+static UNREADABLE: parking_lot::Mutex<BTreeSet<PathBuf>> = parking_lot::Mutex::new(BTreeSet::new());
+
+/// Records that `path` couldn't be read, so [`save`] leaves it alone.
+pub(crate) fn mark_unreadable(path: &Path) {
+    UNREADABLE.lock().insert(path.to_path_buf());
+}
+
+/// Records that `path` was read (or is absent), so [`save`] may write it.
+fn mark_readable(path: &Path) {
+    UNREADABLE.lock().remove(path);
+}
+
 /// Loads a typed TOML config file.
 ///
 /// With no file, it writes resolved defaults and returns them (first run). A
-/// file that can't be read is left alone. A file that can't be parsed (a typo
-/// in a hand edit) is copied to `<file>.bak` before the defaults come back, so
-/// the next [`save`] can't lose what was in it. Both are logged.
+/// file that can't be read is left alone: defaults come back, and [`save`]
+/// refuses to write over it until a later load reads it. A file that can't be
+/// parsed (a typo in a hand edit) is copied to `<file>.bak` before the
+/// defaults come back, so the next [`save`] can't lose what was in it. All
+/// three are logged.
 pub fn load<T: Default + Serialize + DeserializeOwned>(path: &Path) -> T {
     let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
+        Ok(bytes) => {
+            mark_readable(path);
+            bytes
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            mark_readable(path);
             let defaults = T::default();
             if let Err(error) = save(path, &defaults) {
                 log::warn!("couldn't write default {}: {error}", path.display());
@@ -29,7 +54,11 @@ pub fn load<T: Default + Serialize + DeserializeOwned>(path: &Path) -> T {
             return defaults;
         }
         Err(error) => {
-            log::warn!("couldn't read {}, using defaults: {error}", path.display());
+            log::warn!(
+                "couldn't read {}, using defaults and leaving the file alone: {error}",
+                path.display()
+            );
+            mark_unreadable(path);
             return T::default();
         }
     };
@@ -37,20 +66,26 @@ pub fn load<T: Default + Serialize + DeserializeOwned>(path: &Path) -> T {
         .map_err(|error| error.to_string())
         .and_then(|text| toml::from_str(text).map_err(|error| error.to_string()));
     parsed.unwrap_or_else(|error| {
-        let backup = backup_path(path);
-        match write_backup(&backup, &bytes) {
-            Ok(()) => log::warn!(
-                "couldn't parse {}, using defaults; kept a copy at {}: {error}",
-                path.display(),
-                backup.display()
-            ),
-            Err(copy_error) => log::warn!(
-                "couldn't parse {}, using defaults, nor keep a copy ({copy_error}): {error}",
-                path.display()
-            ),
-        }
+        back_up_unparsable(path, &bytes, &error);
         T::default()
     })
+}
+
+/// Copies an unparsable file's `bytes` to `<file>.bak` and logs why, for a
+/// loader about to fall back to defaults - [`load`], and `keymap::load`.
+pub(crate) fn back_up_unparsable(path: &Path, bytes: &[u8], error: &str) {
+    let backup = backup_path(path);
+    match write_backup(&backup, bytes) {
+        Ok(()) => log::warn!(
+            "couldn't parse {}, using defaults; kept a copy at {}: {error}",
+            path.display(),
+            backup.display()
+        ),
+        Err(copy_error) => log::warn!(
+            "couldn't parse {}, using defaults, nor keep a copy ({copy_error}): {error}",
+            path.display()
+        ),
+    }
 }
 
 /// Writes [`load`]'s copy of an unparsable file, owner-only like the config it
@@ -73,7 +108,15 @@ pub(crate) fn backup_path(path: &Path) -> std::path::PathBuf {
 }
 
 /// Saves `value` as TOML through [`write_atomic`], creating the directory.
+/// Refuses, with an error, a path whose last load couldn't read it (see
+/// [`UNREADABLE`]): `value` is defaults plus a change, not the user's file.
 pub fn save<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    if UNREADABLE.lock().contains(path) {
+        return Err(std::io::Error::other(format!(
+            "{} couldn't be read when it was loaded, so it wasn't overwritten",
+            path.display()
+        )));
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -228,6 +271,42 @@ mod tests {
         assert_eq!(loaded, Sample::default());
         assert!(path.is_dir());
         let _ = fs::remove_dir_all(&path);
+    }
+
+    /// M1 (smell audit): a save after a failed read used to write defaults
+    /// plus one change over the real file. It now refuses until a load reads
+    /// the file again.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_couldnt_be_read_isnt_overwritten_by_the_next_save() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = temp_path("unreadable-save");
+        fs::write(&path, "name = \"mine\"\ncount = 9\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read(&path).is_ok() {
+            // Running as root: nothing is unreadable, so nothing to test.
+            let _ = fs::remove_file(&path);
+            return;
+        }
+
+        let mut loaded: Sample = load(&path);
+        assert_eq!(loaded, Sample::default());
+        loaded.count = 1;
+        assert!(save(&path, &loaded).is_err(), "the save is refused");
+
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "name = \"mine\"\ncount = 9\n",
+            "the user's file is untouched"
+        );
+        let reloaded: Sample = load(&path);
+        assert_eq!(reloaded.count, 9);
+        assert!(
+            save(&path, &reloaded).is_ok(),
+            "readable again, saves again"
+        );
+        let _ = fs::remove_file(&path);
     }
 
     /// Tier 1 #2: `save` replaces the file in one rename, leaving no temp

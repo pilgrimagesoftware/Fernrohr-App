@@ -65,17 +65,22 @@ pub fn rows(registry: &CommandRegistry, config: &KeymapConfig) -> Vec<Row> {
         .collect()
 }
 
-/// Whether `row` matches the filter `query`: case-insensitively, in its
-/// title, id or key.
+/// A filter `query` as [`matches`] wants it: trimmed and lowercased.
+/// Do it once per filter, not once per row.
+pub fn normalize_query(query: &str) -> String {
+    query.trim().to_lowercase()
+}
+
+/// Whether `row` matches the filter `query` - already through
+/// [`normalize_query`] - case-insensitively, in its title, id or key.
 pub fn matches(row: &Row, query: &str) -> bool {
-    let query = query.trim().to_lowercase();
     query.is_empty()
-        || row.title.to_lowercase().contains(&query)
-        || row.id.to_lowercase().contains(&query)
+        || row.title.to_lowercase().contains(query)
+        || row.id.to_lowercase().contains(query)
         || row
             .keys
             .as_deref()
-            .is_some_and(|keys| keys.to_lowercase().contains(&query))
+            .is_some_and(|keys| keys.to_lowercase().contains(query))
 }
 
 /// A key context's name for people: `None` is "Global"; `PodDetailPanel`

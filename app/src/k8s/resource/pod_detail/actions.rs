@@ -20,7 +20,6 @@ use crate::k8s::resource::pods::{
     running_containers, shell_into,
 };
 use crate::ui::detail::lifecycle::Lifecycle;
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::*;
 use std::rc::Rc;
 
@@ -184,9 +183,7 @@ impl PodDetailPanel {
             .is_some_and(crate::k8s::pod_resolver::is_running);
         let deletable = self.deletable(cx);
         let hint = |action: &dyn Action, context: &str, fallback: &str, label: &'static str| {
-            let key = Kbd::binding_for_action(action, Some(context), window).unwrap_or_else(|| {
-                Kbd::new(crate::util::keystroke::parse(fallback).expect("valid keybinding"))
-            });
+            let key = crate::ui::key_hint_row::live_key(action, Some(context), fallback, window);
             let selector = hint_selector(label);
             crate::ui::key_hint_row::KeyHint::styled(key, label, |body| {
                 body.debug_selector(move || selector)

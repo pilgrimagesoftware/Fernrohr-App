@@ -32,22 +32,21 @@ impl MainWindow {
     /// context past `contexts[0]`, which a restored multi-context window holds but,
     /// absent the "+" control and its panel (section 3), opens no panel for yet.
     ///
-    /// `contexts` must not be empty.
+    /// An empty `contexts` (a corrupt saved window) is logged and ignored.
     pub(super) fn enter_workspace(
         &mut self,
         contexts: Vec<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        debug_assert!(
-            !contexts.is_empty(),
-            "a workspace always has at least one context"
-        );
+        let Some(context_name) = contexts.first().cloned() else {
+            log::warn!("not entering a workspace: the window has no contexts");
+            return;
+        };
         let window_id = window.window_handle().window_id();
         for context_name in &contexts {
             ClusterRegistry::hold(cx, context_name, window_id);
         }
-        let context_name = contexts[0].clone();
         // Task 2.2: keyed by every context this window uses - see `watch_workspace`'s
         // matching save-side key.
         let saved_layout = if cx.has_global::<SavedDockLayouts>() {

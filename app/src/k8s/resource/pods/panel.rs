@@ -3,6 +3,7 @@
 use super::*;
 use crate::k8s::cluster::discovery::DiscoveredKind;
 use crate::ui::list_search::ListSearch;
+use crate::ui::list_sort::saved::SavedSort;
 
 pub fn register_restore(cx: &mut App) {
     register_panel(cx, "Pods", |context, _window, cx| {
@@ -30,10 +31,7 @@ pub fn register_restore(cx: &mut App) {
 /// `{ "column": <id>, "descending": <bool> }`, or absent/`null` for no saved
 /// sort - true of every layout saved before this field existed.
 fn sort_from_state(state: &serde_json::Value) -> Option<(String, bool)> {
-    let sort = &state["sort"];
-    let column = sort["column"].as_str()?.to_string();
-    let descending = sort["descending"].as_bool().unwrap_or(false);
-    Some((column, descending))
+    SavedSort::from_value(&state["sort"]).map(SavedSort::into_pair)
 }
 
 /// A dock panel connecting to its scope's cluster and rendering its live,
@@ -342,9 +340,7 @@ impl BasePanel for PodsPanel {
             // the one it has.
             None => self.initial_sort.clone(),
         };
-        let sort = sort.map(|(column, descending)| {
-            serde_json::json!({ "column": column, "descending": descending })
-        });
+        let sort = sort.map(|sort| SavedSort::from_pair(sort).to_value());
         let filter = self.filter.dump(cx);
         PanelState {
             panel_name: self.panel_name().to_string(),

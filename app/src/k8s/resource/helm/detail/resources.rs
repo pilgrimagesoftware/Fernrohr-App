@@ -13,6 +13,7 @@ use crate::consts::HELM_RESOURCE_CHECKS;
 use crate::k8s::cluster::discovery::DiscoveredKind;
 use crate::k8s::object_ref::ObjectRef;
 use crate::k8s::resource::helm::decode_release;
+use crate::k8s::resource::helm::table::ReleaseKey;
 use crate::ui::link::FollowReference;
 use crate::ui::nav::OpenMode;
 use futures_util::StreamExt as _;
@@ -152,7 +153,7 @@ pub(crate) fn scoped(mut target: ObjectRef, kinds: &[DiscoveredKind]) -> ObjectR
 /// `panel`.
 fn fetch(
     client: Client,
-    namespace: String,
+    release: ReleaseKey,
     secret: String,
     kinds: Vec<DiscoveredKind>,
     panel: WeakEntity<HelmReleasePanel>,
@@ -164,7 +165,7 @@ fn fetch(
     cx: &mut App,
 ) {
     let rx = crate::runtime::spawn_stream(cx, 1, move |tx| async move {
-        let rows = read(client, &namespace, &secret, &kinds).await;
+        let rows = read(client, &release, &secret, &kinds).await;
         let _ = tx.send(rows).await;
     });
     cx.spawn(async move |cx| {
@@ -181,15 +182,25 @@ fn fetch(
 
 async fn read(
     client: Client,
-    namespace: &str,
+    release: &ReleaseKey,
     secret: &str,
     kinds: &[DiscoveredKind],
 ) -> Result<(Vec<ResourceRow>, usize), String> {
+    let namespace = release.namespace.as_str();
     let api: Api<Secret> = Api::namespaced(client.clone(), namespace);
     let secret = match api.get(secret).await {
         Ok(secret) => secret,
         Err(kube::Error::Api(status)) if !status.message.is_empty() => return Err(status.message),
-        Err(_) => return Err("the deployed revision couldn't be fetched".into()),
+        Err(error) => {
+            // Names the release, never the Secret or the request.
+            log::warn!(
+                "fetching the deployed revision of Helm release {}/{} failed: {}",
+                release.namespace,
+                release.name,
+                crate::k8s::error::kind(&error)
+            );
+            return Err("the deployed revision couldn't be fetched".into());
+        }
     };
     let release_namespace = namespace.to_string();
     let parsed = tokio::task::spawn_blocking(move || {
@@ -231,7 +242,14 @@ async fn presence(client: Client, kind: &DiscoveredKind, target: &ObjectRef) -> 
     match api.get(&target.name).await {
         Ok(_) => Presence::Present,
         Err(kube::Error::Api(status)) if status.code == 404 => Presence::Missing,
-        Err(_) => Presence::Unchecked,
+        Err(error) => {
+            log::debug!(
+                "couldn't check whether {} exists: {}",
+                target.name,
+                crate::k8s::error::detail(&error)
+            );
+            Presence::Unchecked
+        }
     }
 }
 
@@ -267,7 +285,7 @@ impl HelmReleasePanel {
         };
         fetch(
             client,
-            self.key.namespace.clone(),
+            self.key.clone(),
             source.0.clone(),
             kinds,
             cx.weak_entity(),

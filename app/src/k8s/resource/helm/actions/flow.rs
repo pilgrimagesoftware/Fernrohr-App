@@ -165,7 +165,13 @@ pub(crate) fn confirm_uninstall<T: ActionHost>(
         return;
     }
     let counted = match deployed {
-        Some((client, secret)) => fetch_count(client, release.namespace.clone(), secret, cx),
+        Some((client, secret)) => {
+            let key = crate::k8s::resource::helm::table::ReleaseKey {
+                namespace: release.namespace.clone(),
+                name: release.release.clone(),
+            };
+            fetch_count(client, key, secret, cx)
+        }
         None => Task::ready(None),
     };
     cx.spawn_in(window, async move |this, cx| {
