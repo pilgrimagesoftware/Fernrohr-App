@@ -284,7 +284,7 @@ impl ConnectionsWindow {
     }
 
     fn hints(&self, window: &mut Window) -> Div {
-        use crate::ui::key_hint_row::{KeyHint, live_key};
+        use crate::ui::key_hint_row::{KeyHint, literal_key, live_key};
         let hint = |action: &dyn Action, key: &str, label: &'static str, window: &mut Window| {
             KeyHint::body(
                 vec![live_key(action, Some(WINDOW_CONTEXT), key, window)],
@@ -297,10 +297,7 @@ impl ConnectionsWindow {
             .gap_3()
             .text_sm()
             .child(KeyHint::body(
-                vec![
-                    Kbd::new(crate::util::keystroke::parse("up").expect("a valid key")),
-                    Kbd::new(crate::util::keystroke::parse("down").expect("a valid key")),
-                ],
+                vec![literal_key("up"), literal_key("down")],
                 "Select".into(),
             ))
             .child(hint(

@@ -4,6 +4,7 @@
 //! `Command`'s own confirm, and the tunnel and Tunnels-window shortcuts are the
 //! app-wide `context.set_tunnel` and `tunnels.manage` commands.
 
+use crate::ui::key_hint_row::literal_key;
 use crate::ui::tunnels::TunnelsManage;
 use crate::util::shell::SetContextTunnel;
 use gpui_kit::component::ActiveTheme as _;
@@ -19,12 +20,8 @@ pub fn key_hints(tunnel_enabled: bool, window: &mut Window, cx: &App) -> impl In
     let arrows = div()
         .flex()
         .gap_0p5()
-        .child(Kbd::new(
-            crate::util::keystroke::parse("up").expect("valid keystroke"),
-        ))
-        .child(Kbd::new(
-            crate::util::keystroke::parse("down").expect("valid keystroke"),
-        ));
+        .child(literal_key("up"))
+        .child(literal_key("down"));
     div()
         .flex()
         .flex_wrap()
@@ -53,7 +50,7 @@ pub fn with_key(button: impl IntoElement, key: Option<Kbd>) -> impl IntoElement 
 
 /// Enter, the key that confirms the highlighted context.
 pub fn enter_key() -> Kbd {
-    Kbd::new(crate::util::keystroke::parse("enter").expect("valid keystroke"))
+    literal_key("enter")
 }
 
 /// Whatever `tunnels.manage` is bound to now.

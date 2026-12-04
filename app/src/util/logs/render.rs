@@ -96,16 +96,12 @@ impl Render for LogsPanel {
         let streaming = view.terminal_message().is_none() && !view.ended();
         let previous = self.previous;
         let this_previous = cx.weak_entity();
-        let previous_key = gpui_kit::component::kbd::Kbd::binding_for_action(
+        let previous_key = crate::ui::key_hint_row::live_key(
             &TogglePreviousLogs,
             Some(PANEL_KEY_CONTEXT),
+            PREVIOUS_KEY,
             window,
-        )
-        .unwrap_or_else(|| {
-            gpui_kit::component::kbd::Kbd::new(
-                crate::util::keystroke::parse(PREVIOUS_KEY).expect("valid keybinding"),
-            )
-        });
+        );
         let control_bar = self.current.is_some().then(|| {
             // Every row, the end marker included, so the bottom is the last.
             let line_count = view.row_count();
@@ -409,16 +405,12 @@ pub(super) fn stream_controls(
     window: &Window,
     cx: &Context<LogsPanel>,
 ) -> impl IntoElement + use<> {
-    let follow_key = gpui_kit::component::kbd::Kbd::binding_for_action(
+    let follow_key = crate::ui::key_hint_row::live_key(
         &ToggleFollow,
         Some(PANEL_KEY_CONTEXT),
+        FOLLOW_KEY,
         window,
-    )
-    .unwrap_or_else(|| {
-        gpui_kit::component::kbd::Kbd::new(
-            crate::util::keystroke::parse(FOLLOW_KEY).expect("valid keybinding"),
-        )
-    });
+    );
     let this_top = cx.weak_entity();
     let this_bottom = cx.weak_entity();
     let this_follow = cx.weak_entity();
