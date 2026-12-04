@@ -19,11 +19,12 @@
 //! [`open_with`] adds what a caller asking on someone else's behalf needs
 //! (`agent-mcp`'s action approval): labelled detail rows under the question,
 //! and a callback for every way the dialog is turned down.
-//! [`open_with_alternate`] adds a second, broader way to confirm, between
-//! Cancel and the default confirm button, on its own key ([`ConfirmAlternate`],
-//! `cmd-enter` by default): an agent's connection allowed until its client
-//! exits rather than for one session (App#490). Enter still presses the
-//! default.
+//! [`open_armed`] is for a dialog the user didn't open - an agent's approval:
+//! its confirm keys wait to arm ([`arming`]), and it can add a second, broader
+//! way to confirm, between Cancel and the default confirm button, on its own
+//! key ([`ConfirmAlternate`], `cmd-enter` by default): an agent's connection
+//! allowed until its client exits rather than for one session (App#490). Enter
+//! still presses the default.
 
 use crate::ui::confirm_text::ConfirmText;
 use gpui_kit::component::WindowExt as _;
@@ -34,6 +35,10 @@ use gpui_kit::component::kbd::Kbd;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::rc::Rc;
+
+mod arming;
+use arming::Arming;
+pub(crate) use arming::{Answers, open_armed};
 
 actions!(confirm_dialog, [ConfirmIrreversible, ConfirmAlternate]);
 
@@ -107,16 +112,16 @@ pub(crate) fn cancel_id(id_prefix: &str) -> SharedString {
 pub(crate) fn confirm_id(id_prefix: &str) -> SharedString {
     format!("{id_prefix}-confirm").into()
 }
-/// The id [`open_with_alternate`] gives `id_prefix`'s alternate button.
+/// The id an alternate confirm ([`open_armed`]) gives `id_prefix`'s button.
 pub(crate) fn alternate_id(id_prefix: &str) -> SharedString {
     format!("{id_prefix}-alternate").into()
 }
 
 /// What a dialog button runs.
-type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(crate) type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A dialog's second way to confirm: its button's label, and what it does.
-type Alternate = (SharedString, Handler);
+pub(crate) type Alternate = (SharedString, Handler);
 
 /// One labelled row under a confirmation's question: "Replicas", "2 → 3".
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,44 +165,22 @@ pub(crate) fn open_with(
         Rc::new(on_confirm),
         None,
         Rc::new(on_cancel),
+        Arming::NOW,
         window,
         cx,
     );
 }
 
-/// [`open_with`], with a second confirm button labelled `alternate` that runs
-/// `on_alternate`: clicked, pressed when focused, or on [`ConfirmAlternate`]'s
-/// key. Only for a recoverable confirmation, whose Enter presses the default.
+/// The dialog [`open_with`] and [`open_armed`] show. Until `arming` is ready, every keyboard route to a confirm does
+/// nothing; clicks and every cancel work at once.
 #[allow(clippy::too_many_arguments)] // Each is one part of the question; a struct would only rename them.
-pub(crate) fn open_with_alternate(
-    confirmation: Confirmation,
-    details: Vec<Detail>,
-    on_confirm: impl Fn(&mut Window, &mut App) + 'static,
-    alternate: impl Into<SharedString>,
-    on_alternate: impl Fn(&mut Window, &mut App) + 'static,
-    on_cancel: impl Fn(&mut Window, &mut App) + 'static,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    debug_assert_eq!(confirmation.severity, Severity::Recoverable);
-    show(
-        confirmation,
-        details,
-        Rc::new(on_confirm),
-        Some((alternate.into(), Rc::new(on_alternate))),
-        Rc::new(on_cancel),
-        window,
-        cx,
-    );
-}
-
-/// The dialog [`open_with`] and [`open_with_alternate`] show.
 fn show(
     confirmation: Confirmation,
     details: Vec<Detail>,
     on_confirm: Handler,
     alternate: Option<Alternate>,
     on_cancel: Handler,
+    arming: Arming,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -239,6 +222,9 @@ fn show(
             // Closing after acting would close any dialog the action opened
             // instead of this one. When irreversible, Enter only closes.
             .on_ok(move |_event, window, cx| {
+                if !irreversible && !arming.ready(cx) {
+                    return false;
+                }
                 window.close_dialog(cx);
                 if irreversible {
                     cancel_on_ok(window, cx);
@@ -259,12 +245,18 @@ fn show(
                         .gap_2()
                         .when(irreversible, |buttons| {
                             buttons.on_action(move |_: &ConfirmIrreversible, window, cx| {
+                                if !arming.ready(cx) {
+                                    return;
+                                }
                                 window.close_dialog(cx);
                                 on_shortcut(window, cx);
                             })
                         })
                         .when_some(alternate.clone(), |buttons, (_, on_alternate)| {
                             buttons.on_action(move |_: &ConfirmAlternate, window, cx| {
+                                if !arming.ready(cx) {
+                                    return;
+                                }
                                 window.close_dialog(cx);
                                 on_alternate(window, cx);
                             })
@@ -295,6 +287,9 @@ fn show(
                             buttons.child(
                                 div()
                                     .on_action(move |_: &Confirm, window, cx| {
+                                        if !arming.ready(cx) {
+                                            return;
+                                        }
                                         window.close_dialog(cx);
                                         on_alt_enter(window, cx);
                                     })
@@ -306,7 +301,10 @@ fn show(
                                                 CONFIRM_ALTERNATE_KEY,
                                                 window,
                                             ))
-                                            .on_click(move |_event, window, cx| {
+                                            .on_click(move |event, window, cx| {
+                                                if event.is_keyboard() && !arming.ready(cx) {
+                                                    return;
+                                                }
                                                 window.close_dialog(cx);
                                                 on_alt_click(window, cx);
                                             }),
@@ -316,6 +314,9 @@ fn show(
                         .child(
                             div()
                                 .on_action(move |_: &Confirm, window, cx| {
+                                    if !arming.ready(cx) {
+                                        return;
+                                    }
                                     window.close_dialog(cx);
                                     on_enter(window, cx);
                                 })
@@ -324,7 +325,10 @@ fn show(
                                         .label(confirm.clone())
                                         .child(confirm_key)
                                         .with_variant(ButtonVariant::Danger)
-                                        .on_click(move |_event, window, cx| {
+                                        .on_click(move |event, window, cx| {
+                                            if event.is_keyboard() && !arming.ready(cx) {
+                                                return;
+                                            }
                                             window.close_dialog(cx);
                                             on_click(window, cx);
                                         }),

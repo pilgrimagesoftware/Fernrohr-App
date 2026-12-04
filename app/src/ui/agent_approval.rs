@@ -80,22 +80,20 @@ fn open_in(
     window
         .update(cx, move |_, window, cx| {
             window.activate_window();
-            let allow = move |_: &mut Window, cx: &mut App| allow(Answer::Allow, cx);
-            let deny = move |_: &mut Window, cx: &mut App| deny(Answer::Deny, cx);
-            if offers_client {
-                confirm_dialog::open_with_alternate(
-                    confirmation,
-                    details,
-                    allow,
-                    ALLOW_FOR_CLIENT,
-                    move |_window, cx| allow_for_client(Answer::AllowForClient, cx),
-                    deny,
-                    window,
-                    cx,
-                );
-            } else {
-                confirm_dialog::open_with(confirmation, details, allow, deny, window, cx);
-            }
+            // The agent decides when this appears, and it takes focus: armed,
+            // so a key the user was already pressing can't answer it (S1).
+            let answers = confirm_dialog::Answers {
+                on_confirm: Rc::new(move |_: &mut Window, cx: &mut App| allow(Answer::Allow, cx)),
+                alternate: offers_client.then(|| {
+                    let allow_for_client: confirm_dialog::Handler =
+                        Rc::new(move |_: &mut Window, cx: &mut App| {
+                            allow_for_client(Answer::AllowForClient, cx)
+                        });
+                    (ALLOW_FOR_CLIENT.into(), allow_for_client)
+                }),
+                on_cancel: Rc::new(move |_: &mut Window, cx: &mut App| deny(Answer::Deny, cx)),
+            };
+            confirm_dialog::open_armed(confirmation, details, answers, window, cx);
         })
         .ok()?;
     cx.set_global(OpenQuestion(Some(id)));

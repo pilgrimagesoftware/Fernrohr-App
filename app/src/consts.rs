@@ -418,6 +418,12 @@ pub(crate) const MAX_HINT_LINES: usize = 3;
 /// `agent-mcp`: the most Pods one `delete_pods` call may name (design.md).
 pub(crate) const MCP_DELETE_PODS_MAX: usize = 10;
 
+/// Security pass 2, S1: how long an agent's approval dialog ignores its
+/// confirm keys after it opens. It takes focus when it appears, so an Enter
+/// or Space the user was already typing elsewhere would otherwise answer it.
+/// Long enough to outlast a keystroke in flight, short enough not to be felt.
+pub(crate) const APPROVAL_ARMING_DELAY: Duration = Duration::from_millis(500);
+
 /// Security pass 2, S6: the largest value `set_configmap_value` sets. The
 /// approval dialog shows a new value whole, so the user approves all of it;
 /// past this it couldn't be read there, so it is refused rather than cut.

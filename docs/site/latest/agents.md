@@ -65,6 +65,7 @@ The [MCP tools reference]({{ '/latest/reference/mcp-tools/' | relative_url }}) l
 Every action opens a confirmation in Fernrohr. It names the action, context, namespace, kind and every object the action touches, with the values it changes, such as the replica count before and after, a ConfigMap key's old and new value, or the revision a rollback returns to. To show those, the action reads the objects first. Nothing is written until you allow it.
 
 - Rolling back and deleting Pods can't be undone, so their confirmation opens on Cancel and <kbd>Enter</kbd> cancels. Allow them by clicking the button, by tabbing to it, or with <kbd>⌘⌫</kbd> (<kbd>Ctrl</kbd><kbd>Backspace</kbd> off macOS). Other actions can be allowed with <kbd>Enter</kbd>.
+- A request opens when the agent sends it, and brings Fernrohr to the front. For half a second after it opens, the keys that allow it (<kbd>Enter</kbd>, <kbd>Space</kbd>, <kbd>⌘⌫</kbd> and <kbd>⌘↵</kbd>) do nothing, so a key you were already pressing in another app can't answer it. Clicking a button and <kbd>Esc</kbd> work straight away.
 - <kbd>Esc</kbd> denies. A request you don't answer within 2 minutes is denied, and its dialog closes. It also closes if the agent stops waiting.
 - The agent is told whether you allowed the action, denied it, or it timed out. A denied or timed-out action sends nothing to the cluster.
 - Requests are asked one at a time. A second waits until you answer the first.
