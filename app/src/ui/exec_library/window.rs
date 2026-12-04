@@ -204,6 +204,9 @@ impl LibraryWindow {
         };
         match ExecLibraryStore::update(cx, |library| library.duplicate(&entry.name)) {
             Ok(copy) => {
+                // The store's observer runs only once effects flush, after this
+                // update returns, so the cached list doesn't hold the copy yet.
+                self.refresh_entries(cx);
                 if let Some(index) = self.visible.iter().position(|e| e.name == copy) {
                     self.selected = index;
                 }

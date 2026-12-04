@@ -204,11 +204,16 @@ fn refuse<T: KindHost>(
     failure: ActionFailure,
     cx: &mut App,
 ) {
-    let message = format!("the refusal of {action:?} ({})", failure.message);
-    if let Err(error) = panel.update(cx, |this, cx| {
-        this.show_refusal(Some(Refusal { action, failure }), cx)
-    }) {
-        log::warn!("the panel closed before {message} could be shown: {error}");
+    // Taken by the update only if the panel is still there, so a closed
+    // panel's refusal is still in hand to name in the warning.
+    let mut refusal = Some(Refusal { action, failure });
+    if let Err(error) = panel.update(cx, |this, cx| this.show_refusal(refusal.take(), cx))
+        && let Some(Refusal { action, failure }) = refusal
+    {
+        log::warn!(
+            "the panel closed before the refusal of {action:?} ({}) could be shown: {error}",
+            failure.message
+        );
     }
 }
 

@@ -1,8 +1,8 @@
 //! The Exec Library window by real keystrokes (`exec-command-library` 3.1):
 //! opened from a Pods panel, typing filters and Enter runs in that panel's
 //! context; Delete asks with focus on Cancel, so Enter keeps the entry; with no
-//! cluster panel behind it, Run asks which context; and the toolbar's icons
-//! name their actions and keys in tooltips.
+//! cluster panel behind it, Run asks which context; Duplicate highlights the
+//! copy; and the toolbar's icons name their actions and keys in tooltips.
 
 use crate::config::exec_library::Target;
 use crate::ui::exec_library::test_support::{dialog_open, entry, open, press, selector};
@@ -128,4 +128,25 @@ async fn the_toolbar_icons_name_their_actions(cx: &mut TestAppContext) {
             "{label}'s tooltip shows"
         );
     }
+}
+
+/// Duplicate highlights the copy it made, not the original (#507 review: the
+/// cached list missed the copy until the store's observer ran).
+#[gpui_kit::test]
+async fn duplicate_highlights_the_copy(cx: &mut TestAppContext) {
+    let mut harness = open(cx, library());
+    let mut window = harness.open_library();
+    press(&mut window, "tab");
+    press(
+        &mut window,
+        crate::ui::exec_library::commands::DUPLICATE_KEY,
+    );
+    let selected = harness.vcx.update(|_, cx| {
+        super::test_view(cx)
+            .expect("open")
+            .read(cx)
+            .selected_entry()
+            .map(|entry| entry.name)
+    });
+    assert_eq!(selected.as_deref(), Some("Uptime copy"));
 }

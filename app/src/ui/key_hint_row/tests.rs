@@ -271,9 +271,11 @@ fn the_overflow_tooltip_lists_each_hidden_hint(cx: &mut TestAppContext) {
     );
 }
 
-/// `live_key` and `literal_key` `expect` that their fallback literals parse: those are
-/// registered default bindings (or fixed keys like the arrows), so every one a
-/// command carries has to be a keystroke.
+/// `literal_key` `expect`s its literal to parse. This checks the two kinds of literal
+/// the call sites pass: every chord of every default binding the app registers
+/// (`util::shell::register_commands`), and the fixed keys the pickers and the
+/// Connections window show (up, down, enter). A call site passing some other literal
+/// isn't covered here.
 #[test]
 fn every_default_binding_parses() {
     let mut registry = crate::command::CommandRegistry::new();
