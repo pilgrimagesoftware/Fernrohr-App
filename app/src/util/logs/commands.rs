@@ -179,3 +179,6 @@ pub fn register_commands(registry: &mut CommandRegistry) {
         menu: None,
     });
 }
+
+#[cfg(test)]
+mod tests;
