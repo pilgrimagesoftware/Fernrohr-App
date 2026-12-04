@@ -394,6 +394,8 @@ pub(super) fn close_panels(
 }
 
 #[cfg(test)]
+mod close_agent_tests;
+#[cfg(test)]
 mod close_panel_tests;
 #[cfg(test)]
 mod close_window_tests;

@@ -20,8 +20,8 @@
 //! (`agent-mcp`'s action approval): labelled detail rows under the question,
 //! and a callback for every way the dialog is turned down.
 //! [`open_armed`] is for a dialog the user didn't open - an agent's approval:
-//! its confirm keys wait to arm ([`arming`]), and it can add a second, broader
-//! way to confirm, between Cancel and the default confirm button, on its own
+//! its confirm keys wait to arm ([`arming`]). It and [`open_with_alternate`]
+//! can add a second, broader way to confirm, between Cancel and the default confirm button, on its own
 //! key ([`ConfirmAlternate`], `cmd-enter` by default): an agent's connection
 //! allowed until its client exits rather than for one session (App#490). Enter
 //! still presses the default.
@@ -171,7 +171,37 @@ pub(crate) fn open_with(
     );
 }
 
-/// The dialog [`open_with`] and [`open_armed`] show. Until `arming` is ready, every keyboard route to a confirm does
+/// [`open`], with a second confirm button labelled `alternate` that runs
+/// `on_alternate`: clicked, pressed when focused, or on [`ConfirmAlternate`]'s
+/// key; `details` under the question and `on_cancel` as for [`open_with`].
+/// Only for a recoverable confirmation, whose Enter presses the default.
+/// For a question the user asked for - closing a window an agent shares
+/// (security pass 2, S7); an agent's own question uses [`open_armed`].
+#[allow(clippy::too_many_arguments)] // Each is one part of the question; a struct would only rename them.
+pub(crate) fn open_with_alternate(
+    confirmation: Confirmation,
+    details: Vec<Detail>,
+    on_confirm: impl Fn(&mut Window, &mut App) + 'static,
+    alternate: impl Into<SharedString>,
+    on_alternate: impl Fn(&mut Window, &mut App) + 'static,
+    on_cancel: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    debug_assert_eq!(confirmation.severity, Severity::Recoverable);
+    show(
+        confirmation,
+        details,
+        Rc::new(on_confirm),
+        Some((alternate.into(), Rc::new(on_alternate))),
+        Rc::new(on_cancel),
+        Arming::NOW,
+        window,
+        cx,
+    );
+}
+
+/// The dialog [`open_with`], [`open_with_alternate`] and [`open_armed`] show. Until `arming` is ready, every keyboard route to a confirm does
 /// nothing; clicks and every cancel work at once.
 #[allow(clippy::too_many_arguments)] // Each is one part of the question; a struct would only rename them.
 fn show(
