@@ -56,6 +56,9 @@ pub struct SshTunnelConfig {
     pub ssh_config_file: Option<PathBuf>,
 }
 
+/// The address every forward listens on and the readiness probe dials.
+const LOOPBACK: &str = "127.0.0.1";
+
 impl SshTunnelConfig {
     fn jump_flag(&self) -> Option<String> {
         (!self.jump_hosts.is_empty()).then(|| self.jump_hosts.join(","))
@@ -65,9 +68,13 @@ impl SshTunnelConfig {
         format!("{}@{}", self.bastion_user, self.bastion_host)
     }
 
+    /// The `-L` spec, bound to loopback explicitly: without a bind address ssh
+    /// binds as `GatewayPorts` says, and a user's `GatewayPorts yes` would put
+    /// the tunnelled API server on every interface. The readiness probe dials
+    /// the same address.
     fn forward_spec(&self) -> String {
         format!(
-            "{}:{}:{}",
+            "{LOOPBACK}:{}:{}:{}",
             self.local_port, self.remote_host, self.remote_port
         )
     }
@@ -279,6 +286,13 @@ impl Drop for SshTransport {
     }
 }
 
+/// Whether something accepts a connection on `local_port` on loopback.
+async fn port_answers(local_port: u16) -> bool {
+    tokio::net::TcpStream::connect((LOOPBACK, local_port))
+        .await
+        .is_ok()
+}
+
 impl crate::forward::supervisor::ForwardTransport for SshTransport {
     /// Declares the forward ready only once the local port actually accepts a
     /// connection, polling at [`SSH_READINESS_POLL_INTERVAL`] up to
@@ -288,6 +302,15 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
     /// `classify_exit_failure`.
     async fn connect(&mut self) -> Result<(), String> {
         self.config.check_jump_hosts()?;
+        let local_port = self.config.local_port;
+        // The allocator released the port before ssh binds it. Anything
+        // already answering there isn't ours, and the readiness probe below
+        // would take it for the forward.
+        if port_answers(local_port).await {
+            return Err(format!(
+                "local port {local_port} is already in use by another process"
+            ));
+        }
         let ssh_path = require_ssh_on_path()?;
 
         let mut command = Command::new(ssh_path);
@@ -308,7 +331,6 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
             .spawn()
             .map_err(|err| format!("failed to spawn ssh: {err}"))?;
         let mut stderr = child.stderr.take().expect("stderr was piped above");
-        let local_port = self.config.local_port;
 
         if let Some(pid) = child.id() {
             self.pidfile = pidfile::PidFile::write(pid)
@@ -318,13 +340,9 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
 
         let deadline = tokio::time::Instant::now() + SSH_READINESS_PROBE_TIMEOUT;
         let exit_status = loop {
-            if tokio::net::TcpStream::connect(("127.0.0.1", local_port))
-                .await
-                .is_ok()
-            {
-                break None;
-            }
-
+            // Whether ssh is still running comes first, and again after the
+            // port answers: an ssh that exited (`ExitOnForwardFailure`) never
+            // made the forward, so whatever answered is someone else's.
             match child.try_wait() {
                 Ok(None) => {}
                 Ok(Some(status)) => break Some(status),
@@ -332,6 +350,17 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
                     let _ = child.start_kill();
                     self.pidfile = None;
                     return Err(format!("failed to check ssh child status: {err}"));
+                }
+            }
+            if port_answers(local_port).await {
+                match child.try_wait() {
+                    Ok(None) => break None,
+                    Ok(Some(status)) => break Some(status),
+                    Err(err) => {
+                        let _ = child.start_kill();
+                        self.pidfile = None;
+                        return Err(format!("failed to check ssh child status: {err}"));
+                    }
                 }
             }
 

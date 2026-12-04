@@ -1,5 +1,6 @@
-//! Unit tests for `SshTunnelConfig::args()` and `classify_exit_failure`. No child
-//! process spawned here - `sshd_integration.rs` covers the real `ssh` process tree.
+//! Unit tests for `SshTunnelConfig::args()`, `classify_exit_failure` and the
+//! pre-spawn port check. No child process is spawned here -
+//! `sshd_integration.rs` covers the real `ssh` process tree.
 
 use super::*;
 #[cfg(unix)]
@@ -52,7 +53,10 @@ fn args_include_forward_spec_and_reliability_options() {
     let args = config.args();
     assert_eq!(args[0], "-N");
     assert_eq!(args[1], "-L");
-    assert_eq!(args[2], "40000:10.0.0.5:6443");
+    assert_eq!(
+        args[2], "127.0.0.1:40000:10.0.0.5:6443",
+        "bound to loopback, whatever GatewayPorts says"
+    );
     assert!(args.contains(&"ExitOnForwardFailure=yes".to_string()));
     assert!(args.contains(&"ServerAliveInterval=15".to_string()));
     assert!(!args.contains(&"BatchMode=yes".to_string()));
@@ -160,4 +164,35 @@ fn an_option_like_jump_host_is_refused_before_spawning() {
         .block_on(test_connection(&config))
         .expect_err("refused");
     assert!(error.contains("jump host"), "{error}");
+}
+
+/// Security pass 2, S10: a port another process already answers on is refused
+/// before ssh is spawned, so the readiness probe can't mistake that process
+/// for the forward.
+#[tokio::test]
+async fn a_port_someone_else_answers_on_is_refused() {
+    use crate::forward::supervisor::ForwardTransport as _;
+    let squatter = std::net::TcpListener::bind((LOOPBACK, 0)).expect("a free loopback port");
+    let port = squatter
+        .local_addr()
+        .expect("the squatter's address")
+        .port();
+    let mut transport = SshTransport::new(SshTunnelConfig {
+        bastion_user: "alice".to_string(),
+        bastion_host: "bastion.example.com".to_string(),
+        bastion_port: 22,
+        jump_hosts: vec![],
+        remote_host: "10.0.0.5".to_string(),
+        remote_port: 6443,
+        local_port: port,
+        identity_file: None,
+        known_hosts_file: None,
+        ssh_config_file: None,
+    });
+    let err = transport
+        .connect()
+        .await
+        .expect_err("the squatted port is refused");
+    assert!(err.contains("already in use"), "{err}");
+    assert_eq!(transport.child_pid(), None, "no ssh was spawned");
 }
