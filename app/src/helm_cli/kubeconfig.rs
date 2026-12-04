@@ -11,6 +11,7 @@
 
 use crate::consts::HELM_ACTION_TIMEOUT;
 use crate::k8s::cluster::tunnel::TunnelRoute;
+use crate::util::private_files::{self, create_private_dir, private_file};
 use kube::config::Kubeconfig;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -132,7 +133,8 @@ impl RunKubeconfig {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let yaml = serde_yaml_ng::to_string(config)
             .map_err(|error| format!("Couldn't write a kubeconfig for helm: {error}"))?;
-        create_private_dir(dir)?;
+        create_private_dir(dir)
+            .map_err(|error| format!("Couldn't make {} private: {error}", dir.display()))?;
         let path = dir.join(format!(
             "{}-{}.yaml",
             std::process::id(),
@@ -162,90 +164,25 @@ impl Drop for RunKubeconfig {
     }
 }
 
-#[cfg(unix)]
-fn create_private_dir(dir: &Path) -> Result<(), String> {
-    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)
-        .map_err(|error| format!("Couldn't create {}: {error}", dir.display()))?;
-    // `mode` applies only to a directory it creates: tighten one already there.
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-        .map_err(|error| format!("Couldn't make {} private: {error}", dir.display()))
-}
-
-#[cfg(not(unix))]
-fn create_private_dir(dir: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(dir)
-        .map_err(|error| format!("Couldn't create {}: {error}", dir.display()))
-}
-
-#[cfg(unix)]
-fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
-}
-
-#[cfg(not(unix))]
-fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-}
-
 /// Removes the run kubeconfigs a crashed run left behind - each holds a copy
 /// of its context's credentials. Called at startup. A file is left only while
 /// its run could still be going: written by a live app process, and younger
 /// than the longest a run may take. Returns how many were removed.
 pub(crate) fn sweep_stale() -> usize {
-    sweep(&dir(), SystemTime::now(), process_alive)
+    sweep(&dir(), SystemTime::now(), private_files::process_alive)
 }
 
 /// [`sweep_stale`] over `dir` as of `now`, `alive` telling whether the
 /// process that wrote a file is still running.
 pub(super) fn sweep(dir: &Path, now: SystemTime, alive: impl Fn(u32) -> bool) -> usize {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return 0;
-    };
     let oldest_live = now
         .checked_sub(HELM_ACTION_TIMEOUT + Duration::from_secs(60))
         .unwrap_or(SystemTime::UNIX_EPOCH);
-    entries
-        .flatten()
-        .filter(|entry| {
-            let writer = entry
-                .file_name()
-                .to_str()
-                .and_then(|name| name.split('-').next()?.parse::<u32>().ok());
-            let modified = entry.metadata().and_then(|meta| meta.modified()).ok();
-            let may_be_running = writer.is_some_and(&alive)
-                && modified.is_some_and(|modified| modified >= oldest_live);
-            !may_be_running
-        })
-        .filter(|entry| std::fs::remove_file(entry.path()).is_ok())
-        .count()
-}
-
-/// Whether process `pid` exists and may be signalled (`kill -0`), as `kill -0` reports
-/// it: a pid of another user's process reads as not alive, as before.
-#[cfg(unix)]
-fn process_alive(pid: u32) -> bool {
-    pid == std::process::id()
-        || i32::try_from(pid)
-            .ok()
-            .and_then(rustix::process::Pid::from_raw)
-            .is_some_and(|pid| rustix::process::test_kill_process(pid).is_ok())
-}
-
-#[cfg(not(unix))]
-fn process_alive(pid: u32) -> bool {
-    pid == std::process::id()
+    private_files::sweep(dir, |entry| {
+        let modified = entry.metadata().and_then(|meta| meta.modified()).ok();
+        private_files::writer_pid(entry).is_some_and(&alive)
+            && modified.is_some_and(|modified| modified >= oldest_live)
+    })
 }
 
 #[cfg(test)]

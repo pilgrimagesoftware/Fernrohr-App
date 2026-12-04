@@ -440,7 +440,7 @@ fn classify_exit_failure(status: ExitStatus, stderr_output: &str) -> String {
 
 mod handle;
 pub use handle::SshTunnel;
-pub(crate) use handle::TransientIdentityFile;
+pub(crate) use handle::{TransientIdentityFile, sweep_stale_keys};
 
 #[cfg(test)]
 mod tests;
