@@ -8,6 +8,7 @@ use super::table::ColumnLayout;
 use crate::k8s::cluster::discovery::DiscoveredKind;
 use crate::k8s::cluster::discovery_registry::DiscoveryRegistry;
 use crate::ui::list_search::ListSearch;
+use crate::ui::list_sort::saved::SavedSort;
 use crate::ui::nav::NavTarget;
 use crate::ui::panel_title::PanelScope;
 use crate::ui::placeholder::PlaceholderPanel;
@@ -57,8 +58,7 @@ pub(super) fn dump(panel: &ObjectListPanel, cx: &App) -> Value {
             .map(|(column, descending)| (column.to_string(), descending)),
         None => panel.initial_sort.clone(),
     };
-    let sort =
-        sort.map(|(column, descending)| json!({ "column": column, "descending": descending }));
+    let sort = sort.map(|sort| SavedSort::from_pair(sort).to_value());
     crate::ui::panel_title::with_saved_scope(
         &panel.scope,
         json!({
@@ -103,10 +103,7 @@ pub(crate) fn from_state(state: &Value) -> Option<SavedList> {
 /// `{ "column": <id>, "descending": <bool> }`, or absent/`null` for no saved
 /// sort - true of every layout saved before this field existed.
 fn sort_from_state(state: &Value) -> Option<(String, bool)> {
-    let sort = &state["sort"];
-    let column = sort["column"].as_str()?.to_string();
-    let descending = sort["descending"].as_bool().unwrap_or(false);
-    Some((column, descending))
+    SavedSort::from_value(&state["sort"]).map(SavedSort::into_pair)
 }
 
 /// `standard-resource-panels` D4: a saved list comes back as a list - unless its
