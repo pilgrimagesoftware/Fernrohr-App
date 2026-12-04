@@ -266,7 +266,7 @@ fn only_sole_holders_with_a_live_forward_lose_a_tunnel() {
     let holders = [1, 2, 1];
     let live = |name: &str| name != "c";
     assert_eq!(
-        losing_a_tunnel(&contexts, &holders, live),
+        losing_a_tunnel(held_here_alone(&contexts, &holders), live),
         vec!["a".to_string()]
     );
 }

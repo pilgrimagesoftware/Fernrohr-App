@@ -140,7 +140,8 @@ impl MainWindow {
     }
 
     /// This window's contexts that closing it disconnects: held by no other
-    /// window, as the status bar's Disconnect counts them.
+    /// window, as the status bar's Disconnect counts them, and not failed - a
+    /// context whose connection failed has nothing to disconnect (#489).
     fn contexts_disconnecting(&self, cx: &App) -> Vec<String> {
         let WindowMode::Workspace { contexts, .. } = &self.mode else {
             return Vec::new();
@@ -150,6 +151,9 @@ impl MainWindow {
             .map(|context_name| ClusterRegistry::window_holder_count(cx, context_name))
             .collect();
         held_here_alone(contexts, &holders)
+            .into_iter()
+            .filter(|context_name| !connection_failed(cx, context_name))
+            .collect()
     }
 
     /// What closing the window would discard for good: each panel's unsaved
@@ -170,14 +174,10 @@ impl MainWindow {
     /// This window's contexts whose tunnel closing the window would tear
     /// down: bound to a live forward, and held by no other window.
     pub(super) fn contexts_losing_a_tunnel(&self, cx: &mut App) -> Vec<String> {
-        let WindowMode::Workspace { contexts, .. } = &self.mode else {
-            return Vec::new();
-        };
-        let holders: Vec<usize> = contexts
-            .iter()
-            .map(|context_name| ClusterRegistry::window_holder_count(cx, context_name))
-            .collect();
-        losing_a_tunnel(contexts, &holders, |context_name| {
+        // Only among the contexts that disconnect, so the dialog never names a
+        // tunnel without its context (`ClosingLoss::tunneled` is a subset).
+        let disconnecting = self.contexts_disconnecting(cx);
+        losing_a_tunnel(disconnecting, |context_name| {
             // The window holds `context_name`, so its session exists;
             // `connection` finds it rather than making one.
             ClusterRegistry::connection(cx, context_name)
@@ -202,19 +202,31 @@ pub(super) fn held_here_alone(contexts: &[String], holders: &[usize]) -> Vec<Str
         .collect()
 }
 
-/// Of `contexts` (with `holders[i]` windows holding `contexts[i]`), the ones
-/// this window alone holds whose forward `is_live` - closing the window
-/// releases the last hold, and with it the tunnel. A context another window
-/// still holds keeps its tunnel, so it needs no warning.
+/// Of `disconnecting` (the contexts closing the window disconnects), the
+/// ones whose forward `is_live` - closing the window releases the last hold,
+/// and with it the tunnel. A context another window still holds keeps its
+/// tunnel, and one that failed isn't in `disconnecting`, so neither warns.
 pub(super) fn losing_a_tunnel(
-    contexts: &[String],
-    holders: &[usize],
+    disconnecting: Vec<String>,
     mut is_live: impl FnMut(&str) -> bool,
 ) -> Vec<String> {
-    held_here_alone(contexts, holders)
+    disconnecting
         .into_iter()
         .filter(|context_name| is_live(context_name))
         .collect()
+}
+
+/// Whether `context_name`'s connection has failed: it holds no connection,
+/// so closing its window disconnects nothing (#489). A context still
+/// connecting, or waiting for its tunnel, counts as connected - closing
+/// would end that attempt.
+fn connection_failed(cx: &App, context_name: &str) -> bool {
+    ClusterRegistry::existing_connection(cx, context_name).is_some_and(|connection| {
+        matches!(
+            connection.read(cx).state,
+            crate::k8s::cluster::connection::ConnectionState::Failed(_)
+        )
+    })
 }
 
 /// What closing a window would end; nothing means it closes without asking.

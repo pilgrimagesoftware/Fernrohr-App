@@ -240,3 +240,47 @@ async fn cmd_w_with_a_connected_context_asks(cx: &mut TestAppContext) {
     h.press("enter");
     assert!(h.vcx.windows().is_empty(), "Enter closed the window");
 }
+
+impl Harness {
+    /// Fails the window's context, `demo`, as a connect that couldn't reach
+    /// the cluster leaves it - the window still holds it, with its Pods panel
+    /// showing the error (#489).
+    fn fail_the_context(&mut self) {
+        self.hold_the_context();
+        self.vcx.update(|_, cx| {
+            let connection = ClusterRegistry::existing_connection(cx, "demo")
+                .expect("the harness made demo's session");
+            connection.update(cx, |connection, cx| {
+                connection.state = ConnectionState::Failed("connection refused".into());
+                cx.notify();
+            });
+        });
+        self.vcx.run_until_parked();
+    }
+}
+
+/// The close button over a context whose connection failed closes the window
+/// without asking: there is nothing to disconnect (#489).
+#[gpui_kit::test]
+async fn the_close_button_with_a_failed_context_closes_without_asking(cx: &mut TestAppContext) {
+    let mut h = harness(cx, None);
+    h.vcx.update(|window, cx| {
+        window.on_window_should_close(cx, crate::util::shell::tabs::close_requested)
+    });
+    h.fail_the_context();
+
+    assert!(
+        h.vcx.simulate_close(),
+        "a failed context doesn't keep the window"
+    );
+}
+
+/// `Cmd-W`'s window close over a failed context closes it without asking.
+#[gpui_kit::test]
+async fn cmd_w_with_a_failed_context_closes_without_asking(cx: &mut TestAppContext) {
+    let mut h = harness(cx, None);
+    h.fail_the_context();
+
+    h.close_the_window();
+    assert!(h.vcx.windows().is_empty(), "the window closed, unasked");
+}
