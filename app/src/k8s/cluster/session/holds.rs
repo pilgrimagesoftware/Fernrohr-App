@@ -45,9 +45,13 @@ impl ClusterRegistry {
     /// at once, through [`Self::release_window`] instead.
     pub fn release(cx: &mut App, context_name: &str, holder: impl Into<Holder>) {
         let holder = holder.into();
-        if let Holder::Agent(agent) = holder {
-            // Its allowance ends with its hold (security pass 2, S4).
-            LiveAgents::forget_agent_context(cx, agent, context_name);
+        // An agent's allowance ends with its hold (security pass 2, S4), and a
+        // lingering hold ended by the user can't be taken back by the client's
+        // next session.
+        match holder {
+            Holder::Agent(agent) => LiveAgents::forget_agent_context(cx, agent, context_name),
+            Holder::Lingering(hold) => LiveAgents::forget_lingering(cx, &[hold]),
+            Holder::Window(_) => {}
         }
         if !cx.has_global::<Self>() {
             return;

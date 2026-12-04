@@ -171,3 +171,32 @@ async fn a_disconnect_revokes_the_clients_allowance(cx: &mut TestAppContext) {
         "the client's allowance went with the Disconnect: it asks"
     );
 }
+
+/// Review of #509: ending a client's lingering hold - Close and End Agent's
+/// Hold, or the Connections window's End - ends its allowance too, so the
+/// client's next session inherits nothing to take back.
+#[gpui_kit::test]
+async fn ending_a_lingering_hold_leaves_nothing_to_take_back(cx: &mut TestAppContext) {
+    use crate::k8s::cluster::session::{ClusterRegistry, Holder};
+    let h = known(cx);
+    let _ = workspace(cx, &["dev"]);
+    staging(cx, ConnectionState::Connected(h.client.clone()));
+    let client = running_client();
+
+    let (first, _, first_agent) = session_of(cx, &h, client, Script::AllowForClient);
+    content(connect(cx, &first, "staging").await);
+    end(cx, first_agent);
+    let lingering = cx
+        .update(|cx| ClusterRegistry::holders(cx, "staging"))
+        .into_iter()
+        .find(|holder| matches!(holder, Holder::Lingering(_)))
+        .expect("the client's hold lingers");
+    cx.update(|cx| ClusterRegistry::release(cx, "staging", lingering));
+
+    let (_, _, later_agent) = session_of(cx, &h, client, Script::Deny);
+    assert_eq!(
+        cx.update(|cx| LiveAgents::for_client(cx, later_agent)),
+        Vec::<String>::new(),
+        "nothing left for the client's next session to take back"
+    );
+}

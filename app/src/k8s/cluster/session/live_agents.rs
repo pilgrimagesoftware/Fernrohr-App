@@ -242,6 +242,18 @@ impl LiveAgents {
         }
     }
 
+    /// The contexts live `agent` holds for its whole client, sorted.
+    #[cfg(test)]
+    pub fn for_client(cx: &App, agent: AgentId) -> Vec<String> {
+        let mut contexts: Vec<String> = cx
+            .try_global::<Self>()
+            .and_then(|live| live.agents.get(&agent))
+            .map(|agent| agent.for_client.iter().cloned().collect())
+            .unwrap_or_default();
+        contexts.sort();
+        contexts
+    }
+
     /// Whether `agent`'s session is live.
     pub fn is_live(cx: &App, agent: AgentId) -> bool {
         cx.try_global::<Self>()
