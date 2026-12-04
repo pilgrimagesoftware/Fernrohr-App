@@ -29,4 +29,6 @@ pub use store::EventsTable;
 pub use watch::watch_events;
 
 #[cfg(test)]
+mod initial_fit_tests;
+#[cfg(test)]
 mod tests;

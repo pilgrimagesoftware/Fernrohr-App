@@ -351,3 +351,28 @@ fn legacy_and_current_sort_shapes_restore_alike() {
     assert_eq!(read_sort(legacy_sort("nope", "ascending")), None);
     assert_eq!(read_sort(legacy_sort(id, "sideways")), None);
 }
+
+/// #234: the releases table opens with its columns fitted to its first
+/// releases, as `=` fits a list's - not at the delegate's default widths.
+#[gpui_kit::test]
+async fn the_releases_table_opens_fitted(cx: &mut TestAppContext) {
+    use crate::ui::table_fit::{FitColumns as _, InitialFit};
+    let mut h = open(cx, &[], |cluster| {
+        install(cluster, "shop", "web", 1, "deployed")
+    });
+    h.wait_for("listed web", |rows| rows.len() == 1);
+    let panel = h.panel.clone();
+    let (fit, widths, defaults) = h.vcx.update(|_, cx| {
+        let panel = panel.read(cx);
+        let table = panel.table.clone().expect("the table is drawn");
+        let defaults = super::table::HelmTableDelegate::new(Some(super::table::DEFAULT_SORT))
+            .column_widths(cx);
+        (
+            panel.initial_fit,
+            table.read(cx).delegate().column_widths(cx),
+            defaults,
+        )
+    });
+    assert_eq!(fit, InitialFit::Settled, "fitted on the first rows");
+    assert_ne!(widths, defaults, "not the default widths");
+}

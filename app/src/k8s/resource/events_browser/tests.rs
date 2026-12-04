@@ -24,9 +24,9 @@ use serde_json::json;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-struct Harness {
-    vcx: VisualTestContext,
-    panel: Entity<EventsPanel>,
+pub(super) struct Harness {
+    pub(super) vcx: VisualTestContext,
+    pub(super) panel: Entity<EventsPanel>,
     events: Entity<EventsTable>,
     /// Every `FollowReference` the window saw.
     followed: Rc<RefCell<Vec<FollowReference>>>,
@@ -60,7 +60,7 @@ fn event(
 /// Three events: an old Warning BackOff about a Pod in `payments`, a newer
 /// Normal Scheduled about a Pod in `payments`, and the newest, a Warning
 /// FailedMount about a Pod in `staging`.
-fn fixture() -> Vec<K8sEvent> {
+pub(super) fn fixture() -> Vec<K8sEvent> {
     vec![
         event(
             "e1",
@@ -95,7 +95,7 @@ fn fixture() -> Vec<K8sEvent> {
     ]
 }
 
-fn harness(cx: &mut TestAppContext, events: Vec<K8sEvent>) -> Harness {
+pub(super) fn harness(cx: &mut TestAppContext, events: Vec<K8sEvent>) -> Harness {
     harness_with(cx, events, |_| {})
 }
 
