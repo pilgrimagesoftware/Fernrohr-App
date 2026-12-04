@@ -34,6 +34,11 @@ pub(super) struct Attempt {
     pub(super) context_name: String,
     pub(super) connection: Entity<ClusterConnection>,
     connected: bool,
+    /// Watches `connection` for this attempt only: replacing or dropping the attempt
+    /// drops it, so a re-pick or retry doesn't leave earlier observers firing for as
+    /// long as the (shared, reused) connection entity lives. `None` for test attempts
+    /// that never connect.
+    _observation: Option<Subscription>,
 }
 
 pub struct ClusterPicker {
@@ -200,6 +205,7 @@ impl ClusterPicker {
             context_name: context_name.to_string(),
             connection,
             connected: false,
+            _observation: None,
         });
         cx.notify();
     }
@@ -221,17 +227,17 @@ impl ClusterPicker {
 
     pub(crate) fn select(&mut self, context_name: String, cx: &mut Context<Self>) {
         let connection = self.new_connection(&context_name, cx);
-        cx.observe(&connection, {
+        let observation = cx.observe(&connection, {
             move |this: &mut Self, _connection, cx| {
                 this.emit_connected(cx);
                 cx.notify();
             }
-        })
-        .detach();
+        });
         self.attempt = Some(Attempt {
             context_name,
             connection,
             connected: false,
+            _observation: Some(observation),
         });
         self.emit_connected(cx);
         cx.notify();
