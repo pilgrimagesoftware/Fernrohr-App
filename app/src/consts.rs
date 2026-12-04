@@ -349,6 +349,11 @@ pub(crate) const MCP_MAX_CONNECTIONS: usize = 16;
 /// than taking request slots.
 pub(crate) const MCP_MAX_SESSIONS: usize = 8;
 
+/// Security pass 2, S12: how many of [`MCP_MAX_SESSIONS`] one launching client
+/// may hold, so one local process can't take them all and lock other clients
+/// out. Sessions whose launcher is unknown share this budget.
+pub(crate) const MCP_MAX_SESSIONS_PER_CLIENT: usize = 4;
+
 /// `mcp-connections` design decision 3: how long an ended MCP session's
 /// connections stay open, ownerless, before they're released. Only delays the
 /// disconnect - nothing can claim them meanwhile (Security 2), unless the

@@ -39,6 +39,12 @@ impl ClientProcess {
         Self::of(self.pid) == Some(self)
     }
 
+    /// A made-up client, for tests that only count clients apart.
+    #[cfg(test)]
+    pub(crate) fn for_test(pid: u32, started: u64) -> Self {
+        Self { pid, started }
+    }
+
     /// A process with this test process's pid that started at another time -
     /// one that has exited, its pid since reused.
     #[cfg(test)]
