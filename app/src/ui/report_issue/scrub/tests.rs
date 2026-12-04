@@ -87,3 +87,13 @@ fn the_saved_copy_is_the_scrubbed_text_and_private() {
         assert_eq!(mode & 0o777, 0o600);
     }
 }
+
+/// Review of #509: names match whatever their case - a host in capitals, a
+/// context spelt with a capital - still as whole names.
+#[test]
+fn names_match_ignoring_case() {
+    let names = Names::collect(Some(&kubeconfig()), &[tunnel()]);
+    let scrubbed = names.scrub("PROD via Bastion.Example.COM; Production stays");
+    assert!(scrubbed.starts_with("context-1 via host-"), "{scrubbed}");
+    assert!(scrubbed.ends_with("Production stays"), "{scrubbed}");
+}

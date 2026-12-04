@@ -179,10 +179,16 @@ fn continues_name(c: char) -> bool {
 }
 
 /// `text` with every whole-name occurrence of `name` replaced by `placeholder`.
+///
+/// Matched ignoring ASCII case - host names are case-insensitive, and a log
+/// can spell a context `Prod` - which keeps every byte offset the same, so a
+/// match in the lowercased text is a match at the same place in `text`.
 fn replace_whole(text: &str, name: &str, placeholder: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    let name_lower = name.to_ascii_lowercase();
     let mut out = String::with_capacity(text.len());
     let mut last = 0;
-    for (start, _) in text.match_indices(name) {
+    for (start, _) in lower.match_indices(&name_lower) {
         if start < last {
             continue;
         }

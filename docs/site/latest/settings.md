@@ -133,7 +133,8 @@ are the same as in the About window. The build shows the date the app was built 
 Report files the issue with the GitHub CLI (`gh`) if it is installed and signed in. Otherwise it
 opens a prefilled new-issue page in your browser, and the window says which one it will use. If `gh`
 fails, Fernrohr opens the browser page instead, and a notification says why. The browser page can't
-carry the log's text, so it asks you to attach a file holding the text the window showed instead.
+carry the log's text, so it asks you to attach a file holding the text the window showed instead. If
+that file can't be saved, the report goes without the log.
 
 GitHub can't take screenshots through `gh` or a prefilled page, so the issue lists their file names.
 Once the report is sent, Fernrohr shows the files: it reveals them in Finder on macOS and opens their
