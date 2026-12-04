@@ -3,6 +3,9 @@
 
 use crate::util::process_facts;
 
+/// The longest a process name is shown; the kernel keeps 15-32 bytes anyway.
+const MAX_PROCESS_NAME_CHARS: usize = 32;
+
 /// The process that launched an agent's MCP adapter - the MCP client, or a
 /// gateway in front of it - by process id and start time. Read from the kernel
 /// ([`Self::launcher_of`] the adapter's socket peer), never reported by the
@@ -37,11 +40,14 @@ impl ClientProcess {
     }
 
     /// How the user is shown this client: its process name and pid, such as
-    /// `claude (pid 4242)`. The name is the process's own and only a label.
+    /// `claude (pid 4242)`. The name is the process's own and only a label,
+    /// cleaned as a client's reported name is ([`crate::util::label::clean`]),
+    /// so it can't render as another process's.
     /// `None` once the process has exited.
     pub fn label(self) -> Option<String> {
         let facts = process_facts::read(self.pid).filter(|facts| facts.started == self.started)?;
-        Some(format!("{} (pid {})", facts.name, self.pid))
+        let name = crate::util::label::clean(&facts.name, MAX_PROCESS_NAME_CHARS);
+        Some(format!("{name} (pid {})", self.pid))
     }
 
     /// `pid` as it runs now, with its start time.
