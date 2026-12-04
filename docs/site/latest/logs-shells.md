@@ -60,6 +60,28 @@ hasn't started, the panel shows the reason instead of an empty view.
 <kbd>P</kbd> (**Logs: Toggle Previous Container Logs**) switches between the container's current
 logs and those of its previous instance.
 
+## Search the logs
+
+Every Logs panel has a search field above its lines. Press <kbd>⌘F</kbd> (**Logs: Find**) or click
+the field, and type. Every match is highlighted in place, ignoring case, and no line is hidden. The
+count beside the field shows where you are, for example "2 of 12", or "No matches". Lines that
+arrive while you search are searched too.
+
+Typing jumps to the first match at or below the top of the view. To move between matches:
+
+- <kbd>⌘G</kbd> (**Logs: Next Match**) or <kbd>Enter</kbd> in the field goes to the next match.
+- <kbd>⌘⇧G</kbd> (**Logs: Previous Match**) or <kbd>⇧Enter</kbd> in the field goes to the
+  previous one.
+- The up and down arrow buttons beside the count do the same with the mouse.
+
+Both wrap around at the first and last match. The current match has a solid highlight, and the
+others a lighter one. Jumping to a match turns follow off, so new lines don't pull the view away.
+Press <kbd>S</kbd> to follow again.
+
+<kbd>Escape</kbd> in the field clears the search and returns focus to the lines. For example, to
+find a request that timed out, type `timeout`, then press <kbd>Enter</kbd> until you reach the one
+you want.
+
 ## Choose a container
 
 A pod with one container streams that container's logs with no choice to make. For a pod with more

@@ -45,6 +45,13 @@ impl Harness {
     /// Binds the window's context, `demo`, to a tunnel with a live forward this
     /// window alone holds, so closing the window would drop it.
     fn hold_a_live_tunnel(&mut self) {
+        let (_cluster, client) = crate::k8s::test_cluster::FakeCluster::start(&mut self.vcx.cx);
+        self.hold_a_live_tunnel_in(ConnectionState::Connected(client));
+    }
+
+    /// [`Self::hold_a_live_tunnel`] with `demo`'s connection in `state` - a
+    /// failed connection keeps its forward up.
+    fn hold_a_live_tunnel_in(&mut self, state: ConnectionState) {
         let tunnels_path = crate::util::test_paths::temp_path("close-window-tunnels");
         let kubeconfig_path = crate::util::test_paths::temp_path("close-window-kubeconfig");
         std::fs::write(
@@ -69,18 +76,13 @@ impl Harness {
             )
             .expect("the tunnel saves");
         store.bind("demo", "test-bastion").expect("demo binds");
-        let (_cluster, client) = crate::k8s::test_cluster::FakeCluster::start(&mut self.vcx.cx);
         self.vcx.update(|window, cx| {
             let forward =
                 tunnel::acquire_for_context(cx, &tunnels_path, Some(&kubeconfig_path), "demo")
                     .expect("the tunnel resolves")
                     .expect("demo is bound to test-bastion");
-            let connection = cx.new(|_| {
-                ClusterConnection::test_with_state_and_forward(
-                    ConnectionState::Connected(client),
-                    forward,
-                )
-            });
+            let connection =
+                cx.new(|_| ClusterConnection::test_with_state_and_forward(state, forward));
             ClusterRegistry::insert_test_session_with_connection(cx, "demo", connection);
             let window_id = window.window_handle().window_id();
             if ClusterRegistry::window_holder_count(cx, "demo") == 0 {
@@ -236,6 +238,75 @@ async fn cmd_w_with_a_connected_context_asks(cx: &mut TestAppContext) {
 
     h.close_the_window();
     assert!(h.dialog_open(), "a connected context: it asks");
+    h.first_frame();
+    h.press("enter");
+    assert!(h.vcx.windows().is_empty(), "Enter closed the window");
+}
+
+impl Harness {
+    /// Fails the window's context, `demo`, as a connect that couldn't reach
+    /// the cluster leaves it - the window still holds it, with its Pods panel
+    /// showing the error (#489).
+    fn fail_the_context(&mut self) {
+        self.hold_the_context();
+        self.vcx.update(|_, cx| {
+            let connection = ClusterRegistry::existing_connection(cx, "demo")
+                .expect("the harness made demo's session");
+            connection.update(cx, |connection, cx| {
+                connection.state = ConnectionState::Failed("connection refused".into());
+                cx.notify();
+            });
+        });
+        self.vcx.run_until_parked();
+    }
+}
+
+/// The close button over a context whose connection failed closes the window
+/// without asking: there is nothing to disconnect (#489).
+#[gpui_kit::test]
+async fn the_close_button_with_a_failed_context_closes_without_asking(cx: &mut TestAppContext) {
+    let mut h = harness(cx, None);
+    h.vcx.update(|window, cx| {
+        window.on_window_should_close(cx, crate::util::shell::tabs::close_requested)
+    });
+    h.fail_the_context();
+
+    assert!(
+        h.vcx.simulate_close(),
+        "a failed context doesn't keep the window"
+    );
+}
+
+/// `Cmd-W`'s window close over a failed context closes it without asking.
+#[gpui_kit::test]
+async fn cmd_w_with_a_failed_context_closes_without_asking(cx: &mut TestAppContext) {
+    let mut h = harness(cx, None);
+    h.fail_the_context();
+
+    h.close_the_window();
+    assert!(h.vcx.windows().is_empty(), "the window closed, unasked");
+}
+
+/// #489 review: a failed context whose tunnel is still up asks before closing,
+/// naming only the tunnel - nothing disconnects, but the tunnel stops.
+#[gpui_kit::test]
+async fn a_failed_context_with_a_live_tunnel_asks_naming_the_tunnel(cx: &mut TestAppContext) {
+    let mut h = harness(cx, None);
+    h.vcx.update(|window, cx| {
+        window.on_window_should_close(cx, crate::util::shell::tabs::close_requested)
+    });
+    h.hold_a_live_tunnel_in(ConnectionState::Failed("connection refused".into()));
+
+    assert!(!h.vcx.simulate_close(), "the live tunnel keeps the window");
+    h.vcx.run_until_parked();
+    assert!(h.dialog_open(), "and asks");
+    // What the question names: the tunnel, and no context to disconnect -
+    // the wording itself is `tabs::tests::a_failed_contexts_tunnel_is_named_alone`.
+    let main = h.main.clone();
+    let tunneled = h
+        .vcx
+        .update(|_, cx| main.update(cx, |main, cx| main.contexts_losing_a_tunnel(cx)));
+    assert_eq!(tunneled, ["demo"], "demo's tunnel would stop");
     h.first_frame();
     h.press("enter");
     assert!(h.vcx.windows().is_empty(), "Enter closed the window");
