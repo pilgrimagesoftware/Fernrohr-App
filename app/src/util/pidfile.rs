@@ -27,7 +27,7 @@
 //! program is the user's, not `ssh`, so each pidfile also records its program's
 //! basename and the sweeps check for that instead (`command`).
 
-use crate::util::paths;
+use crate::util::{paths, process_facts};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -35,24 +35,24 @@ fn pid_dir() -> PathBuf {
     paths::cache_dir().join("ssh-pids")
 }
 
-/// Sends the platform's process-group-kill to `pid`'s group. `ssh` is spawned with
+/// Sends `SIGKILL` to `pid`'s process group. `ssh` is spawned with
 /// `process_group(0)` (unix-only, see `ssh_tunnel.rs`), so its pgid equals its own
-/// pid and every jump-host hop it spawns inherits that group. Shelling out to `kill`
-/// avoids a new dependency just for `killpg`; this only runs on teardown, not a hot
-/// path.
+/// pid and every jump-host hop it spawns inherits that group.
 #[cfg(unix)]
 pub(crate) fn kill_process_group(pid: u32) {
-    let _ = signal_process_group("-KILL", pid);
+    if let Some(pgid) = group_target(pid) {
+        let _ = rustix::process::kill_process_group(pgid, rustix::process::Signal::KILL);
+    }
 }
 
 #[cfg(not(unix))]
 pub(crate) fn kill_process_group(_pid: u32) {}
 
 /// Checks whether `pid` (interpreted as a process group id, i.e. `-pid`) still has
-/// any member alive, via a zero-signal `kill -0`.
+/// any member alive, via a zero-signal `kill(-pid, 0)`.
 #[cfg(unix)]
 pub(crate) fn process_group_alive(pid: u32) -> bool {
-    signal_process_group("-0", pid)
+    group_target(pid).is_some_and(|pgid| rustix::process::test_kill_process_group(pgid).is_ok())
 }
 
 #[cfg(not(unix))]
@@ -64,33 +64,26 @@ pub(crate) fn process_group_alive(_pid: u32) -> bool {
 /// command tunnel, whose program may be a wrapper that has to pass the signal on.
 #[cfg(unix)]
 pub(crate) fn terminate_process_group(pid: u32) {
-    let _ = signal_process_group("-TERM", pid);
+    if let Some(pgid) = group_target(pid) {
+        let _ = rustix::process::kill_process_group(pgid, rustix::process::Signal::TERM);
+    }
 }
 
 #[cfg(not(unix))]
 pub(crate) fn terminate_process_group(_pid: u32) {}
 
-/// Runs `kill <signal> -- -<pid>` and reports whether it succeeded.
-///
-/// The `--` is load-bearing. Without it, procps-ng's `/usr/bin/kill` (Ubuntu, Debian)
-/// misparses `kill -KILL -<pid>` and signals every process the user can reach, which on
-/// a CI runner includes the runner agent itself. BSD `kill` on macOS accepts either
-/// form. pgids 0 and 1 are refused outright: `-0` is the caller's own process group
-/// and `-1` is every process, and a corrupt pidfile must not be able to name either.
+/// The process group a signal may be sent to for a pidfile's `pid`, or `None` when
+/// the pid is not one a pidfile may name. pgids 0 and 1 are refused outright: group
+/// 0 is the caller's own process group and `-1` (what pid 1 would become in a
+/// careless `kill`) is every process, and a corrupt pidfile must not be able to name
+/// either. Pids beyond `i32::MAX` can't be a pgid and are refused too. `rustix`
+/// sends the signal to `-pgid`, so a negative pid is never built by hand.
 #[cfg(unix)]
-fn signal_process_group(signal: &str, pid: u32) -> bool {
+fn group_target(pid: u32) -> Option<rustix::process::Pid> {
     if pid <= 1 {
-        return false;
+        return None;
     }
-    std::process::Command::new("kill")
-        .arg(signal)
-        .arg("--")
-        .arg(format!("-{pid}"))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+    rustix::process::Pid::from_raw(i32::try_from(pid).ok()?)
 }
 
 /// One pidfile for one live `ssh` forward. Written by [`Self::write`] on spawn,
@@ -288,15 +281,11 @@ fn is_ssh_forward_command(command: &str) -> bool {
 /// ssh's single-letter options that take a value (ssh(1) synopsis).
 const SSH_FLAGS_WITH_VALUE: &str = "BbcDEeFIiJLlmOoPpQRSWw";
 
-/// `ps -o ppid=`'s stdout for `pid`, parsed - `None` if `pid` no longer exists or
-/// `ps` couldn't be run.
+/// `pid`'s parent pid from the kernel (`util::process_facts`) - `None` if `pid` no
+/// longer exists or the platform has no process facts (neither macOS nor Linux).
 #[cfg(unix)]
 fn process_ppid(pid: u32) -> Option<u32> {
-    let output = std::process::Command::new("ps")
-        .args(["-o", "ppid=", "-p", &pid.to_string()])
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&output.stdout).trim().parse().ok()
+    process_facts::read(pid).map(|facts| facts.parent)
 }
 
 /// `ps -o args=`'s stdout for `pid`, i.e. its full command line - `-ww` disables
