@@ -90,7 +90,9 @@ async fn pods_at(client: kube::Client, target: &Target, place: Place) -> Result<
             Target::Any => Err(
                 "An any-pod entry runs from a pod: use Run from Library… on the pod.".to_string(),
             ),
-            _ => pod_resolver::resolve_pods(client, target).await,
+            Target::Selector { .. } | Target::Workload { .. } => {
+                pod_resolver::resolve_pods(client, target).await
+            }
         },
         // The pod was given, not matched: if it isn't Running, say so of it.
         Place::Pod(pod) if pod_resolver::is_running(&pod) => Ok(vec![*pod]),
