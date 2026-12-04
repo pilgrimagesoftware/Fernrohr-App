@@ -196,3 +196,21 @@ async fn a_port_someone_else_answers_on_is_refused() {
     assert!(err.contains("already in use"), "{err}");
     assert_eq!(transport.child_pid(), None, "no ssh was spawned");
 }
+
+/// Security pass 2, S13: an IPv6 API server is bracketed in the `-L` spec.
+#[test]
+fn an_ipv6_remote_host_is_bracketed() {
+    let config = SshTunnelConfig {
+        bastion_user: "alice".to_string(),
+        bastion_host: "bastion.example.com".to_string(),
+        bastion_port: 22,
+        jump_hosts: vec![],
+        remote_host: "fd00::5".to_string(),
+        remote_port: 6443,
+        local_port: 40000,
+        identity_file: None,
+        known_hosts_file: None,
+        ssh_config_file: None,
+    };
+    assert_eq!(config.forward_spec(), "127.0.0.1:40000:[fd00::5]:6443");
+}

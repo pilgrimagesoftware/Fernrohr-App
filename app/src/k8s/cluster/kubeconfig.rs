@@ -15,6 +15,11 @@ pub enum ServerForContextError {
     /// The cluster's `server:` URL has no host - the message names the URL itself, per
     /// tasks.md 2.1.
     NoHost(String),
+    /// The cluster's `server:` URL carries a user name or password, which a
+    /// tunnel would otherwise fold into its `-L` target.
+    UserInfo(String),
+    /// The cluster's `server:` URL doesn't parse, or names a port that isn't one.
+    BadUrl(String),
 }
 
 impl std::fmt::Display for ServerForContextError {
@@ -28,6 +33,11 @@ impl std::fmt::Display for ServerForContextError {
                 write!(f, "kubeconfig cluster {cluster:?} has no server URL")
             }
             Self::NoHost(url) => write!(f, "kubeconfig server URL has no host: {url}"),
+            Self::UserInfo(url) => write!(
+                f,
+                "kubeconfig server URL has a user name or password in it: {url}"
+            ),
+            Self::BadUrl(url) => write!(f, "kubeconfig server URL isn't valid: {url}"),
         }
     }
 }
@@ -68,30 +78,36 @@ pub fn server_for_context(
     split_server_url(&server)
 }
 
-/// Splits a kubeconfig `server:` URL (`scheme://host[:port][/path]`) into its host and
-/// port, defaulting the port from the scheme when the URL omits one. IPv6 literal hosts
-/// (`[::1]:6443`) aren't handled - no kubeconfig fixture seen so far needs them.
-fn split_server_url(url: &str) -> Result<(String, u16), ServerForContextError> {
-    let (scheme, rest) = url.split_once("://").unwrap_or(("https", url));
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-
-    let (host, explicit_port) = match authority.rsplit_once(':') {
-        Some((host, port)) => (host, port.parse::<u16>().ok()),
-        None => (authority, None),
+/// Splits a kubeconfig `server:` URL (`scheme://host[:port][/path]`, `https://`
+/// assumed when there is no scheme) into its host and port, defaulting the port
+/// from the scheme when the URL omits one. An IPv6 literal (`[::1]:6443`) comes
+/// back bare (`::1`), as a socket address takes it. A URL with a user name or
+/// password, a port that isn't one, or no host is refused, rather than turned
+/// into a garbled or misdirected tunnel target.
+fn split_server_url(server: &str) -> Result<(String, u16), ServerForContextError> {
+    let with_scheme = if server.contains("://") {
+        server.to_string()
+    } else {
+        format!("https://{server}")
     };
-
-    if host.is_empty() {
-        return Err(ServerForContextError::NoHost(url.to_string()));
+    let url = match url::Url::parse(&with_scheme) {
+        Ok(url) => url,
+        Err(url::ParseError::EmptyHost) => {
+            return Err(ServerForContextError::NoHost(server.to_string()));
+        }
+        Err(_) => return Err(ServerForContextError::BadUrl(server.to_string())),
+    };
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(ServerForContextError::UserInfo(server.to_string()));
     }
-
-    let port = match explicit_port {
-        Some(port) => port,
-        None => match scheme {
-            "http" => 80,
-            _ => 443,
-        },
+    let host = match url.host() {
+        Some(url::Host::Domain(domain)) if !domain.is_empty() => domain.to_string(),
+        Some(url::Host::Ipv4(addr)) => addr.to_string(),
+        Some(url::Host::Ipv6(addr)) => addr.to_string(),
+        _ => return Err(ServerForContextError::NoHost(server.to_string())),
     };
-    Ok((host.to_string(), port))
+    let port = url.port_or_known_default().unwrap_or(443);
+    Ok((host, port))
 }
 
 /// Lists context names from the kubeconfig at `path`, or, if `path` is
@@ -257,6 +273,68 @@ users:
 
         assert!(matches!(err, ServerForContextError::NoHost(ref url) if url == "https://"));
         let _ = fs::remove_file(&path);
+    }
+
+    /// Security pass 2, S13: an IPv6 literal comes back bare, with its port.
+    #[test]
+    fn an_ipv6_server_splits_into_a_bare_address_and_its_port() {
+        assert_eq!(
+            split_server_url("https://[::1]:6443").unwrap(),
+            ("::1".to_string(), 6443)
+        );
+        assert_eq!(
+            split_server_url("https://[fd00::5]").unwrap(),
+            ("fd00::5".to_string(), 443)
+        );
+    }
+
+    /// Security pass 2, S13: a user name or password in the URL is refused,
+    /// rather than ending up in the tunnel's target host.
+    #[test]
+    fn a_server_with_userinfo_is_refused() {
+        for server in [
+            "https://admin@api.example.com:6443",
+            "https://a:b@api.example.com",
+        ] {
+            assert!(
+                matches!(
+                    split_server_url(server),
+                    Err(ServerForContextError::UserInfo(_))
+                ),
+                "{server}"
+            );
+        }
+    }
+
+    /// Security pass 2, S13: a port that isn't one is an error, not the
+    /// scheme's default.
+    #[test]
+    fn a_bad_port_is_an_error_not_the_default() {
+        for server in [
+            "https://api.example.com:notaport",
+            "https://api.example.com:99999",
+        ] {
+            assert!(
+                matches!(
+                    split_server_url(server),
+                    Err(ServerForContextError::BadUrl(_))
+                ),
+                "{server}"
+            );
+        }
+    }
+
+    /// No scheme is read as https, and http defaults to port 80.
+    #[test]
+    fn the_scheme_sets_the_default_port() {
+        assert_eq!(
+            split_server_url("api.example.com").unwrap(),
+            ("api.example.com".to_string(), 443)
+        );
+        assert_eq!(
+            split_server_url("http://api.example.com/path").unwrap(),
+            ("api.example.com".to_string(), 80)
+        );
     }
 
     #[test]

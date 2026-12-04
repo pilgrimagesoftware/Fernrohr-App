@@ -72,10 +72,17 @@ impl SshTunnelConfig {
     /// binds as `GatewayPorts` says, and a user's `GatewayPorts yes` would put
     /// the tunnelled API server on every interface. The readiness probe dials
     /// the same address.
+    ///
+    /// An IPv6 remote host is bracketed, as ssh's `-L` syntax needs.
     fn forward_spec(&self) -> String {
+        let remote_host = if self.remote_host.contains(':') {
+            format!("[{}]", self.remote_host)
+        } else {
+            self.remote_host.clone()
+        };
         format!(
-            "{LOOPBACK}:{}:{}:{}",
-            self.local_port, self.remote_host, self.remote_port
+            "{LOOPBACK}:{}:{remote_host}:{}",
+            self.local_port, self.remote_port
         )
     }
 
