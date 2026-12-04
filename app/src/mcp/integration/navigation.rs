@@ -68,18 +68,17 @@ async fn an_agent_lists_and_loads_a_saved_layout_without_connecting_anything(
     let (_window, _dev) = workspace(cx, &["dev"]);
     let mut agent = Agent::connect(cx, h.tools.clone()).await;
 
+    // Only the contexts the agent may already use: `prod` stays unnamed
+    // (security pass 2, S11).
     let listed = agent.call(cx, "list_layouts", json!({})).await;
     assert_eq!(
         content(&listed)["layouts"],
-        json!([{"name": "Triage", "contexts": ["dev", "prod"]}])
+        json!([{"name": "Triage", "contexts": ["dev"]}])
     );
 
+    // `add` loads without asking; `replace` asks first (S11).
     let loaded = agent
-        .call(
-            cx,
-            "load_layout",
-            json!({"name": "triage", "mode": "replace"}),
-        )
+        .call(cx, "load_layout", json!({"name": "triage", "mode": "add"}))
         .await;
     assert_eq!(content(&loaded)["name"], "Triage");
     assert_eq!(
