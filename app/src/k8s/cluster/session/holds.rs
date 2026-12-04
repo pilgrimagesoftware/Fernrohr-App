@@ -45,6 +45,10 @@ impl ClusterRegistry {
     /// at once, through [`Self::release_window`] instead.
     pub fn release(cx: &mut App, context_name: &str, holder: impl Into<Holder>) {
         let holder = holder.into();
+        if let Holder::Agent(agent) = holder {
+            // Its allowance ends with its hold (security pass 2, S4).
+            LiveAgents::forget_agent_context(cx, agent, context_name);
+        }
         if !cx.has_global::<Self>() {
             return;
         }
@@ -159,6 +163,9 @@ impl ClusterRegistry {
         if cx.has_global::<Self>() {
             cx.global_mut::<Self>().sessions.remove(context_name);
         }
+        // A Disconnect revokes every agent's allowance on it too (security
+        // pass 2, S4).
+        LiveAgents::forget_context(cx, context_name);
     }
 
     /// Removes `holder` from every context's holders, dropping each session it
