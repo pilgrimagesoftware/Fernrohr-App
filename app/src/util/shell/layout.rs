@@ -24,6 +24,7 @@ pub fn restorable_panels(layout: &WindowLayout) -> Vec<&PanelDescriptor> {
 /// that display is connected (#429), else its saved frame brought back onto a
 /// connected display by [`onto_connected_display`] when its display has since
 /// gone (#377), or centred on the main display when no position was saved.
+/// Either way a frame partly off its display is moved wholly onto it (#489).
 pub(super) fn window_placement(layout: &WindowLayout, cx: &mut App) -> Placement<DisplayId> {
     let size = size(px(layout.width), px(layout.height));
     match (layout.x, layout.y) {
@@ -103,7 +104,14 @@ pub(super) fn on_saved_display<I: Copy>(
         .iter()
         .find(|display| display.uuid.as_deref() == Some(saved_uuid))?;
     Some(Placement {
-        bounds: onto_connected_display(saved, &[display.bounds], Some(display.visible)),
+        bounds: onto_connected_display(
+            saved,
+            &[DisplayArea {
+                bounds: display.bounds,
+                visible: display.visible,
+            }],
+            Some(display.visible),
+        ),
         display: Some(display.id),
     })
 }
@@ -115,9 +123,9 @@ pub(super) fn on_saved_display<I: Copy>(
 /// opened with no `display_id` is placed relative to the primary screen - so
 /// only the primary's frame says whether the saved origin lands on a display.
 #[cfg(target_os = "macos")]
-fn placement_displays(cx: &App) -> Vec<Bounds<Pixels>> {
+fn placement_displays(cx: &App) -> Vec<DisplayArea> {
     cx.primary_display()
-        .map(|display| display.bounds())
+        .map(|display| DisplayArea::of(display.as_ref()))
         .into_iter()
         .collect()
 }
@@ -125,24 +133,49 @@ fn placement_displays(cx: &App) -> Vec<Bounds<Pixels>> {
 /// The displays a saved frame is checked against: every connected one, whose
 /// bounds share one global coordinate space with window positions here.
 #[cfg(not(target_os = "macos"))]
-fn placement_displays(cx: &App) -> Vec<Bounds<Pixels>> {
+fn placement_displays(cx: &App) -> Vec<DisplayArea> {
     cx.displays()
         .iter()
-        .map(|display| display.bounds())
+        .map(|display| DisplayArea::of(display.as_ref()))
         .collect()
 }
 
-/// `saved` unchanged while it overlaps any of `displays`; otherwise (the display
-/// it was last on is disconnected) centred in `main`'s visible area, keeping its
-/// size where that fits and shrinking each dimension that doesn't. With no main
-/// display to move it to, `saved` is returned as is - the platform then places it.
+/// A display's whole frame and the part of it windows may use (less the menu
+/// bar and Dock), in the coordinates a saved frame is placed in.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct DisplayArea {
+    pub(super) bounds: Bounds<Pixels>,
+    pub(super) visible: Bounds<Pixels>,
+}
+
+impl DisplayArea {
+    fn of(display: &dyn PlatformDisplay) -> Self {
+        Self {
+            bounds: display.bounds(),
+            visible: display.visible_bounds(),
+        }
+    }
+}
+
+/// `saved` brought wholly onto a display. While it overlaps any of `displays`
+/// it moves - only as far as it must - into the visible area of the one it
+/// overlaps most, so a frame left hanging off an edge opens with its title bar
+/// and any dialog it centres on screen (#489). Otherwise (the display it was
+/// last on is disconnected, #377) it is centred in `main`'s visible area.
+/// Either way it keeps its size where that fits and shrinks each dimension
+/// that doesn't. With no main display to move it to, `saved` is returned as
+/// is - the platform then places it.
 pub(super) fn onto_connected_display(
     saved: Bounds<Pixels>,
-    displays: &[Bounds<Pixels>],
+    displays: &[DisplayArea],
     main: Option<Bounds<Pixels>>,
 ) -> Bounds<Pixels> {
-    if displays.iter().any(|display| display.intersects(&saved)) {
-        return saved;
+    let most_overlapped = displays
+        .iter()
+        .filter(|display| display.bounds.intersects(&saved))
+        .max_by(|a, b| overlap_area(a.bounds, saved).total_cmp(&overlap_area(b.bounds, saved)));
+    if let Some(display) = most_overlapped {
+        return clamped_into(saved, display.visible);
     }
     let Some(main) = main else {
         return saved;
@@ -151,6 +184,29 @@ pub(super) fn onto_connected_display(
     let origin = Point::new(
         main.origin.x + (main.size.width - size.width) / 2.,
         main.origin.y + (main.size.height - size.height) / 2.,
+    );
+    Bounds::new(origin, size)
+}
+
+/// How much of `a` and `b` overlap, in square pixels.
+fn overlap_area(a: Bounds<Pixels>, b: Bounds<Pixels>) -> f32 {
+    let overlap = a.intersect(&b);
+    f32::from(overlap.size.width) * f32::from(overlap.size.height)
+}
+
+/// `frame` moved the least distance that puts it wholly inside `area`, after
+/// shrinking any dimension larger than `area`'s.
+fn clamped_into(frame: Bounds<Pixels>, area: Bounds<Pixels>) -> Bounds<Pixels> {
+    let size = frame.size.min(&area.size);
+    let origin = Point::new(
+        frame
+            .origin
+            .x
+            .clamp(area.origin.x, area.origin.x + area.size.width - size.width),
+        frame.origin.y.clamp(
+            area.origin.y,
+            area.origin.y + area.size.height - size.height,
+        ),
     );
     Bounds::new(origin, size)
 }

@@ -2,7 +2,8 @@
 //! keystrokes through the app's own bindings: Pods and a pod's detail as two
 //! tabs of one group, the way `d` leaves them.
 
-use super::{close_window_confirmation_body, held_here_alone, losing_a_tunnel};
+use super::{ClosingEffect, close_window_confirmation_body, held_here_alone, losing_a_tunnel};
+use crate::k8s::cluster::connection::ConnectionState;
 
 mod close;
 mod drop;
@@ -266,31 +267,73 @@ fn only_sole_holders_with_a_live_forward_lose_a_tunnel() {
     let holders = [1, 2, 1];
     let live = |name: &str| name != "c";
     assert_eq!(
-        losing_a_tunnel(&contexts, &holders, live),
+        losing_a_tunnel(held_here_alone(&contexts, &holders), live),
         vec!["a".to_string()]
     );
 }
 
 #[test]
 fn the_confirmation_names_the_contexts() {
-    let one = close_window_confirmation_body(&["prod".into()], &[]);
+    let body = |disconnecting: &[&str], stopping: &[&str], tunneled: &[&str]| {
+        let own = |names: &[&str]| names.iter().map(|&n| n.to_string()).collect::<Vec<_>>();
+        close_window_confirmation_body(&own(disconnecting), &own(stopping), &own(tunneled))
+    };
+    let one = body(&["prod"], &[], &[]).expect("a context disconnects");
     assert_eq!(one.plain(), "\u{201c}prod\u{201d} will disconnect.");
     assert_eq!(one.name_list(), ["prod"]);
-    let tunneled = close_window_confirmation_body(&["prod".into()], &["prod".into()]);
+    let tunneled = body(&["prod"], &[], &["prod"]).expect("a context disconnects");
     assert_eq!(
         tunneled.plain(),
         "\u{201c}prod\u{201d} will disconnect. The tunnel for \u{201c}prod\u{201d} will stop."
     );
-    let two = close_window_confirmation_body(
-        &["prod".into(), "staging".into()],
-        &["prod".into(), "staging".into()],
-    );
+    let two = body(&["prod", "staging"], &[], &["prod", "staging"]).expect("two disconnect");
     assert_eq!(
         two.name_list(),
         ["prod", "staging", "prod", "staging"],
         "both lists name both contexts"
     );
     assert!(two.plain().contains("The tunnels for "));
+    assert_eq!(body(&[], &[], &[]), None, "nothing to say");
+}
+
+/// #489 review: a context still connecting stops connecting, rather than
+/// disconnecting.
+#[test]
+fn a_context_still_connecting_stops_connecting() {
+    let body = close_window_confirmation_body(&[], &["staging".into()], &[])
+        .expect("a context stops connecting");
+    assert_eq!(
+        body.plain(),
+        "\u{201c}staging\u{201d} will stop connecting."
+    );
+}
+
+/// #489 review: a failed context's live tunnel is named on its own - the
+/// tunnel stops, though nothing disconnects.
+#[test]
+fn a_failed_contexts_tunnel_is_named_alone() {
+    let body = close_window_confirmation_body(&[], &[], &["prod".into()]).expect("a tunnel stops");
+    assert_eq!(
+        body.plain(),
+        "The tunnel for \u{201c}prod\u{201d} will stop."
+    );
+}
+
+/// #489: what closing does to a context, by its connection's state.
+#[test]
+fn closing_ends_a_connection_or_an_attempt_but_not_a_failure() {
+    assert_eq!(
+        ClosingEffect::of(&ConnectionState::Connecting),
+        ClosingEffect::StopsConnecting
+    );
+    assert_eq!(
+        ClosingEffect::of(&ConnectionState::WaitingForTunnel),
+        ClosingEffect::StopsConnecting
+    );
+    assert_eq!(
+        ClosingEffect::of(&ConnectionState::Failed("refused".into())),
+        ClosingEffect::Nothing
+    );
 }
 
 #[test]
