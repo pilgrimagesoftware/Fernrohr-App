@@ -61,6 +61,17 @@ async fn allowed_for_the_session_its_clients_other_sessions_ask_again(cx: &mut T
         Asking::Connect { for_client: true },
         "both choices offered for a known client"
     );
+    // Security pass 2, S8: and the question names that client.
+    let named = first_user.asked()[0]
+        .parameters
+        .iter()
+        .find(|(label, _)| label == "Client")
+        .map(|(_, value)| value.clone())
+        .expect("a Client row");
+    assert!(
+        named.ends_with(&format!("(pid {})", std::process::id())),
+        "{named}"
+    );
 
     let (parallel, parallel_user, _) = session_of(cx, &h, client, Script::Allow);
     content(connect(cx, &parallel, "staging").await);

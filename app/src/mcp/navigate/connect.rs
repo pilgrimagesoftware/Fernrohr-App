@@ -28,7 +28,7 @@ use super::super::tools::{ToolContext, ToolKind, ToolOutput, ToolRegistry, ToolR
 use crate::config::tunnels::TunnelKind;
 use crate::consts::MCP_CONNECT_POLL;
 use crate::k8s::cluster::context_health::ContextHealth;
-use crate::k8s::cluster::session::{AgentId, ClusterRegistry, Holder, LiveAgents};
+use crate::k8s::cluster::session::{AgentId, ClientProcess, ClusterRegistry, Holder, LiveAgents};
 use crate::tunnel::store::TunnelStore;
 use crate::util::redact::redact;
 use crate::util::shell;
@@ -93,20 +93,22 @@ async fn connect_context(input: ConnectContextInput, tools: ToolContext) -> Tool
     }
 
     let tunnel = bound_tunnel(tools.tunnels.clone(), &context).await;
-    // "Until this client exits" is offered only for a client the kernel named.
-    let for_client = tools
+    // "Until this client exits" is offered only for a client the kernel named,
+    // and the question names it - process and pid - so the user knows which
+    // client they'd be allowing (security pass 2, S8).
+    let client = tools
         .foreground
-        .run(move |cx| LiveAgents::client(cx, agent).is_some())
+        .run(move |cx| LiveAgents::client(cx, agent).and_then(ClientProcess::label))
         .await?;
-    let scope = approve(
-        &tools.approvals,
-        ApprovalRequest::connect(
-            &context,
-            tunnel.as_ref().map(|(name, kind)| (name.as_str(), *kind)),
-            for_client,
-        ),
-    )
-    .await?;
+    let mut request = ApprovalRequest::connect(
+        &context,
+        tunnel.as_ref().map(|(name, kind)| (name.as_str(), *kind)),
+        client.is_some(),
+    );
+    request
+        .parameters
+        .extend(client.map(|label| ("Client".to_string(), label)));
+    let scope = approve(&tools.approvals, request).await?;
 
     // The session may have ended while the user was deciding; its approval
     // then grants nothing (review of App#434, F1).
