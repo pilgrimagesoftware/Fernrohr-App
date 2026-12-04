@@ -31,6 +31,14 @@ pub(crate) const SSH_READINESS_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// `SshTransport::connect` readiness probe: delay between failed dial attempts.
 pub(crate) const SSH_READINESS_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
+/// Security pass 2, S10: how long `ssh` must keep running after the local port
+/// first answers before the forward counts as up. `ssh` binds the port only
+/// after it authenticates and exits at once if that bind fails
+/// (`ExitOnForwardFailure`), so an answer from a process that took the port
+/// first is followed by ssh's exit - caught here when auth was quick, and by
+/// the next health check when it wasn't.
+pub(crate) const SSH_READINESS_SETTLE: Duration = Duration::from_millis(500);
+
 /// A command tunnel's default startup timeout: how long its command has to start
 /// listening on the local port. Vendor CLIs that open an IAP session can take a while.
 pub(crate) const COMMAND_TUNNEL_STARTUP_TIMEOUT_SECS: u64 = 30;

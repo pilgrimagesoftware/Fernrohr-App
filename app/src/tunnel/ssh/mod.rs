@@ -12,7 +12,9 @@
 //! processes running. `ssh` is spawned into its own process group (`process_group(0)`,
 //! unix-only) so the whole tree can be torn down with one `killpg`-equivalent signal.
 
-use crate::consts::{SSH_READINESS_POLL_INTERVAL, SSH_READINESS_PROBE_TIMEOUT};
+use crate::consts::{
+    SSH_READINESS_POLL_INTERVAL, SSH_READINESS_PROBE_TIMEOUT, SSH_READINESS_SETTLE,
+};
 use crate::ssh_path::require_ssh_on_path;
 use crate::util::pidfile;
 use std::path::PathBuf;
@@ -360,6 +362,11 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
                 }
             }
             if port_answers(local_port).await {
+                // ssh must outlive the answer by a moment: one that failed to
+                // bind (someone else holds the port) exits right after auth.
+                // A squatter answering during a slower auth isn't caught here;
+                // ssh's exit then fails the next health check (S10).
+                tokio::time::sleep(SSH_READINESS_SETTLE).await;
                 match child.try_wait() {
                     Ok(None) => break None,
                     Ok(Some(status)) => break Some(status),
