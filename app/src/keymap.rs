@@ -14,20 +14,43 @@ pub struct KeymapConfig {
 /// registered command's default binding and returns that. An existing file
 /// is never rewritten by this loader, however it parses - see [`resolve`]
 /// for how an invalid entry falls back without touching the file.
+///
+/// A file that can't be read is left alone (and `config::save` refuses to
+/// write it until it can be read), and one that doesn't parse is copied to
+/// `keymap.toml.bak` first, as `config::load` does - so the keybindings
+/// editor's next save can't silently drop every override. Either way the
+/// defaults come back, and it's logged.
 pub fn load(path: &Path, registry: &CommandRegistry) -> KeymapConfig {
-    match std::fs::read_to_string(path) {
-        Ok(contents) => toml::from_str(&contents).unwrap_or_default(),
-        Err(_) => {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let defaults = KeymapConfig {
                 bindings: registry
                     .iter()
                     .map(|command| (command.id.to_string(), command.default_binding.to_string()))
                     .collect(),
             };
-            let _ = crate::config::save(path, &defaults);
-            defaults
+            if let Err(error) = crate::config::save(path, &defaults) {
+                log::warn!("couldn't write default {}: {error}", path.display());
+            }
+            return defaults;
         }
-    }
+        Err(error) => {
+            log::warn!(
+                "couldn't read {}, using default keys and leaving the file alone: {error}",
+                path.display()
+            );
+            crate::config::mark_unreadable(path);
+            return KeymapConfig::default();
+        }
+    };
+    let parsed = std::str::from_utf8(&bytes)
+        .map_err(|error| error.to_string())
+        .and_then(|text| toml::from_str(text).map_err(|error| error.to_string()));
+    parsed.unwrap_or_else(|error| {
+        crate::config::back_up_unparsable(path, &bytes, &error);
+        KeymapConfig::default()
+    })
 }
 
 /// The effective keystroke for `command`: `keymap`'s override, or the
