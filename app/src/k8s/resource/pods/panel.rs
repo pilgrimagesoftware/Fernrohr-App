@@ -52,6 +52,8 @@ pub struct PodsPanel {
     /// The title bar's namespace picker, made on first render.
     pub(super) namespace_picker: crate::ui::namespace_picker::NamespacePickerSlot,
     pub(super) pod_table: Option<Entity<TableState<PodTableDelegate>>>,
+    /// Whether the table still fits its columns to its first rows (#234).
+    pub(super) initial_fit: crate::ui::table_fit::InitialFit,
     /// The open quick look over the selected pod, if any (`pod-quick-look`).
     pub(super) quick_look: Option<Entity<super::quick_look::QuickLookPopover>>,
     /// The loading and refreshing indicators' delays (`list-loading-indicator`).
@@ -133,6 +135,7 @@ impl PodsPanel {
             subscribed: false,
             focus_handle: crate::ui::panel::focus::panel_focus_handle(cx),
             pod_table: None,
+            initial_fit: Default::default(),
             quick_look: None,
             indicators: Default::default(),
             action_failure: None,
@@ -387,6 +390,8 @@ mod sync;
 
 #[cfg(test)]
 mod failure_tests;
+#[cfg(test)]
+mod initial_fit_tests;
 #[cfg(test)]
 mod list_keys_tests;
 #[cfg(test)]

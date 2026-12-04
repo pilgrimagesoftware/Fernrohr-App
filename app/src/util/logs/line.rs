@@ -134,6 +134,16 @@ impl LogLine {
         &self.text
     }
 
+    /// The line as [`fmt::Display`] shows it - borrowed for a line with no
+    /// tag (most of them), built only for a tagged one. What search matches
+    /// against, so a match's byte range is one in the drawn text.
+    pub fn shown(&self) -> std::borrow::Cow<'_, str> {
+        match &self.source {
+            None => std::borrow::Cow::Borrowed(&self.text),
+            Some(_) => std::borrow::Cow::Owned(self.to_string()),
+        }
+    }
+
     /// Where the line's own text starts in the line [`fmt::Display`] shows:
     /// after `tag │ `, or at 0 with no tag.
     pub fn text_offset(&self) -> usize {

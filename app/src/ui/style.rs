@@ -23,6 +23,9 @@ const SURFACE_STEP: f32 = 0.035;
 const SELECTION_ALPHA: f32 = 0.22;
 /// The accent's opacity when it tints a hovered row.
 const HOVER_ALPHA: f32 = 0.10;
+/// A search match's tint: the warning tone, as a find highlight usually is,
+/// faint enough that the text over it keeps its own colour.
+const FIND_MATCH_ALPHA: f32 = 0.35;
 
 /// A status tone, mapped to colour only here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +55,17 @@ pub fn accent(cx: &App) -> Hsla {
 /// The accent as a tint over the background, for a selected row.
 pub fn accent_subtle(cx: &App) -> Hsla {
     accent(cx).opacity(SELECTION_ALPHA)
+}
+
+/// A search match other than the current one (#495): a tint behind its text.
+pub fn find_match(cx: &App) -> Hsla {
+    status(Tone::Warning, cx).opacity(FIND_MATCH_ALPHA)
+}
+
+/// The current search match: a solid fill, drawn under text in black or
+/// white, whichever reads better on it ([`readable_on`]).
+pub fn find_current(cx: &App) -> Hsla {
+    status(Tone::Warning, cx)
 }
 
 /// Panel chrome: a panel's heading and hint bar, table and section headers.

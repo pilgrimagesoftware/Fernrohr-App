@@ -252,6 +252,55 @@ fn fit_columns<D: FitColumns>(
     cx.notify();
 }
 
+/// Whether a table panel still fits its columns when its first rows arrive
+/// (#234): a table opens as if `=` had been pressed, fitted to what it first
+/// shows - once, never on later updates, which would undo the user's own
+/// sizing as rows change. Settled by that fit, or before it by widths that
+/// are already the user's: a column dragged or fitted from its divider
+/// (`TableEvent::ColumnWidthsChanged`, which the table emits only for those
+/// gestures, never for a refresh), or a layout restored with the panel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InitialFit {
+    /// Waiting for the table's first rows.
+    #[default]
+    Pending,
+    /// Fitted, or sized by the user: left alone from now on.
+    Settled,
+}
+
+impl InitialFit {
+    /// The widths are the user's: never fit them on their behalf.
+    pub fn settle(&mut self) {
+        *self = Self::Settled;
+    }
+
+    /// Whether to fit now, with the table showing `rows` rows - settling if
+    /// so. An empty table (still loading, or every row filtered out) waits.
+    pub fn take(&mut self, rows: usize) -> bool {
+        let fit = *self == Self::Pending && rows > 0;
+        if fit {
+            self.settle();
+        }
+        fit
+    }
+}
+
+/// Fits every column of `table` (as [`FitAllColumns`] does) if `fit` says
+/// its first rows just arrived. A panel calls it each render right after
+/// putting its rows in the table, so the first frame with rows is already
+/// fitted.
+pub fn fit_first_rows<D: FitColumns>(
+    fit: &mut InitialFit,
+    table: &Entity<TableState<D>>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let rows = table.read(cx).delegate().rows_count(cx);
+    if fit.take(rows) {
+        fit_all_columns(table, table_size(cx), window, cx);
+    }
+}
+
 /// The size the Pods and list tables are drawn at: `ui::space`'s row height,
 /// which also sets their cell padding.
 pub fn table_size(cx: &App) -> Size {

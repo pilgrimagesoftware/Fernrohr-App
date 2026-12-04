@@ -407,7 +407,7 @@ async fn double_clicking_a_row_opens_its_object(cx: &mut TestAppContext) {
     );
 }
 
-fn column_widths(h: &mut Harness) -> Vec<gpui_kit::Pixels> {
+pub(super) fn column_widths(h: &mut Harness) -> Vec<gpui_kit::Pixels> {
     h.vcx.update(|_, cx| {
         let table = h.panel.read(cx).table.clone().expect("the table is drawn");
         table
@@ -421,10 +421,11 @@ fn column_widths(h: &mut Harness) -> Vec<gpui_kit::Pixels> {
 }
 
 /// `0-column-autofit`, the keyboard route: `=` fits every column to its
-/// contents - here short names, so Name narrows from its default.
+/// contents - here short names, so a widened Name narrows again.
 #[gpui_kit::test]
 async fn equals_fits_the_columns_to_their_contents(cx: &mut TestAppContext) {
     let mut h = harness(cx, deployments(), vec![object("web", Some("staging"))]);
+    widen_name(&mut h);
     focus_table(&mut h);
     let before = column_widths(&mut h);
 
@@ -439,6 +440,7 @@ async fn equals_fits_the_columns_to_their_contents(cx: &mut TestAppContext) {
 async fn double_clicking_a_header_divider_fits_its_column(cx: &mut TestAppContext) {
     use gpui_kit::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, point};
     let mut h = harness(cx, deployments(), vec![object("web", Some("staging"))]);
+    widen_name(&mut h);
     let before = column_widths(&mut h);
     let header = h
         .vcx
@@ -474,6 +476,9 @@ mod background;
 mod conditions;
 mod flash;
 mod hints;
+mod initial_fit;
+
+use initial_fit::widen_name;
 mod poll;
 mod search;
 mod search_row;

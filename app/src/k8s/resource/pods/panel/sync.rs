@@ -40,6 +40,8 @@ impl PodsPanel {
             });
             cx.subscribe_in(&table, window, |this, table, event, window, cx| {
                 if let TableEvent::ColumnWidthsChanged(widths) = event {
+                    // Sized by the user: no fit on their behalf (#234).
+                    this.initial_fit.settle();
                     table.update(cx, |table, _| table.delegate_mut().set_widths(widths));
                     return;
                 }

@@ -48,6 +48,8 @@ pub struct ObjectListPanel {
     pub(super) namespace_picker: crate::ui::namespace_picker::NamespacePickerSlot,
     /// Built on first render, which is the first time there's a `Window`.
     pub(super) table: Option<Entity<TableState<ObjectTableDelegate>>>,
+    /// Whether the table still fits its columns to its first rows (#234).
+    pub(super) initial_fit: crate::ui::table_fit::InitialFit,
     /// The filter box: its lazily built `InputState`, and the text to start it
     /// with once restored (`saved-panel-layouts` 1.6, `list-search` #189).
     pub(super) filter: ListSearch,
@@ -111,6 +113,7 @@ impl ObjectListPanel {
             subscribed: false,
             focus_handle: crate::ui::panel::focus::panel_focus_handle(cx),
             table: None,
+            initial_fit: Default::default(),
             filter: ListSearch::new(),
             initial_layout: Vec::new(),
             initial_sort: None,
@@ -151,6 +154,7 @@ impl ObjectListPanel {
             subscribed: true,
             focus_handle: crate::ui::panel::focus::panel_focus_handle(cx),
             table: None,
+            initial_fit: Default::default(),
             filter: ListSearch::new(),
             initial_layout: Vec::new(),
             initial_sort: None,
@@ -273,12 +277,18 @@ impl ObjectListPanel {
                         }
                     }
                     TableEvent::ColumnWidthsChanged(widths) => {
+                        // Sized by the user: no fit on their behalf (#234).
+                        this.initial_fit.settle();
                         table.update(cx, |table, _| table.delegate_mut().set_widths(widths));
                     }
                     _ => {}
                 },
             )
             .detach();
+            // A layout restored with the panel keeps its saved widths (#234).
+            if !self.initial_layout.is_empty() {
+                self.initial_fit.settle();
+            }
             self.table = Some(table);
         }
         let table = self.table.clone().expect("built above");

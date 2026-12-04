@@ -16,6 +16,7 @@ mod previous;
 mod render_cost;
 mod restore;
 mod scroll;
+mod search;
 mod selection;
 mod tags;
 
