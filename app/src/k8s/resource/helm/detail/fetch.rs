@@ -44,7 +44,13 @@ pub(crate) fn fetch_revision<T: 'static>(
                 .await
                 .unwrap_or_else(|_| Err("the revision couldn't be read".to_string())),
             Err(kube::Error::Api(status)) if !status.message.is_empty() => Err(status.message),
-            Err(_) => Err("the revision couldn't be fetched".to_string()),
+            Err(error) => {
+                log::warn!(
+                    "fetching the Helm revision secret {secret} failed: {}",
+                    crate::k8s::error::detail(&error)
+                );
+                Err("the revision couldn't be fetched".to_string())
+            }
         };
         let _ = tx.send(decoded).await;
     });

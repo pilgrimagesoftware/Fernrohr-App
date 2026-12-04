@@ -44,7 +44,13 @@ pub(super) fn fetch_count(
             .await
             .ok()
             .flatten(),
-            Err(_) => None,
+            Err(error) => {
+                log::debug!(
+                    "counting the objects of Helm revision secret {secret} failed: {}",
+                    crate::k8s::error::detail(&error)
+                );
+                None
+            }
         };
         let _ = tx.send(count).await;
     });

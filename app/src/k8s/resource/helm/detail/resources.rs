@@ -189,7 +189,13 @@ async fn read(
     let secret = match api.get(secret).await {
         Ok(secret) => secret,
         Err(kube::Error::Api(status)) if !status.message.is_empty() => return Err(status.message),
-        Err(_) => return Err("the deployed revision couldn't be fetched".into()),
+        Err(error) => {
+            log::warn!(
+                "fetching the deployed Helm revision secret {secret} failed: {}",
+                crate::k8s::error::detail(&error)
+            );
+            return Err("the deployed revision couldn't be fetched".into());
+        }
     };
     let release_namespace = namespace.to_string();
     let parsed = tokio::task::spawn_blocking(move || {
@@ -231,7 +237,14 @@ async fn presence(client: Client, kind: &DiscoveredKind, target: &ObjectRef) -> 
     match api.get(&target.name).await {
         Ok(_) => Presence::Present,
         Err(kube::Error::Api(status)) if status.code == 404 => Presence::Missing,
-        Err(_) => Presence::Unchecked,
+        Err(error) => {
+            log::debug!(
+                "couldn't check whether {} exists: {}",
+                target.name,
+                crate::k8s::error::detail(&error)
+            );
+            Presence::Unchecked
+        }
     }
 }
 

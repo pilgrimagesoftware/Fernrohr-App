@@ -74,7 +74,14 @@ impl HelmReleasePanel {
                 Ok(secret) => tokio::task::spawn_blocking(move || part(&secret, tab))
                     .await
                     .unwrap_or_else(|_| Err("the revision couldn't be read".to_string())),
-                Err(_) => Err("the revision couldn't be fetched".to_string()),
+                Err(error) => {
+                    log::warn!(
+                        "fetching the Helm revision secret {} failed: {}",
+                        revision.secret,
+                        crate::k8s::error::detail(&error)
+                    );
+                    Err("the revision couldn't be fetched".to_string())
+                }
             };
             let _ = tx.send(text).await;
         });
