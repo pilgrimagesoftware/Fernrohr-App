@@ -184,7 +184,18 @@ impl ClusterPicker {
             None => store.unbind(context_name),
         };
         if let Err(error) = result {
-            log::warn!("failed to update {context_name}'s tunnel binding: {error:?}");
+            log::warn!("failed to update {context_name}'s tunnel binding: {error}");
+            // The click has no window in hand, so the notice goes to the active
+            // window (the one the click came from) once the current update finishes.
+            let title = format!("Could not change the tunnel for {context_name}");
+            let reason = error.to_string();
+            if let Some(window) = cx.active_window() {
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |_, window, cx| {
+                        crate::ui::exec_library::run::notify(&title, &reason, window, cx);
+                    });
+                });
+            }
             return;
         }
         // The `TunnelsRevision` observer reloads this picker's caches along with every
