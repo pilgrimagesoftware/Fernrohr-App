@@ -114,6 +114,9 @@ pub(super) struct ReportIssueWindow {
     /// it: the report carries exactly this, never text the reporter hasn't
     /// seen. `None` while it is being read, or while the option is off.
     pub(super) log_preview: Option<LogSection>,
+    /// The shown tail, saved to a private file for a browser report to ask
+    /// the reporter to attach instead of the raw log ([`super::scrub`]).
+    pub(super) scrubbed_copy: Option<PathBuf>,
     pub(super) screenshots: Vec<PathBuf>,
     /// How many files the last pick skipped, to say so; cleared once the list
     /// changes again.
@@ -147,6 +150,7 @@ impl ReportIssueWindow {
             description,
             attach_log: false,
             log_preview: None,
+            scrubbed_copy: None,
             screenshots: Vec::new(),
             skipped: 0,
             route: Route::Checking,
@@ -175,10 +179,12 @@ impl ReportIssueWindow {
     }
 
     /// Turns the log option on or off. On, it reads the end of the log off
-    /// the main thread, to show it and to attach just that.
+    /// the main thread, scrubbed for a public issue ([`super::scrub`]), to show
+    /// it and to attach just that.
     pub(super) fn set_attach_log(&mut self, attach: bool, cx: &mut Context<Self>) {
         self.attach_log = attach;
         self.log_preview = None;
+        self.scrubbed_copy = None;
         cx.notify();
         if !attach {
             return;
@@ -186,19 +192,26 @@ impl ReportIssueWindow {
         let path = super::log_path(cx);
         let read = cx.background_spawn(async move {
             match app_log::read_tail(&path) {
-                Ok(tail) => LogSection::Tail(tail),
+                Ok(tail) => {
+                    let scrubbed = super::scrub::Names::read().scrub(&tail);
+                    let copy = super::scrub::save_copy(&scrubbed)
+                        .inspect_err(|error| log::warn!("couldn't save the scrubbed log: {error}"))
+                        .ok();
+                    (LogSection::Tail(scrubbed), copy)
+                }
                 Err(error) => {
                     log::warn!("couldn't read {} for a report: {error}", path.display());
-                    LogSection::Path(path)
+                    (LogSection::Path(path), None)
                 }
             }
         });
         cx.spawn(async move |this, cx| {
-            let preview = read.await;
+            let (preview, copy) = read.await;
             let _ = this.update(cx, |this, cx| {
                 // Unchecked again while it was read: drop it.
                 if this.attach_log {
                     this.log_preview = Some(preview);
+                    this.scrubbed_copy = copy;
                     cx.notify();
                 }
             });

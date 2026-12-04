@@ -90,6 +90,7 @@ impl Harness {
             }
         });
         self.vcx.run_until_parked();
+        self.wait_for_the_forward_to_start();
         let main = self.main.clone();
         let tunneled = self
             .vcx
@@ -99,6 +100,29 @@ impl Harness {
             ["demo"],
             "closing the window would drop demo's tunnel"
         );
+    }
+
+    /// Waits until `demo`'s forward has left `Disconnected`, its state at
+    /// creation. Its supervisor runs on the tokio runtime, which
+    /// `run_until_parked` doesn't wait for, so straight after acquiring, a
+    /// busy machine can still show the forward as not started - and the
+    /// window as losing no tunnel (the full-suite flake Builder 2 reported).
+    fn wait_for_the_forward_to_start(&mut self) {
+        use crate::forward::managed::ForwardState;
+        let state = self.vcx.update(|_, cx| {
+            ClusterRegistry::connection(cx, "demo")
+                .read(cx)
+                .forward_state()
+                .expect("demo is bound to a tunnel")
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while *state.borrow() == ForwardState::Disconnected {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "demo's forward never started"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 }
 

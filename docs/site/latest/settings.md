@@ -116,9 +116,12 @@ Report Issue again brings it to the front with your text as it was.
 2. Fill in **Subject** and **Description**. **Report** is enabled once both have text. Enter in
    Description starts a new line.
 3. For a bug, you can check **Attach the application log**. It's off until you turn it on, because
-   logs can include context names, hosts and paths, and Fernrohr doesn't remove them. Once it's
-   checked, the window shows the log's last 200 lines, and the report carries exactly that text in a
-   collapsed section. Read it before you report, and uncheck it if it holds something private.
+   the report is a public GitHub issue. Once it's checked, the window shows the log's last 200 lines
+   as they will be posted: credentials are removed, and your kubeconfig's context, cluster and user
+   names, API server hosts and tunnel hosts are replaced with placeholders such as `context-1` and
+   `host-2`, the same placeholder for the same name throughout. The report carries exactly that text
+   in a collapsed section. Paths and other names aren't changed, so read it before you report, and
+   uncheck it if it holds something private.
 4. To include screenshots, choose **Add Screenshots…** (<kbd>⇧⌘A</kbd>) and pick up to five PNG,
    JPEG or GIF files. Remove one with the × beside its name.
 5. Choose **Report** or press <kbd>⌘↵</kbd>.
@@ -130,7 +133,8 @@ are the same as in the About window. The build shows the date the app was built 
 Report files the issue with the GitHub CLI (`gh`) if it is installed and signed in. Otherwise it
 opens a prefilled new-issue page in your browser, and the window says which one it will use. If `gh`
 fails, Fernrohr opens the browser page instead, and a notification says why. The browser page can't
-carry the log's text, so it asks you to attach the log file instead.
+carry the log's text, so it asks you to attach a file holding the text the window showed instead. If
+that file can't be saved, the report goes without the log.
 
 GitHub can't take screenshots through `gh` or a prefilled page, so the issue lists their file names.
 Once the report is sent, Fernrohr shows the files: it reveals them in Finder on macOS and opens their

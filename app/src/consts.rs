@@ -31,6 +31,14 @@ pub(crate) const SSH_READINESS_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// `SshTransport::connect` readiness probe: delay between failed dial attempts.
 pub(crate) const SSH_READINESS_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
+/// Security pass 2, S10: how long `ssh` must keep running after the local port
+/// first answers before the forward counts as up. `ssh` binds the port only
+/// after it authenticates and exits at once if that bind fails
+/// (`ExitOnForwardFailure`), so an answer from a process that took the port
+/// first is followed by ssh's exit - caught here when auth was quick, and by
+/// the next health check when it wasn't.
+pub(crate) const SSH_READINESS_SETTLE: Duration = Duration::from_millis(500);
+
 /// A command tunnel's default startup timeout: how long its command has to start
 /// listening on the local port. Vendor CLIs that open an IAP session can take a while.
 pub(crate) const COMMAND_TUNNEL_STARTUP_TIMEOUT_SECS: u64 = 30;
@@ -349,6 +357,11 @@ pub(crate) const MCP_MAX_CONNECTIONS: usize = 16;
 /// than taking request slots.
 pub(crate) const MCP_MAX_SESSIONS: usize = 8;
 
+/// Security pass 2, S12: how many of [`MCP_MAX_SESSIONS`] one launching client
+/// may hold, so one local process can't take them all and lock other clients
+/// out. Sessions whose launcher is unknown share this budget.
+pub(crate) const MCP_MAX_SESSIONS_PER_CLIENT: usize = 4;
+
 /// `mcp-connections` design decision 3: how long an ended MCP session's
 /// connections stay open, ownerless, before they're released. Only delays the
 /// disconnect - nothing can claim them meanwhile (Security 2), unless the
@@ -412,6 +425,17 @@ pub(crate) const MAX_HINT_LINES: usize = 3;
 
 /// `agent-mcp`: the most Pods one `delete_pods` call may name (design.md).
 pub(crate) const MCP_DELETE_PODS_MAX: usize = 10;
+
+/// Security pass 2, S1: how long an agent's approval dialog ignores its
+/// confirm keys after it opens. It takes focus when it appears, so an Enter
+/// or Space the user was already typing elsewhere would otherwise answer it.
+/// Long enough to outlast a keystroke in flight, short enough not to be felt.
+pub(crate) const APPROVAL_ARMING_DELAY: Duration = Duration::from_millis(500);
+
+/// Security pass 2, S6: the largest value `set_configmap_value` sets. The
+/// approval dialog shows a new value whole, so the user approves all of it;
+/// past this it couldn't be read there, so it is refused rather than cut.
+pub(crate) const MCP_CONFIGMAP_VALUE_MAX_BYTES: usize = 16 * 1024;
 
 /// `agent-mcp`: how many foreground jobs - tool work that needs GPUI state -
 /// may wait for the main thread at once before the tool handlers queueing

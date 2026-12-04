@@ -1,4 +1,5 @@
 use super::support::{cluster, every_action, writes};
+use crate::consts::MCP_CONFIGMAP_VALUE_MAX_BYTES;
 use crate::mcp::actions::ALLOWLIST;
 use crate::mcp::approval::scripted::Script;
 use crate::mcp::error::ToolError;
@@ -44,6 +45,11 @@ async fn out_of_scope_requests_are_refused_before_anyone_is_asked(cx: &mut TestA
             json!({"kind": "Deployment", "replicas": 1, "name": "x?dryRun=All"}),
         ),
         ("set_configmap_value", json!({"key": "a/b", "value": "x"})),
+        // Security pass 2, S6: longer than the approval dialog shows whole.
+        (
+            "set_configmap_value",
+            json!({"key": "big", "value": "x".repeat(MCP_CONFIGMAP_VALUE_MAX_BYTES + 1)}),
+        ),
         // Not a context, or not connected.
         (
             "restart_workload",

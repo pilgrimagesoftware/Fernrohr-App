@@ -56,8 +56,15 @@ pub(super) fn kind_label(kind: &DiscoveredKind) -> String {
     }
 }
 
-/// A value as the dialog shows it: whole when short, else its start and how
-/// long it is.
+/// A value being written, as the dialog shows it: whole, quoted so hidden
+/// characters and line breaks show, however long - the user approves all of
+/// it. The tool caps how long it may be.
+pub(super) fn whole(value: Option<&str>, absent: &str) -> String {
+    value.map_or_else(|| absent.to_string(), |value| format!("{value:?}"))
+}
+
+/// A value being replaced, as the dialog shows it: whole when short, else its
+/// start and how long it is.
 pub(super) fn preview(value: Option<&str>, absent: &str) -> String {
     match value {
         None => absent.to_string(),

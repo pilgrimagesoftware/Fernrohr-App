@@ -41,6 +41,7 @@ mod actions;
 mod agent;
 mod app;
 mod arrange;
+mod close_agents;
 mod contexts;
 mod empty_dock;
 mod exec;

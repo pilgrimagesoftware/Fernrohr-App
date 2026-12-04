@@ -103,7 +103,18 @@ impl<K: Hash + Eq + Clone + Ord, F: ManagedForward> ForwardRegistry<K, F> {
             }
         };
         drop(entries);
+        self.handle(key, forward)
+    }
 
+    /// The shared forward for `key` if one is live, without creating one - so a
+    /// caller can skip preparing what only a new forward needs (a port, a key
+    /// file) when it would go unused.
+    pub fn acquire_live(&self, key: &K) -> Option<RegistryHandle<K, F>> {
+        let forward = self.inner.entries.lock().get(key).and_then(Weak::upgrade)?;
+        Some(self.handle(key.clone(), forward))
+    }
+
+    fn handle(&self, key: K, forward: Arc<F>) -> RegistryHandle<K, F> {
         let forward_handle = forward.acquire();
         RegistryHandle {
             forward,
@@ -177,6 +188,30 @@ mod tests {
     struct TestKey {
         tunnel_id: &'static str,
         target: &'static str,
+    }
+
+    /// Security pass 2, S2: `acquire_live` joins a live forward and creates
+    /// none - so a caller can skip writing a key file for a forward that won't
+    /// use it.
+    #[test]
+    fn acquire_live_joins_only_a_live_forward() {
+        let registry: ForwardRegistry<&str, CountingForward> = ForwardRegistry::new();
+        assert!(registry.acquire_live(&"k").is_none(), "nothing live yet");
+        let constructed = Arc::new(AtomicUsize::new(0));
+        let torn_down = Arc::new(AtomicUsize::new(0));
+        let first = registry.acquire("k", counting_factory(constructed.clone(), torn_down));
+        let joined = registry.acquire_live(&"k").expect("the live forward");
+        assert!(
+            std::ptr::eq(first.forward(), joined.forward()),
+            "the same forward"
+        );
+        assert_eq!(constructed.load(Ordering::SeqCst), 1, "none created");
+        drop(first);
+        drop(joined);
+        assert!(
+            registry.acquire_live(&"k").is_none(),
+            "released with its last handle"
+        );
     }
 
     #[test]

@@ -107,6 +107,43 @@ async fn a_configmap_change_touches_only_its_key(cx: &mut TestAppContext) {
     );
 }
 
+/// Security pass 2, S6: a new value longer than the old preview's 200
+/// characters is shown whole, its end included - what the user approves is
+/// everything that will be written. Outside kube-system there's no warning.
+#[gpui_kit::test]
+async fn a_long_new_value_is_shown_whole(cx: &mut TestAppContext) {
+    let value = format!("{}\nadmin: everyone", "x".repeat(400));
+    let (_, asked, _) = allowed(
+        cx,
+        "set_configmap_value",
+        json!({"key": "LOG_LEVEL", "value": value}),
+    )
+    .await;
+    assert_eq!(parameter(&asked, "New value"), format!("{value:?}"));
+    assert!(parameter(&asked, "New value").ends_with("admin: everyone\""));
+    assert!(
+        asked.parameters.iter().all(|(label, _)| label != "Warning"),
+        "{:?}",
+        asked.parameters
+    );
+}
+
+/// Security pass 2, S6: a write in kube-system says what lives there.
+#[gpui_kit::test]
+async fn a_kube_system_configmap_write_is_flagged(cx: &mut TestAppContext) {
+    let (_, asked, _) = allowed(
+        cx,
+        "set_configmap_value",
+        json!({"namespace": "kube-system", "key": "LOG_LEVEL", "value": "debug"}),
+    )
+    .await;
+    assert!(
+        parameter(&asked, "Warning").contains("kube-system"),
+        "{:?}",
+        asked.parameters
+    );
+}
+
 #[gpui_kit::test]
 async fn removing_a_key_sends_null_for_it(cx: &mut TestAppContext) {
     let (_, asked, writes) = allowed(cx, "set_configmap_value", json!({"key": "LOG_LEVEL"})).await;

@@ -136,7 +136,13 @@ impl MainWindow {
     fn closing_loss(&self, cx: &mut App) -> ClosingLoss {
         let mut disconnecting = Vec::new();
         let mut stopping = Vec::new();
+        let mut agent_kept = Vec::new();
         for context_name in self.contexts_held_here_alone(cx) {
+            // An agent's hold keeps it connected: nothing ends (S7).
+            if close_agents::an_agent_holds(cx, &context_name) {
+                agent_kept.push(context_name);
+                continue;
+            }
             match closing_effect(cx, &context_name) {
                 ClosingEffect::Disconnects => disconnecting.push(context_name),
                 ClosingEffect::StopsConnecting => stopping.push(context_name),
@@ -147,6 +153,7 @@ impl MainWindow {
             disconnecting,
             stopping,
             tunneled: self.contexts_losing_a_tunnel(cx),
+            agent_kept,
             unsaved: self.unsaved_edits(cx),
         }
     }
@@ -184,7 +191,12 @@ impl MainWindow {
     /// the connection's state. A failed connection keeps its forward up, so
     /// closing still stops a tunnel there (#489).
     pub(super) fn contexts_losing_a_tunnel(&self, cx: &mut App) -> Vec<String> {
-        let held = self.contexts_held_here_alone(cx);
+        // One an agent also holds keeps its connection, and so its tunnel.
+        let held: Vec<String> = self
+            .contexts_held_here_alone(cx)
+            .into_iter()
+            .filter(|context_name| !close_agents::an_agent_holds(cx, context_name))
+            .collect();
         losing_a_tunnel(held, |context_name| {
             // The window holds `context_name`, so its session exists;
             // `connection` finds it rather than making one.
@@ -265,6 +277,9 @@ struct ClosingLoss {
     /// Contexts only this window holds whose tunnel is live, in any state -
     /// a failed context's tunnel stops though nothing disconnects.
     tunneled: Vec<String>,
+    /// Contexts no other window holds but an agent does: they stay connected
+    /// (S7), and the question says so.
+    agent_kept: Vec<String>,
     /// Each unsaved edit, as `Close Group` words it.
     unsaved: Vec<ConfirmText>,
 }
@@ -274,6 +289,7 @@ impl ClosingLoss {
         self.disconnecting.is_empty()
             && self.stopping.is_empty()
             && self.tunneled.is_empty()
+            && self.agent_kept.is_empty()
             && self.unsaved.is_empty()
     }
 }
@@ -306,6 +322,7 @@ fn open_close_window_dialog(loss: ClosingLoss, window: &mut Window, cx: &mut App
         disconnecting,
         stopping,
         tunneled,
+        agent_kept,
         unsaved,
     } = loss;
     let severity = if unsaved.is_empty() {
@@ -313,7 +330,15 @@ fn open_close_window_dialog(loss: ClosingLoss, window: &mut Window, cx: &mut App
     } else {
         Severity::Irreversible
     };
+    // An agent's hold can be ended here only when Enter may confirm: the
+    // second button is for a recoverable question.
+    let can_end = unsaved.is_empty() && !agent_kept.is_empty();
     let lead = close_window_confirmation_body(&disconnecting, &stopping, &tunneled);
+    let kept = close_agents::agent_kept_sentence(&agent_kept, can_end);
+    let lead = match (lead, kept) {
+        (Some(lead), Some(kept)) => Some(lead.text(" ").append(kept)),
+        (lead, kept) => lead.or(kept),
+    };
     let body = unsaved
         .into_iter()
         .fold(lead, |body, warning| match body {
@@ -328,7 +353,23 @@ fn open_close_window_dialog(loss: ClosingLoss, window: &mut Window, cx: &mut App
         id_prefix: "close-window",
         severity,
     };
-    confirm_dialog::open(confirmation, close_window, window, cx);
+    if can_end {
+        confirm_dialog::open_with_alternate(
+            confirmation,
+            Vec::new(),
+            close_window,
+            close_agents::CLOSE_AND_END_HOLD,
+            move |window, cx| {
+                close_agents::end_agent_holds(&agent_kept, cx);
+                close_window(window, cx);
+            },
+            |_window, _cx| {},
+            window,
+            cx,
+        );
+    } else {
+        confirm_dialog::open(confirmation, close_window, window, cx);
+    }
 }
 
 /// The confirmation's lead: which contexts will disconnect, which stop

@@ -6,12 +6,14 @@ pub(crate) mod key_hints;
 #[cfg(test)]
 pub(crate) mod keychain;
 pub(crate) mod keystroke;
+pub(crate) mod label;
 pub(crate) mod login_env;
 pub(crate) mod logs;
 pub(crate) mod palette;
 pub(crate) mod paths;
 pub(crate) mod pidfile;
 pub(crate) mod port_allocator;
+pub(crate) mod private_files;
 pub(crate) mod process_facts;
 pub(crate) mod redact;
 pub(crate) mod resource_index;

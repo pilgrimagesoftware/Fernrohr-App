@@ -126,15 +126,11 @@ impl Sessions {
     }
 }
 
-/// A reported name, cut to [`MAX_CLIENT_NAME_CHARS`] with control characters
-/// removed, so it can't break a log line or the UI.
+/// A reported name, cut to [`MAX_CLIENT_NAME_CHARS`] and cleaned for display
+/// ([`crate::util::label::clean`]), so it can't break a log line or render as
+/// another client's name.
 fn clean_name(name: String) -> String {
-    name.chars()
-        .filter(|c| !c.is_control())
-        .take(MAX_CLIENT_NAME_CHARS)
-        .collect::<String>()
-        .trim()
-        .to_string()
+    crate::util::label::clean(&name, MAX_CLIENT_NAME_CHARS)
 }
 
 #[cfg(test)]

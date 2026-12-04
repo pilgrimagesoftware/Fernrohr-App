@@ -64,8 +64,15 @@ impl ReportIssueWindow {
                 .clone()
                 .unwrap_or_else(|| LogSection::Path(log_path(cx)))
         });
-        // The browser page can't carry the log's text, only where it is.
-        let browser_log = log.as_ref().map(|_| LogSection::Path(log_path(cx)));
+        // The browser page can't carry the log's text, only where it is: the
+        // scrubbed copy of what was shown, never the raw log in its place - if
+        // the copy couldn't be saved, the report goes without a log. A log
+        // that couldn't be read at all is named, as the window said it would.
+        let browser_log = match &log {
+            Some(LogSection::Tail(_)) => self.scrubbed_copy.clone().map(LogSection::Path),
+            Some(LogSection::Path(path)) => Some(LogSection::Path(path.clone())),
+            None => None,
+        };
         let browser_body = issue_body(&description, &shots, browser_log.as_ref(), &diagnostics);
         let browser_url = github_issue_url(&subject, &browser_body, kind);
 

@@ -203,6 +203,35 @@ impl LiveAgents {
         })
     }
 
+    /// Forgets every allowance on `context`: no agent holds it for its client
+    /// any more, and no lingering hold on it can be taken back. The user's
+    /// Disconnect ([`ClusterRegistry::release_all`]) revokes it entirely, so a
+    /// later hold - through a window, say - starts as the agent's own again,
+    /// not silently client-scoped (security pass 2, S4).
+    pub(super) fn forget_context(cx: &mut App, context: &str) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        let live = cx.global_mut::<Self>();
+        for agent in live.agents.values_mut() {
+            agent.for_client.remove(context);
+        }
+        live.reclaimable.retain(|_, kept| kept.context != context);
+    }
+
+    /// Forgets `agent`'s allowance on `context`, as ending that agent's hold
+    /// does: its client's other sessions can't use it either.
+    pub(super) fn forget_agent_context(cx: &mut App, agent: AgentId, context: &str) {
+        if let Some(agent) = cx
+            .try_global::<Self>()
+            .is_some()
+            .then(|| cx.global_mut::<Self>().agents.get_mut(&agent))
+            .flatten()
+        {
+            agent.for_client.remove(context);
+        }
+    }
+
     /// Forgets lingering holds that have gone, so none is taken back later.
     pub(super) fn forget_lingering(cx: &mut App, holds: &[LingerId]) {
         if cx.has_global::<Self>() {
@@ -211,6 +240,18 @@ impl LiveAgents {
                 live.reclaimable.remove(hold);
             }
         }
+    }
+
+    /// The contexts live `agent` holds for its whole client, sorted.
+    #[cfg(test)]
+    pub fn for_client(cx: &App, agent: AgentId) -> Vec<String> {
+        let mut contexts: Vec<String> = cx
+            .try_global::<Self>()
+            .and_then(|live| live.agents.get(&agent))
+            .map(|agent| agent.for_client.iter().cloned().collect())
+            .unwrap_or_default();
+        contexts.sort();
+        contexts
     }
 
     /// Whether `agent`'s session is live.
