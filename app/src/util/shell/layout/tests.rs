@@ -229,9 +229,20 @@ fn restorable_bounds_keeps_the_frame_origin_and_the_content_size() {
     );
 }
 
-/// #377: a saved frame that still overlaps a connected display - even partly, on
-/// a second display left of the main one - is restored exactly as saved. This is
-/// the global-coordinate model (X11), where displays have distinct origins.
+/// Each of `displays` as a [`super::DisplayArea`] whose visible area is all of it.
+fn areas(displays: &[gpui_kit::Bounds<gpui_kit::Pixels>]) -> Vec<super::DisplayArea> {
+    displays
+        .iter()
+        .map(|&bounds| super::DisplayArea {
+            bounds,
+            visible: bounds,
+        })
+        .collect()
+}
+
+/// #377: a saved frame wholly on a connected display - the main one, or a
+/// second display left of it - is restored exactly as saved. This is the
+/// global-coordinate model (X11), where displays have distinct origins.
 #[test]
 fn a_saved_frame_on_a_connected_display_is_kept() {
     use gpui_kit::{Bounds, point, px, size};
@@ -240,13 +251,56 @@ fn a_saved_frame_on_a_connected_display_is_kept() {
     for saved in [
         Bounds::new(point(px(300.), px(200.)), size(px(1000.), px(760.))),
         Bounds::new(point(px(-2000.), px(100.)), size(px(1000.), px(760.))),
-        Bounds::new(point(px(1800.), px(900.)), size(px(1000.), px(760.))),
     ] {
         assert_eq!(
-            super::onto_connected_display(saved, &[main, left], Some(main)),
+            super::onto_connected_display(saved, &areas(&[main, left]), Some(main)),
             saved
         );
     }
+}
+
+/// #489: a frame hanging mostly off a display's corner - only its top-left
+/// on screen - moves just far enough to be wholly on it, keeping its size, so
+/// its title bar and any dialog centred in it can be reached.
+#[test]
+fn a_frame_hanging_off_a_display_moves_wholly_onto_it() {
+    use gpui_kit::{Bounds, point, px, size};
+    let main = Bounds::new(point(px(0.), px(0.)), size(px(1920.), px(1080.)));
+    let saved = Bounds::new(point(px(1800.), px(900.)), size(px(1000.), px(760.)));
+    assert_eq!(
+        super::onto_connected_display(saved, &areas(&[main]), Some(main)),
+        Bounds::new(point(px(920.), px(320.)), size(px(1000.), px(760.)))
+    );
+}
+
+/// #489: the clamp is to the visible area, so a frame saved under the menu
+/// bar (or behind the Dock) comes out from under it.
+#[test]
+fn a_frame_under_the_menu_bar_moves_below_it() {
+    use gpui_kit::{Bounds, point, px, size};
+    let display = super::DisplayArea {
+        bounds: Bounds::new(point(px(0.), px(0.)), size(px(1920.), px(1080.))),
+        visible: Bounds::new(point(px(0.), px(25.)), size(px(1920.), px(980.))),
+    };
+    let saved = Bounds::new(point(px(100.), px(0.)), size(px(800.), px(600.)));
+    assert_eq!(
+        super::onto_connected_display(saved, &[display], None),
+        Bounds::new(point(px(100.), px(25.)), size(px(800.), px(600.)))
+    );
+}
+
+/// #489: a frame straddling two displays goes onto the one it overlaps most,
+/// and shrinks to fit it where it is taller than that display.
+#[test]
+fn a_frame_straddling_displays_goes_onto_the_one_it_overlaps_most() {
+    use gpui_kit::{Bounds, point, px, size};
+    let main = Bounds::new(point(px(0.), px(0.)), size(px(1920.), px(1080.)));
+    let right = Bounds::new(point(px(1920.), px(0.)), size(px(1280.), px(720.)));
+    let saved = Bounds::new(point(px(1700.), px(0.)), size(px(1000.), px(800.)));
+    assert_eq!(
+        super::onto_connected_display(saved, &areas(&[main, right]), Some(main)),
+        Bounds::new(point(px(1920.), px(0.)), size(px(1000.), px(720.)))
+    );
 }
 
 /// #377, macOS's display-local model (review of #425): every display reports
@@ -262,12 +316,12 @@ fn display_local_bounds_check_the_primary_only() {
     let external = Bounds::new(point(px(0.), px(0.)), size(px(5120.), px(2880.)));
     let saved = Bounds::new(point(px(3000.), px(400.)), size(px(1000.), px(700.)));
     assert_eq!(
-        super::onto_connected_display(saved, &[laptop, external], Some(laptop)),
+        super::onto_connected_display(saved, &areas(&[laptop, external]), Some(laptop)),
         saved,
         "checked against every display-local frame, the bug: kept"
     );
     assert_eq!(
-        super::onto_connected_display(saved, &[laptop], Some(laptop)),
+        super::onto_connected_display(saved, &areas(&[laptop]), Some(laptop)),
         Bounds::new(point(px(220.), px(100.)), size(px(1000.), px(700.))),
         "checked against the primary alone: centred on it"
     );
@@ -281,7 +335,7 @@ fn a_frame_on_a_disconnected_display_moves_to_the_main_display_keeping_its_size(
     let main = Bounds::new(point(px(0.), px(25.)), size(px(1920.), px(1055.)));
     let saved = Bounds::new(point(px(-2000.), px(100.)), size(px(1000.), px(755.)));
     assert_eq!(
-        super::onto_connected_display(saved, &[main], Some(main)),
+        super::onto_connected_display(saved, &areas(&[main]), Some(main)),
         Bounds::new(point(px(460.), px(175.)), size(px(1000.), px(755.)))
     );
 }
@@ -294,7 +348,7 @@ fn a_frame_too_big_for_the_main_display_shrinks_to_it() {
     let main = Bounds::new(point(px(0.), px(0.)), size(px(1440.), px(900.)));
     let saved = Bounds::new(point(px(3000.), px(0.)), size(px(2400.), px(800.)));
     assert_eq!(
-        super::onto_connected_display(saved, &[main], Some(main)),
+        super::onto_connected_display(saved, &areas(&[main]), Some(main)),
         Bounds::new(point(px(0.), px(50.)), size(px(1440.), px(800.)))
     );
 }
@@ -307,7 +361,7 @@ fn a_frame_only_touching_a_display_edge_is_moved() {
     let main = Bounds::new(point(px(0.), px(0.)), size(px(1920.), px(1080.)));
     let saved = Bounds::new(point(px(1920.), px(0.)), size(px(800.), px(600.)));
     assert_ne!(
-        super::onto_connected_display(saved, &[main], Some(main)),
+        super::onto_connected_display(saved, &areas(&[main]), Some(main)),
         saved
     );
 }
