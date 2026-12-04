@@ -5,7 +5,6 @@
 use super::*;
 use crate::consts::LABEL_LOGS_MAX_STREAMS;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::prelude::FluentBuilder as _;
 
 /// Every identifier [`LogsPanel::key_context`] can put on the panel's one
@@ -231,17 +230,12 @@ impl LogsPanel {
     /// A typed panel's reset (#247): its key, then an icon button that clears
     /// the selector and the lines and stops every stream.
     fn reset_control(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let key = Kbd::binding_for_action(
+        let key = crate::ui::key_hint_row::live_key(
             &super::super::commands::ResetLabelLogs,
             Some(PANEL_KEY_CONTEXT),
+            super::super::commands::RESET_LABELS_KEY,
             window,
-        )
-        .unwrap_or_else(|| {
-            Kbd::new(
-                crate::util::keystroke::parse(super::super::commands::RESET_LABELS_KEY)
-                    .expect("valid keybinding"),
-            )
-        });
+        );
         let this = cx.weak_entity();
         div()
             .flex()
@@ -278,13 +272,12 @@ impl LogsPanel {
         {
             names.push(current.clone());
         }
-        let key = Kbd::binding_for_action(&NextLabelContainer, Some(PANEL_KEY_CONTEXT), window)
-            .unwrap_or_else(|| {
-                Kbd::new(
-                    crate::util::keystroke::parse(super::super::commands::CONTAINER_FILTER_KEY)
-                        .expect("valid keybinding"),
-                )
-            });
+        let key = crate::ui::key_hint_row::live_key(
+            &NextLabelContainer,
+            Some(PANEL_KEY_CONTEXT),
+            super::super::commands::CONTAINER_FILTER_KEY,
+            window,
+        );
         let this = cx.weak_entity();
         div()
             .flex()

@@ -69,7 +69,7 @@ impl TunnelEditor {
                 cx.emit(TunnelEditorEvent::Deleted);
             }
             Err(error) => {
-                self.general_error = Some(format!("could not delete this tunnel: {error:?}"));
+                self.general_error = Some(format!("could not delete this tunnel: {error}"));
             }
         }
         cx.notify();
@@ -127,7 +127,7 @@ impl TunnelEditor {
             }
             Err(other) => {
                 self.field_errors.clear();
-                self.general_error = Some(format!("could not save this tunnel: {other:?}"));
+                self.general_error = Some(format!("could not save this tunnel: {other}"));
             }
         }
         cx.notify();

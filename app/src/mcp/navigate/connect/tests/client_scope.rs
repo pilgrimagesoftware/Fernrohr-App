@@ -61,6 +61,17 @@ async fn allowed_for_the_session_its_clients_other_sessions_ask_again(cx: &mut T
         Asking::Connect { for_client: true },
         "both choices offered for a known client"
     );
+    // Security pass 2, S8: and the question names that client.
+    let named = first_user.asked()[0]
+        .parameters
+        .iter()
+        .find(|(label, _)| label == "Client")
+        .map(|(_, value)| value.clone())
+        .expect("a Client row");
+    assert!(
+        named.ends_with(&format!("(pid {})", std::process::id())),
+        "{named}"
+    );
 
     let (parallel, parallel_user, _) = session_of(cx, &h, client, Script::Allow);
     content(connect(cx, &parallel, "staging").await);
@@ -123,5 +134,69 @@ async fn an_unknown_client_is_offered_this_session_only(cx: &mut TestAppContext)
     assert!(
         cx.update(|cx| LiveAgents::client(cx, agent)).is_none(),
         "no client to hold it for"
+    );
+}
+
+/// Security pass 2, S4: the user's Disconnect revokes a client's allowance.
+/// A later hold the agent takes through a window is its own again, so once the
+/// window and the session let go, the client's next session asks.
+#[gpui_kit::test]
+async fn a_disconnect_revokes_the_clients_allowance(cx: &mut TestAppContext) {
+    use crate::k8s::cluster::session::ClusterRegistry;
+    let h = known(cx);
+    let (window, _) = workspace(cx, &["dev"]);
+    staging(cx, ConnectionState::Connected(h.client.clone()));
+    let client = running_client();
+
+    let (first, _, first_agent) = session_of(cx, &h, client, Script::AllowForClient);
+    content(connect(cx, &first, "staging").await);
+
+    // Disconnect, then a window connects it again and the agent joins it -
+    // no question, as a window holds it.
+    cx.update(|cx| ClusterRegistry::release_all(cx, "staging"));
+    staging(cx, ConnectionState::Connected(h.client.clone()));
+    let window_id = window.window_id();
+    cx.update(|cx| ClusterRegistry::hold(cx, "staging", window_id));
+    content(connect(cx, &first, "staging").await);
+
+    // The window and the session let go.
+    cx.update(|cx| ClusterRegistry::release(cx, "staging", window_id));
+    end(cx, first_agent);
+
+    let (later, later_user, _) = session_of(cx, &h, client, Script::Deny);
+    assert!(connect(cx, &later, "staging").await.is_err());
+    assert_eq!(
+        later_user.asked().len(),
+        1,
+        "the client's allowance went with the Disconnect: it asks"
+    );
+}
+
+/// Review of #509: ending a client's lingering hold - Close and End Agent's
+/// Hold, or the Connections window's End - ends its allowance too, so the
+/// client's next session inherits nothing to take back.
+#[gpui_kit::test]
+async fn ending_a_lingering_hold_leaves_nothing_to_take_back(cx: &mut TestAppContext) {
+    use crate::k8s::cluster::session::{ClusterRegistry, Holder};
+    let h = known(cx);
+    let _ = workspace(cx, &["dev"]);
+    staging(cx, ConnectionState::Connected(h.client.clone()));
+    let client = running_client();
+
+    let (first, _, first_agent) = session_of(cx, &h, client, Script::AllowForClient);
+    content(connect(cx, &first, "staging").await);
+    end(cx, first_agent);
+    let lingering = cx
+        .update(|cx| ClusterRegistry::holders(cx, "staging"))
+        .into_iter()
+        .find(|holder| matches!(holder, Holder::Lingering(_)))
+        .expect("the client's hold lingers");
+    cx.update(|cx| ClusterRegistry::release(cx, "staging", lingering));
+
+    let (_, _, later_agent) = session_of(cx, &h, client, Script::Deny);
+    assert_eq!(
+        cx.update(|cx| LiveAgents::for_client(cx, later_agent)),
+        Vec::<String>::new(),
+        "nothing left for the client's next session to take back"
     );
 }

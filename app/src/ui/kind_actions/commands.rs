@@ -208,7 +208,8 @@ mod tests {
             for kind_action in KindAction::ALL {
                 let command = command(kind_action);
                 assert_eq!(command.context, format!("{} && !Input", command.gate));
-                let predicate = KeyBindingContextPredicate::parse(command.context).unwrap();
+                let predicate = KeyBindingContextPredicate::parse(command.context)
+                    .expect("a registered command context parses");
                 assert_eq!(
                     predicate.eval(&[context.clone()]),
                     kind_action == offered,

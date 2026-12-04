@@ -9,6 +9,7 @@ use super::recorder::{Recorded, Recorder};
 use super::rows::{self, Row};
 use crate::command::{Command, CommandRegistry};
 use crate::keymap::{self, Edit, LiveKeymap};
+use crate::ui::step_index::step_index;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
@@ -169,7 +170,7 @@ impl ShortcutsSection {
         ) else {
             return Vec::new();
         };
-        let query = self.filter.read(cx).value().to_string();
+        let query = rows::normalize_query(&self.filter.read(cx).value());
         rows::rows(registry, live.config())
             .into_iter()
             .filter(|row| rows::matches(row, &query))
@@ -196,7 +197,9 @@ impl ShortcutsSection {
         let Some(ix) = self.current(&rows) else {
             return;
         };
-        let next = ix.saturating_add_signed(delta).min(rows.len() - 1);
+        let Some(next) = step_index(rows.len(), ix, delta) else {
+            return;
+        };
         self.selected = Some(rows[next].id);
         self.scroll.scroll_to_item(next);
         cx.notify();

@@ -81,7 +81,10 @@ async fn the_deployed_manifests_objects_are_counted(cx: &mut TestAppContext) {
     let counted = cx.update(|cx| {
         super::super::manifest::fetch_count(
             client,
-            "shop".into(),
+            crate::k8s::resource::helm::table::ReleaseKey {
+                namespace: "shop".into(),
+                name: "web".into(),
+            },
             "sh.helm.release.v1.web.v3".into(),
             cx,
         )

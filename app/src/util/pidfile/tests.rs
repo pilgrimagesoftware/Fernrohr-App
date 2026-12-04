@@ -57,8 +57,20 @@ const SSH_STAND_IN_SCRIPT: &str = "sleep 20 & wait";
 /// renames it to `ssh` and appends `-N`/`-L` to its own argv, so it satisfies
 /// [`is_ssh_forward_command`] without needing a real `ssh` binary or opening a
 /// port. Spawned directly (`process_group(0)`) as a child of *this* test process,
-/// for the [`looks_like_live_forward`]/[`kill_live_forwards`] path.
+/// for the [`looks_like_live_forward`]/[`kill_live_forwards`] path. Returns only once
+/// the `exec -a ssh` has landed, so a sweep never sees the launcher's own command line.
 fn spawn_ssh_stand_in() -> std::process::Child {
+    let child = spawn_unsettled_ssh_stand_in();
+    let pid = child.id();
+    assert!(
+        eventually(|| looks_like_live_forward(pid)),
+        "the stand-in never settled into a live ssh forward: command {:?}",
+        process_command(pid),
+    );
+    child
+}
+
+fn spawn_unsettled_ssh_stand_in() -> std::process::Child {
     use std::os::unix::process::CommandExt as _;
     Command::new("bash")
         .args([
@@ -169,6 +181,18 @@ fn kill_process_group_leaves_other_groups_alone() {
 fn signal_process_group_refuses_own_group_and_broadcast_pgids() {
     assert!(!process_group_alive(0));
     assert!(!process_group_alive(1));
+}
+
+#[test]
+fn group_target_refuses_pids_a_pidfile_must_not_name() {
+    assert!(group_target(0).is_none());
+    assert!(group_target(1).is_none());
+    assert!(group_target(u32::MAX).is_none());
+    assert!(group_target(i32::MAX as u32 + 1).is_none());
+    assert_eq!(
+        group_target(2).map(|pid| pid.as_raw_nonzero().get()),
+        Some(2)
+    );
 }
 
 #[test]

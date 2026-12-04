@@ -1,4 +1,4 @@
-//! Unit tests for `ui::table_fit`'s divider hit test.
+//! Unit tests for `ui::table_fit`'s divider hit test and its initial fit (#234).
 
 use super::HeaderBounds;
 use gpui_kit::{Bounds, Edges, Pixels, point, px, size};
@@ -52,4 +52,26 @@ fn a_double_click_off_the_dividers_or_the_header_row_names_none() {
         None,
         "below the header row"
     );
+}
+
+mod initial_fit {
+    use super::super::InitialFit;
+
+    #[test]
+    fn it_fits_once_when_the_first_rows_arrive() {
+        let mut fit = InitialFit::default();
+        assert!(!fit.take(0), "an empty table waits");
+        assert!(!fit.take(0));
+        assert!(fit.take(3), "the first rows fit");
+        assert!(!fit.take(3), "and only once");
+        assert!(!fit.take(50), "not as rows change");
+    }
+
+    #[test]
+    fn widths_the_user_set_are_never_fitted() {
+        let mut fit = InitialFit::default();
+        fit.settle();
+        assert!(!fit.take(3));
+        assert_eq!(fit, InitialFit::Settled);
+    }
 }

@@ -15,7 +15,7 @@ mod connect;
 mod request;
 
 use super::approval::{ApprovalRequest, approve};
-use super::cluster::session;
+use super::cluster::{accessible, session};
 use super::error::ToolError;
 use super::kinds::KindQuery;
 use super::names::{LabelName, ObjectName};
@@ -163,11 +163,26 @@ fn panel_id(raw: u64) -> String {
 pub(super) struct ListLayoutsInput {}
 
 async fn list_layouts(_: ListLayoutsInput, tools: ToolContext) -> ToolResult {
-    let layouts: Vec<Value> = read_layouts(&tools)
-        .await?
-        .into_iter()
-        .map(|layout| json!({"name": layout.name, "contexts": layout.contexts}))
-        .collect();
+    let layouts = read_layouts(&tools).await?;
+    let agent = tools.caller.as_ref().map(|caller| caller.agent);
+    // Only the contexts the caller may already use: a saved layout mustn't
+    // name the rest (security pass 2, S11).
+    let layouts: Vec<Value> = tools
+        .foreground
+        .run(move |cx| {
+            layouts
+                .into_iter()
+                .map(|layout| {
+                    let contexts: Vec<String> = layout
+                        .contexts
+                        .into_iter()
+                        .filter(|context| accessible(cx, context, agent))
+                        .collect();
+                    json!({"name": layout.name, "contexts": contexts})
+                })
+                .collect()
+        })
+        .await?;
     Ok(ToolOutput::new(object(json!({"layouts": layouts}))))
 }
 
@@ -208,19 +223,33 @@ async fn load_layout(input: LoadLayoutInput, tools: ToolContext) -> ToolResult {
         })?;
     let name = layout.name.clone();
     let mode = LoadMode::from(input.mode);
-    let loaded = tools
+    // Replacing closes the window's panels: the user decides (S11).
+    if let LoadMode::Replace = mode {
+        approve(&tools.approvals, ApprovalRequest::replace_layout(&name)).await?;
+    }
+    let agent = tools.caller.as_ref().map(|caller| caller.agent);
+    // A placeholder names a context the window isn't connected to; only one
+    // the caller may already use is named, the rest only counted (S11).
+    let (named, unnamed) = tools
         .foreground
-        .run(move |cx| shell::load_layout(layout, mode, cx))
+        .run(move |cx| {
+            let loaded = shell::load_layout(layout, mode, cx)?;
+            let (named, unnamed): (Vec<String>, Vec<String>) = loaded
+                .placeholder_contexts
+                .into_iter()
+                .partition(|context| accessible(cx, context, agent));
+            Some((named, unnamed.len()))
+        })
         .await?
         .ok_or(ToolError::UiUnavailable)?;
-    let placeholders: Vec<Value> = loaded
-        .placeholder_contexts
+    let placeholders: Vec<Value> = named
         .into_iter()
         .map(|context| json!({"context": context}))
         .collect();
     Ok(ToolOutput::new(object(json!({
         "name": name,
         "placeholders": placeholders,
+        "unnamed_placeholders": unnamed,
     }))))
 }
 

@@ -126,10 +126,15 @@ fn run<T: BulkHost>(
     };
     let client = client.clone();
     let total = selection.targets.len();
-    let _ = panel.update(cx, |this, cx| {
+    if let Err(error) = panel.update(cx, |this, cx| {
         *this.bulk_outcome() = Some(BatchOutcome::running(action.label(), total));
         cx.notify();
-    });
+    }) {
+        log::warn!(
+            "the panel closed before the running state of bulk {} could be shown: {error}",
+            action.label()
+        );
+    }
     let targets = selection.targets;
     let rx = crate::runtime::spawn_stream(cx, 1, move |tx| async move {
         let outcomes = bulk::run(client, &mutation, &targets).await;
@@ -173,17 +178,23 @@ fn finish<T: BulkHost>(
     outcomes: &[ObjectOutcome],
     cx: &mut App,
 ) {
-    let outcome = BatchOutcome::of(action.label(), outcomes);
+    let label = action.label();
+    let outcome = BatchOutcome::of(label, outcomes);
     let panel = panel.clone();
     cx.defer(move |cx| {
-        let _ = panel.update(cx, |this, cx| {
+        if let Err(error) = panel.update(cx, |this, cx| {
             if action == BulkAction::Delete {
                 let succeeded = outcome.succeeded.clone();
                 this.edit_checked(cx, |checked| checked.uncheck(&succeeded));
             }
             *this.bulk_outcome() = Some(outcome);
             cx.notify();
-        });
+        }) {
+            log::warn!(
+                "the panel closed before the outcome of bulk {} could be shown; the cluster already handled the request: {error}",
+                label
+            );
+        }
     });
 }
 

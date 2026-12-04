@@ -64,6 +64,8 @@ fn open_in(
     let reply = Rc::new(RefCell::new(Some(reply)));
     let answer = move |choice: Answer, cx: &mut App| {
         if let Some(reply) = reply.borrow_mut().take() {
+            // Intentionally ignored: `send` fails only when the caller hung up (it
+            // stopped waiting), and then nobody is left to hear the answer.
             let _ = reply.send(choice);
         }
         if cx
@@ -80,22 +82,20 @@ fn open_in(
     window
         .update(cx, move |_, window, cx| {
             window.activate_window();
-            let allow = move |_: &mut Window, cx: &mut App| allow(Answer::Allow, cx);
-            let deny = move |_: &mut Window, cx: &mut App| deny(Answer::Deny, cx);
-            if offers_client {
-                confirm_dialog::open_with_alternate(
-                    confirmation,
-                    details,
-                    allow,
-                    ALLOW_FOR_CLIENT,
-                    move |_window, cx| allow_for_client(Answer::AllowForClient, cx),
-                    deny,
-                    window,
-                    cx,
-                );
-            } else {
-                confirm_dialog::open_with(confirmation, details, allow, deny, window, cx);
-            }
+            // The agent decides when this appears, and it takes focus: armed,
+            // so a key the user was already pressing can't answer it (S1).
+            let answers = confirm_dialog::Answers {
+                on_confirm: Rc::new(move |_: &mut Window, cx: &mut App| allow(Answer::Allow, cx)),
+                alternate: offers_client.then(|| {
+                    let allow_for_client: confirm_dialog::Handler =
+                        Rc::new(move |_: &mut Window, cx: &mut App| {
+                            allow_for_client(Answer::AllowForClient, cx)
+                        });
+                    (ALLOW_FOR_CLIENT.into(), allow_for_client)
+                }),
+                on_cancel: Rc::new(move |_: &mut Window, cx: &mut App| deny(Answer::Deny, cx)),
+            };
+            confirm_dialog::open_armed(confirmation, details, answers, window, cx);
         })
         .ok()?;
     cx.set_global(OpenQuestion(Some(id)));
@@ -111,6 +111,9 @@ pub(crate) fn withdraw(question: Question, cx: &mut App) {
         return;
     }
     cx.set_global(OpenQuestion(None));
+    // Closes the window's active dialog, not this one by handle: gpui-kit offers no
+    // per-dialog close. That is safe only because the `OpenQuestion` check above
+    // proves this question is the one open, and it is cleared first.
     let _ = question.window.update(cx, |_, window, cx| {
         if window.has_active_dialog(cx) {
             window.close_dialog(cx);
@@ -150,6 +153,10 @@ fn confirmation(request: &ApprovalRequest) -> Confirmation {
                 text
             }
         }
+        Asking::ReplaceLayout => ConfirmText::from(
+            "An agent connected to Fernrohr asks to replace the front window's layout with a \
+             saved one. The panels open in it now close. Nothing changes unless you allow it.",
+        ),
         Asking::ShowInWindow => ConfirmText::from("An agent connected to Fernrohr asks to show ")
             .name(&request.context)
             .text(
@@ -177,10 +184,11 @@ pub(crate) fn details(request: &ApprovalRequest) -> Vec<Detail> {
         label: label.to_string().into(),
         value: value.to_string().into(),
     };
-    let mut rows = vec![
-        row("Agent tool", &request.tool),
-        row("Context", &request.context),
-    ];
+    let mut rows = vec![row("Agent tool", &request.tool)];
+    // A layout spans windows, not one context.
+    if !request.context.is_empty() {
+        rows.push(row("Context", &request.context));
+    }
     // A connection has no namespace or kind, only its tunnel (a parameter).
     if let Asking::Action { .. } = request.asking {
         rows.push(row("Namespace", &request.namespace));

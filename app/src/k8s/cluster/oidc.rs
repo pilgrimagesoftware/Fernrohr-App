@@ -127,7 +127,24 @@ pub(in crate::k8s::cluster) async fn refresh_expired(
         config.insert(REFRESH_TOKEN.to_string(), refresh_token.clone());
     }
     apply(kubeconfig, &user, &config);
-    match file.map(|file| persist::save(&file, &user, &tokens)) {
+    // `save` reads, parses, writes and renames the kubeconfig: blocking disk
+    // work, run on the blocking pool while the renewal lock is still held.
+    let saved = match file {
+        Some(file) => {
+            let (save_user, save_tokens) = (user.clone(), tokens.clone());
+            Some(
+                tokio::task::spawn_blocking(move || persist::save(&file, &save_user, &save_tokens))
+                    .await
+                    .unwrap_or_else(|error| {
+                        Err(format!(
+                            "saving the kubeconfig stopped unexpectedly ({error})"
+                        ))
+                    }),
+            )
+        }
+        None => None,
+    };
+    match saved {
         Some(Ok(())) => log::info!("renewed the OIDC id-token for user {user}"),
         Some(Err(error)) => log::warn!(
             "renewed the OIDC id-token for user {user}, but couldn't save it to the kubeconfig: {error}"

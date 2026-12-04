@@ -3,6 +3,7 @@
 //! and only its count leaves; its text is never shown or kept.
 
 use crate::k8s::resource::helm::decode_release;
+use crate::k8s::resource::helm::table::ReleaseKey;
 use gpui_kit::{App, Task};
 use k8s_openapi::api::core::v1::Secret;
 use kube::{Api, Client};
@@ -25,16 +26,16 @@ pub(super) fn count_objects(manifest: &str) -> Option<usize> {
     Some(count)
 }
 
-/// Fetches revision Secret `secret` in `namespace` and counts its manifest's
+/// Fetches `release`'s revision Secret `secret` and counts its manifest's
 /// objects, or `None` when it can't be read.
 pub(super) fn fetch_count(
     client: Client,
-    namespace: String,
+    release: ReleaseKey,
     secret: String,
     cx: &App,
 ) -> Task<Option<usize>> {
     let counted = crate::runtime::spawn_stream(cx, 1, move |tx| async move {
-        let api: Api<Secret> = Api::namespaced(client, &namespace);
+        let api: Api<Secret> = Api::namespaced(client, &release.namespace);
         let count = match api.get(&secret).await {
             Ok(secret) => tokio::task::spawn_blocking(move || {
                 let payload = secret.data.as_ref()?.get("release")?.0.clone();
@@ -44,7 +45,16 @@ pub(super) fn fetch_count(
             .await
             .ok()
             .flatten(),
-            Err(_) => None,
+            Err(error) => {
+                // Names the release, never the Secret or the request.
+                log::debug!(
+                    "counting the objects of Helm release {}/{}'s deployed revision failed: {}",
+                    release.namespace,
+                    release.name,
+                    crate::k8s::error::kind(&error)
+                );
+                None
+            }
         };
         let _ = tx.send(count).await;
     });

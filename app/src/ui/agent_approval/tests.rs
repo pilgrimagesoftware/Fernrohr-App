@@ -2,9 +2,11 @@
 //! keystrokes through the app's keymap, both tiers.
 
 use super::{Question, open_in, withdraw};
+use crate::consts::APPROVAL_ARMING_DELAY;
 use crate::mcp::approval::{Answer, ApprovalRequest, Asking};
 use crate::ui::typography::recorder::{RecordingTextSystem, with_recorded_text};
 use gpui_kit::component::{Root, WindowExt as _};
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AppContext as _, Context, FocusHandle, IntoElement, Render, TestAppContext, VisualTestContext,
     Window, div,
@@ -36,8 +38,9 @@ fn request(irreversible: bool) -> ApprovalRequest {
     }
 }
 
-/// A window with the app's keymap bound and `request` asked in it.
-fn asked(
+/// A window with the app's keymap bound and `request` asked in it, just
+/// opened: its confirm keys haven't armed yet.
+fn asked_unarmed(
     cx: &mut TestAppContext,
     request: ApprovalRequest,
 ) -> (VisualTestContext, oneshot::Receiver<Answer>, Question) {
@@ -64,6 +67,16 @@ fn asked(
         .expect("the question opens");
     let mut vcx = VisualTestContext::from_window(window.into(), cx);
     crate::ui::confirm_dialog::deliver_first_frame(&mut vcx);
+    (vcx, answer, question)
+}
+
+/// [`asked_unarmed`], armed: the arming delay has passed, so the keys answer.
+fn asked(
+    cx: &mut TestAppContext,
+    request: ApprovalRequest,
+) -> (VisualTestContext, oneshot::Receiver<Answer>, Question) {
+    let (vcx, answer, question) = asked_unarmed(cx, request);
+    vcx.executor().advance_clock(APPROVAL_ARMING_DELAY);
     (vcx, answer, question)
 }
 
@@ -119,6 +132,62 @@ async fn enter_allows_a_recoverable_action(cx: &mut TestAppContext) {
     let (mut vcx, mut answer, _) = asked(cx, request(false));
     press(&mut vcx, "enter");
     assert!(!dialog_open(&mut vcx));
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow));
+}
+
+/// Security pass 2, S1: just opened, a question ignores every confirm key -
+/// a key the user was already pressing elsewhere can't answer it - until the
+/// arming delay passes. Then Enter allows, as before.
+#[gpui_kit::test]
+async fn a_new_question_ignores_confirm_keys_until_armed(cx: &mut TestAppContext) {
+    let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
+    press(&mut vcx, "enter");
+    press(&mut vcx, "space");
+    assert!(dialog_open(&mut vcx), "still asking");
+    assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "unanswered");
+
+    vcx.executor().advance_clock(APPROVAL_ARMING_DELAY);
+    press(&mut vcx, "enter");
+    assert!(!dialog_open(&mut vcx));
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow));
+}
+
+/// S1: the irreversible shortcut and the alternate's key wait to arm too.
+#[gpui_kit::test]
+async fn a_new_questions_shortcuts_wait_to_arm(cx: &mut TestAppContext) {
+    let (mut vcx, mut answer, _) = asked_unarmed(cx, request(true));
+    press(&mut vcx, "secondary-backspace");
+    assert!(dialog_open(&mut vcx));
+    assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
+
+    let mut connect = request(false);
+    connect.asking = Asking::Connect { for_client: true };
+    let (mut vcx, mut answer, _) = asked_unarmed(cx, connect);
+    press(&mut vcx, "secondary-enter");
+    assert!(dialog_open(&mut vcx));
+    assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
+}
+
+/// S1: Escape and a click answer at once - only keys that could be typed
+/// through wait.
+#[gpui_kit::test]
+async fn escape_and_clicks_answer_a_new_question_at_once(cx: &mut TestAppContext) {
+    let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
+    press(&mut vcx, "escape");
+    assert_eq!(answer.try_recv(), Ok(Answer::Deny));
+
+    let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
+    let id: &'static str = Box::leak(
+        crate::ui::confirm_dialog::confirm_id(super::ID_PREFIX)
+            .to_string()
+            .into_boxed_str(),
+    );
+    let at = vcx.update(|window, cx| {
+        window.render_frame(cx);
+        window.find(id).bounds().center()
+    });
+    vcx.simulate_click(at, gpui_kit::Modifiers::none());
+    vcx.run_until_parked();
     assert_eq!(answer.try_recv(), Ok(Answer::Allow));
 }
 

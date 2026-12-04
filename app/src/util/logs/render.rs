@@ -15,13 +15,25 @@ pub(super) const LINES: &str = "logs-lines";
 pub(super) const LINE_TAG: &str = "logs-line-tag";
 /// A line drawn with its ANSI styling (#309), for tests.
 pub(super) const STYLED_LINE: &str = "logs-styled-line";
+/// A line drawn with search matches (#495), for tests.
+pub(super) const SEARCHED_LINE: &str = "logs-searched-line";
 /// The end marker's row, for tests.
 pub(super) const END_MARKER: &str = "logs-end-marker";
+
+pub(super) use super::controls::stream_controls;
+#[cfg(test)]
+pub(super) use super::controls::{FOLLOW_OFF, FOLLOW_ON, follow_tooltip};
 
 impl Render for LogsPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A label-following panel's bar, in place of a pod's (#150).
         let label_bar = self.label_bar(window, cx);
+        // The search row sits over the lines whenever they're drawn (#495).
+        self.sync_search(cx);
+        let shows_lines = self.view.read(cx).terminal_message().is_none()
+            && self.label_placeholder(cx).is_none()
+            && (self.current.is_some() || self.labels.is_some());
+        let search_row = shows_lines.then(|| self.search_row(window, cx));
         let view = self.view.read(cx);
         let following = view.follow_state() == FollowState::Following;
         let content = if let Some(message) = view.terminal_message() {
@@ -96,16 +108,12 @@ impl Render for LogsPanel {
         let streaming = view.terminal_message().is_none() && !view.ended();
         let previous = self.previous;
         let this_previous = cx.weak_entity();
-        let previous_key = gpui_kit::component::kbd::Kbd::binding_for_action(
+        let previous_key = crate::ui::key_hint_row::live_key(
             &TogglePreviousLogs,
             Some(PANEL_KEY_CONTEXT),
+            PREVIOUS_KEY,
             window,
-        )
-        .unwrap_or_else(|| {
-            gpui_kit::component::kbd::Kbd::new(
-                crate::util::keystroke::parse(PREVIOUS_KEY).expect("valid keybinding"),
-            )
-        });
+        );
         let control_bar = self.current.is_some().then(|| {
             // Every row, the end marker included, so the bottom is the last.
             let line_count = view.row_count();
@@ -180,9 +188,11 @@ impl Render for LogsPanel {
             .on_action(cx.listener(|this, _: &ResetLabelLogs, window, cx| {
                 this.reset_labels(window, cx);
             }))
+            .map(|root| super::search_bar::on_search_actions(root, cx))
             .flex()
             .flex_col()
             .children(control_bar)
+            .children(search_row)
             .child(div().flex_1().min_h_0().child(content))
             // Tab stays in the panel: see `ui::panel::focus`.
             .focus_trap("logs-panel-tab-trap", &self.focus_handle)
@@ -203,7 +213,11 @@ impl LogsPanel {
         let line_count = view.lines().len();
         let end_marker = view.end_marker();
         let widest = widest_row(view.widest_line(), line_count, end_marker);
+        let rows = line_count + usize::from(end_marker.is_some());
+        self.listed_rows.set(rows);
         let source = self.view.clone();
+        let search = self.search.clone();
+        let marks = MatchStyle::new(cx);
         let notice = NoticeStyle::new(cx);
         let tag_colours = pod_tag_colours(cx);
         let palette =
@@ -218,26 +232,25 @@ impl LogsPanel {
             // horizontal bar for it.
             .horizontal_scrollbar(&self.scroll_handle)
             .child(
-                uniform_list(
-                    "logs-panel-lines",
-                    line_count + usize::from(end_marker.is_some()),
-                    move |range, _window, cx| {
-                        let lines = source.read(cx).lines();
-                        range
-                            .map(|ix| match lines.get(ix) {
-                                // Within this frame's `line_count`, as the
-                                // view only grows between frames.
-                                Some(line) if ix < line_count => {
-                                    line_row(ix, line, &tag_colours, &palette, &notice)
-                                }
-                                _ => notice
-                                    .apply(div().children(end_marker))
-                                    .debug_selector(|| END_MARKER.into())
-                                    .into_any_element(),
-                            })
-                            .collect()
-                    },
-                )
+                uniform_list("logs-panel-lines", rows, move |range, _window, cx| {
+                    let lines = source.read(cx).lines();
+                    let search = search.read(cx);
+                    range
+                        .map(|ix| match lines.get(ix) {
+                            // Within this frame's `line_count`, as the
+                            // view only grows between frames.
+                            Some(line) if ix < line_count => {
+                                let found = marks.line(search, ix);
+                                let row = Row { ix, line, found };
+                                line_row(row, &tag_colours, &palette, &notice)
+                            }
+                            _ => notice
+                                .apply(div().children(end_marker))
+                                .debug_selector(|| END_MARKER.into())
+                                .into_any_element(),
+                        })
+                        .collect()
+                })
                 .track_scroll(&self.scroll_handle)
                 // A uniform list measures one row for its width: the widest,
                 // so a long line scrolls into view instead of being cut off.
@@ -304,6 +317,13 @@ impl NoticeStyle {
     }
 }
 
+/// One row to draw: its index, its line, and its search matches' highlights.
+struct Row<'a> {
+    ix: usize,
+    line: &'a LogLine,
+    found: Vec<(std::ops::Range<usize>, HighlightStyle)>,
+}
+
 /// One line: selectable text in the window's selection, ordered by its line
 /// number, so a drag across lines selects and copies them in reading order
 /// (#151). One participant per line: runs sharing a handle keep only the last
@@ -316,21 +336,22 @@ impl NoticeStyle {
 /// A line with ANSI styling (#309) is drawn the same way: its selectable text
 /// is transparent, still there to select and copy as plain text, and a copy of
 /// the whole line - tag included, in its colour - is drawn over it with the
-/// styling's highlights.
+/// styling's highlights. So is a line with search matches (#495), their
+/// backgrounds merged with the tag's and the styling's highlights.
 fn line_row(
-    ix: usize,
-    line: &LogLine,
+    row: Row<'_>,
     tag_colours: &[Hsla],
     palette: &super::line_style::AnsiPalette,
     notice: &NoticeStyle,
 ) -> AnyElement {
+    let Row { ix, line, found } = row;
     let shown = line.to_string();
     let tag_colour = line
         .source()
         .map(|source| (source.tag().len(), tag_colours[pod_colour(source.pod())]));
     let selectable = gpui_kit::base::SelectableText::new(("logs-line", ix), shown.clone())
         .document_order(ix as u64);
-    if line.spans().is_empty() {
+    let drawn = if line.spans().is_empty() && found.is_empty() {
         let tag = line.source().zip(tag_colour).map(|(source, (_, colour))| {
             div()
                 .absolute()
@@ -340,48 +361,94 @@ fn line_row(
                 .text_color(colour)
                 .child(SharedString::from(source.tag().to_string()))
         });
-        let row = div()
+        div()
             .relative()
             .whitespace_nowrap()
             .child(selectable)
-            .children(tag);
-        // A notice keeps its tag (drawn over the same text, so it lines up in
-        // the notice's font too) but reads as the panel's, not the pod's.
-        return if line.is_notice() {
-            notice.apply(row).into_any_element()
-        } else {
-            row.into_any_element()
-        };
-    }
-    let highlights = tag_colour
-        .map(|(len, colour)| {
-            (
-                0..len,
-                HighlightStyle {
-                    color: Some(colour),
-                    ..Default::default()
-                },
+            .children(tag)
+    } else {
+        let styling = tag_colour
+            .map(|(len, colour)| {
+                (
+                    0..len,
+                    HighlightStyle {
+                        color: Some(colour),
+                        ..Default::default()
+                    },
+                )
+            })
+            .into_iter()
+            .chain(palette.highlights(line.spans(), line.text_offset()));
+        let searched = !found.is_empty();
+        let highlights = combine_highlights(styling, found).collect::<Vec<_>>();
+        div()
+            .relative()
+            .whitespace_nowrap()
+            .child(selectable.text_style(TextStyleRefinement {
+                color: Some(gpui_kit::transparent_black()),
+                ..Default::default()
+            }))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .debug_selector(move || {
+                        if searched { SEARCHED_LINE } else { STYLED_LINE }.into()
+                    })
+                    .child(StyledText::new(shown).with_highlights(highlights)),
             )
-        })
-        .into_iter()
-        .chain(palette.highlights(line.spans(), line.text_offset()))
-        .collect::<Vec<_>>();
-    div()
-        .relative()
-        .whitespace_nowrap()
-        .child(selectable.text_style(TextStyleRefinement {
-            color: Some(gpui_kit::transparent_black()),
-            ..Default::default()
-        }))
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .debug_selector(|| STYLED_LINE.into())
-                .child(StyledText::new(shown).with_highlights(highlights)),
-        )
-        .into_any_element()
+    };
+    // A notice keeps its tag (drawn over the same text, so it lines up in the
+    // notice's font too) but reads as the panel's, not the pod's.
+    if line.is_notice() {
+        notice.apply(drawn).into_any_element()
+    } else {
+        drawn.into_any_element()
+    }
+}
+
+/// How search matches are drawn (#495), read from the theme once a frame.
+#[derive(Clone)]
+pub(super) struct MatchStyle {
+    other: HighlightStyle,
+    current: HighlightStyle,
+}
+
+impl MatchStyle {
+    pub(super) fn new(cx: &App) -> Self {
+        let fill = crate::ui::style::find_current(cx);
+        Self {
+            other: HighlightStyle {
+                background_color: Some(crate::ui::style::find_match(cx)),
+                ..Default::default()
+            },
+            current: HighlightStyle {
+                background_color: Some(fill),
+                color: Some(crate::ui::style::readable_on(fill)),
+                ..Default::default()
+            },
+        }
+    }
+
+    /// Line `ix`'s matches as highlights - the current one drawn as such.
+    fn line(
+        &self,
+        search: &super::search::LogSearch,
+        ix: usize,
+    ) -> Vec<(std::ops::Range<usize>, HighlightStyle)> {
+        let current = search.current_match();
+        (search.line_matches(ix).iter())
+            .map(|found| {
+                let style = if current == Some(found) {
+                    self.current
+                } else {
+                    self.other
+                };
+                (found.range.clone(), style)
+            })
+            .collect()
+    }
 }
 
 /// The colour each of [`LABEL_LOGS_POD_HUES`] draws a pod's tag in, made to
@@ -399,100 +466,4 @@ pub(super) fn pod_tag_colours(cx: &App) -> Vec<Hsla> {
             )
         })
         .collect()
-}
-
-/// Jump to top, jump to bottom, and the Follow toggle with its key - for a
-/// pod's stream and a label panel's alike.
-pub(super) fn stream_controls(
-    line_count: usize,
-    following: bool,
-    window: &Window,
-    cx: &Context<LogsPanel>,
-) -> impl IntoElement + use<> {
-    let follow_key = gpui_kit::component::kbd::Kbd::binding_for_action(
-        &ToggleFollow,
-        Some(PANEL_KEY_CONTEXT),
-        window,
-    )
-    .unwrap_or_else(|| {
-        gpui_kit::component::kbd::Kbd::new(
-            crate::util::keystroke::parse(FOLLOW_KEY).expect("valid keybinding"),
-        )
-    });
-    let this_top = cx.weak_entity();
-    let this_bottom = cx.weak_entity();
-    let this_follow = cx.weak_entity();
-    div()
-        .flex()
-        .items_center()
-        .gap(crate::ui::space::spacing(cx).control_gap)
-        .child(
-            Button::new("logs-jump-top")
-                .icon(gpui_kit::assets::IconName::ArrowUp)
-                .xsmall()
-                .ghost()
-                .tab_stop(false)
-                .tooltip("Jump to top")
-                .on_click(move |_event, _window, cx| {
-                    let _ = this_top.update(cx, |this: &mut LogsPanel, cx| {
-                        this.view.update(cx, |view, _| view.scroll_up());
-                        this.scroll_handle
-                            .scroll_to_item(0, gpui_kit::ScrollStrategy::Top);
-                        cx.notify();
-                    });
-                }),
-        )
-        .child(
-            Button::new("logs-jump-bottom")
-                .icon(gpui_kit::assets::IconName::ArrowDown)
-                .xsmall()
-                .ghost()
-                .tab_stop(false)
-                .tooltip("Jump to bottom")
-                .on_click(move |_event, _window, cx| {
-                    let _ = this_bottom.update(cx, |this: &mut LogsPanel, cx| {
-                        this.view.update(cx, |view, _| view.scroll_to_bottom());
-                        this.scroll_to_newest(line_count);
-                        cx.notify();
-                    });
-                }),
-        )
-        .child(follow_key)
-        .child(
-            // On is the accent fill, like the current choice in Settings;
-            // off is plain. `toggled` keeps the pressed state for assistive
-            // technology.
-            Button::new("logs-follow")
-                .label("Follow")
-                .xsmall()
-                .when(following, |button| button.primary())
-                .when(!following, |button| button.ghost())
-                .tab_stop(false)
-                .toggled(following)
-                .tooltip(follow_tooltip(following))
-                .debug_selector(move || follow_selector(following).into())
-                .on_click(move |_event, _window, cx| {
-                    let _ = this_follow.update(cx, |this: &mut LogsPanel, cx| {
-                        this.toggle_follow(cx);
-                    });
-                }),
-        )
-}
-
-/// The Follow button while following, for tests.
-pub(super) const FOLLOW_ON: &str = "logs-follow-on";
-/// The Follow button while paused, for tests.
-pub(super) const FOLLOW_OFF: &str = "logs-follow-off";
-
-fn follow_selector(following: bool) -> &'static str {
-    if following { FOLLOW_ON } else { FOLLOW_OFF }
-}
-
-/// The Follow button's tooltip names the state it is in and what a click does.
-pub(super) fn follow_tooltip(following: bool) -> &'static str {
-    if following {
-        "Following new lines - click to stop"
-    } else {
-        "Follow new lines as they arrive"
-    }
 }

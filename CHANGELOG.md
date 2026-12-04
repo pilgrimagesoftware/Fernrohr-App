@@ -1,4 +1,78 @@
 
+## 0.22.0 - 2026-12-04
+
+### <!-- 0 -->🚀 Features
+- Ask before closing a window an agent shares a context with
+- Search the Logs panel with highlights and next/previous
+
+
+### <!-- 1 -->🐛 Bug Fixes
+- Bind ssh forwards to loopback and refuse a squatted port
+- Drop format and private-use characters from client names
+- Parse a kubeconfig server URL instead of splitting it
+- Cap MCP sessions per launching client
+- Keep ssh key files private and sweep orphans at startup
+- Scrub the attached log tail before it goes public
+- Show a ConfigMap write's new value whole in its approval
+- Revoke an agent's client allowance on disconnect
+- Arm agent approval keys only after the dialog has been up
+- Ask before load_layout replaces, and hide unusable contexts
+- Name the client an allowance is for, and ignore subreapers
+- Move a restored frame wholly onto its display
+- Drag the title bar while a dialog is open
+- Don't ask to disconnect a failed context on close
+- Ask before a failed context's tunnel stops on close
+- Name only usable contexts in load_layout's placeholders
+- Forget a lingering hold's allowance when it is released
+- Require ssh to outlive the first answer on its port
+- Clean a client's process name before showing it
+- Scrub names in any case; never fall back to the raw log
+- Open table panels with columns fitted to their first rows
+- Open the events browser fitted too
+- Never save over a config file that could not be read
+- Don't panic on an empty or stale context list
+- Drop a connection observer when its attempt is replaced
+- Show tunnel store errors in plain English and surface failures
+- Log object-list poll and Helm detail fetch failures
+- Log fire-and-forget results lost to a closed window or panel
+- Save renewed OIDC tokens off the async thread; log memory-only secrets
+- Highlight the copy Duplicate makes again
+- Log Helm fetch failures by release, not by Secret
+
+
+### <!-- 10 -->💼 Other
+- Bump addressable from 2.9.1 to 2.10.0 in /docs/site
+- Bump rmcp from 3.11.0 to 3.12.0
+
+
+### <!-- 2 -->🚜 Refactor
+- One saved form for list sorts
+- Route keybinding fallbacks through one helper
+- Match crate-owned enums without a wildcard arm
+- Small idiom fixes
+- Match Target variants explicitly in pods_at
+- Signal process groups and read ppid without subprocesses
+- Share is_executable, the pidfile sweep loop and clamped row stepping
+
+
+### <!-- 3 -->📚 Documentation
+- Describe off-screen restore and closing a failed context
+- Say where ssh reads a tunnel's key and where it listens
+- Describe column widths at open and the = key
+- Document searching the Logs panel
+
+
+### <!-- 4 -->⚡ Performance
+- Cache the exec library's filtered list and lowercase queries once
+
+
+### <!-- 6 -->🧪 Testing
+- Wait for a test tunnel's forward to start before asserting
+- Update the layout integration test for S11
+- Check the search keys against the full registry
+
+
+
 ## 0.21.0 - 2026-11-30
 
 ### <!-- 0 -->🚀 Features

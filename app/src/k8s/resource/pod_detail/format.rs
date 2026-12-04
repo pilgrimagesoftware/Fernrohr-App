@@ -130,8 +130,7 @@ pub(super) fn container_ready_tone(
 /// the cluster gave one (`ImagePullBackOff`, `Completed`), the bare state
 /// name otherwise, and a terminated container's exit code.
 pub(super) fn format_container_state(state: &k8s_openapi::api::core::v1::ContainerState) -> String {
-    if let Some(running) = &state.running {
-        let _ = running;
+    if state.running.is_some() {
         return "Running".to_string();
     }
     if let Some(waiting) = &state.waiting {

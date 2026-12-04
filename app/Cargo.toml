@@ -1,6 +1,6 @@
 [package]
 name = "fernrohr"
-version = "0.21.0"
+version = "0.22.0"
 edition = "2024"
 
 [lints.rust]
@@ -50,6 +50,11 @@ http = "=1.5.0"
 # Open Host builds and checks its https URL with it (`resource-specific-actions`);
 # already in the tree through kube and reqwest.
 url = "=2.5.9"
+# Cleaning an MCP client's self-reported name of format, separator and
+# private-use characters (`mcp::session::clean_name`), which could make one
+# client render as another. Already in the build through the text shaper;
+# pinned to that same version.
+unicode-general-category = "=1.1.0"
 base64 = "=0.23.1"
 # Gunzipping a Helm release's stored payload (`k8s::resource::helm::decode`,
 # helm-releases D2). Already in the build through a transitive dependency;
@@ -59,7 +64,7 @@ flate2 = "=1.1.11"
 # MCP SDK, for protocol negotiation and JSON-RPC framing. Only its server role
 # and stdio transport; its schemars, uuid, chrono and tracing are already in the
 # build, so it adds itself, its macros crate and their proc-macro helpers.
-rmcp = { version = "=3.11.0", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "=3.12.0", default-features = false, features = ["server", "transport-io"] }
 # The MCP endpoint's per-launch token (`mcp::endpoint`). Already in the build
 # through ahash and rand_core; pinned to that same version.
 getrandom = "=0.4.3"

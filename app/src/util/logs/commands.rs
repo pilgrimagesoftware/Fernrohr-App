@@ -1,7 +1,7 @@
 //! The Logs panel's commands: toggling between a container's current logs and
 //! its previous instance's - k9s's `p` (`k9s-remaining-keybindings` 5) - and
-//! following the logs of the pods a label selector picks (#150), and turning
-//! Follow on and off.
+//! following the logs of the pods a label selector picks (#150), turning
+//! Follow on and off, and searching the lines (#495).
 
 use super::labels::WorkloadRef;
 use crate::command::{Command, CommandRegistry};
@@ -16,7 +16,10 @@ actions!(
         FocusLabelSelector,
         NextLabelContainer,
         PickLogsContext,
-        ResetLabelLogs
+        ResetLabelLogs,
+        FindInLogs,
+        NextLogMatch,
+        PreviousLogMatch
     ]
 );
 
@@ -67,6 +70,12 @@ pub(super) const OPEN_LABEL_LOGS_KEY: &str = "secondary-shift-l";
 /// A typed panel's reset (#247): `ctrl-l`, a terminal's clear-screen key.
 /// Not a bare letter, so it works from the selector field too.
 pub(super) const RESET_LABELS_KEY: &str = "ctrl-l";
+/// Find (#495): every app's find key. Not `/`, which a typed label panel
+/// already gives its selector field.
+pub(super) const FIND_KEY: &str = "secondary-f";
+/// Find's next and previous match, as in most apps' find bars.
+pub(super) const NEXT_MATCH_KEY: &str = "secondary-g";
+pub(super) const PREVIOUS_MATCH_KEY: &str = "secondary-shift-g";
 /// A typed panel's context picker: `x`, since `c` is the container filter's
 /// and `n` the namespace picker's (`selector-logs-context-picker` D4).
 pub(super) const PICK_CONTEXT_KEY: &str = "x";
@@ -143,4 +152,33 @@ pub fn register_commands(registry: &mut CommandRegistry) {
         action: Box::new(FocusLabelSelector),
         menu: None,
     });
+    // Search (#495): in the panel's context, not `!Input`, so they work
+    // from the search field as well as the lines.
+    registry.register(Command {
+        id: "logs.find",
+        title: "Logs: Find",
+        default_binding: FIND_KEY,
+        context: Some(PANEL_KEY_CONTEXT),
+        action: Box::new(FindInLogs),
+        menu: None,
+    });
+    registry.register(Command {
+        id: "logs.next_match",
+        title: "Logs: Next Match",
+        default_binding: NEXT_MATCH_KEY,
+        context: Some(PANEL_KEY_CONTEXT),
+        action: Box::new(NextLogMatch),
+        menu: None,
+    });
+    registry.register(Command {
+        id: "logs.previous_match",
+        title: "Logs: Previous Match",
+        default_binding: PREVIOUS_MATCH_KEY,
+        context: Some(PANEL_KEY_CONTEXT),
+        action: Box::new(PreviousLogMatch),
+        menu: None,
+    });
 }
+
+#[cfg(test)]
+mod tests;

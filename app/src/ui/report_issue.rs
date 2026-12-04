@@ -22,6 +22,8 @@ mod body;
 mod gh;
 mod render;
 mod screenshots;
+mod scrub;
+pub(crate) use scrub::sweep_stale_copies as sweep_stale_log_copies;
 mod submit;
 mod window;
 

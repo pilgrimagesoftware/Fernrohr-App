@@ -60,7 +60,19 @@ pub(crate) fn confirmation(
             format!("Open {} Logs panels?", targets.len()),
             "Open".to_string(),
         ),
-        _ => (
+        // A Scale, Label or Annotate with no matching mutation, and every other action.
+        (
+            BulkAction::Scale
+            | BulkAction::Label
+            | BulkAction::Annotate
+            | BulkAction::Cordon
+            | BulkAction::Uncordon
+            | BulkAction::Drain
+            | BulkAction::CopyNames
+            | BulkAction::CopyYaml
+            | BulkAction::Delete,
+            _,
+        ) => (
             format!("{} {counted}?", action.label()),
             action.label().to_string(),
         ),
@@ -77,7 +89,16 @@ pub(crate) fn confirmation(
 pub(crate) fn severity(action: BulkAction) -> Severity {
     match action {
         BulkAction::Delete | BulkAction::Drain => Severity::Irreversible,
-        _ => Severity::Recoverable,
+        BulkAction::ViewLogs
+        | BulkAction::RestartRollout
+        | BulkAction::RollbackRollout
+        | BulkAction::Scale
+        | BulkAction::Cordon
+        | BulkAction::Uncordon
+        | BulkAction::Label
+        | BulkAction::Annotate
+        | BulkAction::CopyNames
+        | BulkAction::CopyYaml => Severity::Recoverable,
     }
 }
 
@@ -111,7 +132,16 @@ fn body(action: BulkAction, targets: &[BulkTarget]) -> ConfirmText {
             text.text(" Each goes back to the revision before its current one.")
         }
         BulkAction::Cordon => text.text(" No new pods are scheduled on them."),
-        _ => text,
+        // Delete reaches here when no checked object is a core pod.
+        BulkAction::Delete
+        | BulkAction::ViewLogs
+        | BulkAction::RestartRollout
+        | BulkAction::Uncordon
+        | BulkAction::Scale
+        | BulkAction::Label
+        | BulkAction::Annotate
+        | BulkAction::CopyNames
+        | BulkAction::CopyYaml => text,
     }
 }
 

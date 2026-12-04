@@ -17,7 +17,6 @@ use crate::ui::{detail, link, panel_title};
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -153,12 +152,12 @@ impl ObjectDetailPanel {
     /// but Node, which built no such table to show (`node_pods`).
     fn render_node_pods(&self, window: &mut Window, cx: &Context<Self>) -> Option<AnyElement> {
         let panel = self.node_pods.clone()?;
-        let open_key = Kbd::binding_for_action(&OpenNodePod, Some(node_pods::KEY_CONTEXT), window)
-            .unwrap_or_else(|| {
-                Kbd::new(
-                    crate::util::keystroke::parse(node_pods::OPEN_KEY).expect("valid keybinding"),
-                )
-            });
+        let open_key = crate::ui::key_hint_row::live_key(
+            &OpenNodePod,
+            Some(node_pods::KEY_CONTEXT),
+            node_pods::OPEN_KEY,
+            window,
+        );
         Some(
             div()
                 .flex()
@@ -304,13 +303,12 @@ impl Render for ObjectDetailPanel {
         let has_links = !self.followable(cx).is_empty();
         let deletable = self.deletable(cx);
         let editable = self.editable(cx);
-        let toggle_key =
-            Kbd::binding_for_action(&ToggleObjectView, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| {
-                    Kbd::new(
-                        crate::util::keystroke::parse(TOGGLE_VIEW_KEY).expect("valid keybinding"),
-                    )
-                });
+        let toggle_key = crate::ui::key_hint_row::live_key(
+            &ToggleObjectView,
+            Some(PANEL_KEY_CONTEXT),
+            TOGGLE_VIEW_KEY,
+            window,
+        );
         let logs_hint = self.logs_hint(window, cx);
         let (kind_buttons, kind_hints) = self.kind_header(window, cx);
         let heading = panel_title::with_header_icon(

@@ -52,6 +52,7 @@ mod read;
 mod server;
 #[cfg(unix)]
 mod session;
+mod session_slots;
 pub(crate) mod setup;
 #[cfg(all(test, unix))]
 mod test_support;

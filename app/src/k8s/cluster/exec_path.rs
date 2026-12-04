@@ -12,6 +12,7 @@
 //! Unix only - the module is: a Windows GUI app already has the user's
 //! `PATH`.
 
+use crate::util::which::is_executable;
 use kube::Config;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -51,13 +52,6 @@ fn find_on(command: &str, path: &str) -> Option<PathBuf> {
     std::env::split_paths(path)
         .map(|dir| dir.join(command))
         .find(|candidate| is_executable(candidate))
-}
-
-fn is_executable(candidate: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt as _;
-    candidate
-        .metadata()
-        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(test)]

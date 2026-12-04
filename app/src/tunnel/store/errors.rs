@@ -12,12 +12,20 @@ pub enum TunnelStoreError {
     /// `create`/`update` rejected the tunnel before writing it - one entry per
     /// offending field, so a caller (the section 4.2 editor) can mark each inline.
     Invalid(Vec<TunnelFieldError>),
-    // The causes are shown through `Debug` (the editor's and connect path's messages),
-    // which dead-code analysis doesn't count as a read.
-    #[allow(dead_code)]
     Secret(keyring::Error),
-    #[allow(dead_code)]
     Io(io::Error),
+}
+
+impl std::fmt::Display for TunnelStoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound => f.write_str("the tunnel no longer exists"),
+            Self::AlreadyExists => f.write_str("a tunnel with this id already exists"),
+            Self::Invalid(_) => f.write_str("some fields are invalid"),
+            Self::Secret(error) => write!(f, "the keychain refused the secret ({error})"),
+            Self::Io(error) => write!(f, "tunnels.toml could not be read or written ({error})"),
+        }
+    }
 }
 
 /// A single invalid field on a [`TunnelConfig`] passed to

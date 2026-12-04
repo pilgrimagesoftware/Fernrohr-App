@@ -299,7 +299,8 @@ impl HelmReleasePanel {
             let is_latest = latest == Some(version);
             fetch_revision(
                 client.clone(),
-                self.key.namespace.clone(),
+                self.key.clone(),
+                version,
                 revision.secret.clone(),
                 cx.weak_entity(),
                 move |this: &mut Self, decoded, cx| {

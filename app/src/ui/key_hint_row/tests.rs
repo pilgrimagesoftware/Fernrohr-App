@@ -270,3 +270,34 @@ fn the_overflow_tooltip_lists_each_hidden_hint(cx: &mut TestAppContext) {
         "a shown hint isn't"
     );
 }
+
+/// `literal_key` `expect`s its literal to parse. This checks the two kinds of literal
+/// the call sites pass: every chord of every default binding the app registers
+/// (`util::shell::register_commands`), and the fixed keys the pickers and the
+/// Connections window show (up, down, enter). A call site passing some other literal
+/// isn't covered here.
+#[test]
+fn every_default_binding_parses() {
+    let mut registry = crate::command::CommandRegistry::new();
+    crate::util::shell::register_commands(&mut registry);
+    let mut checked = 0;
+    for command in registry.iter() {
+        // An empty binding means "unbound by default"; nothing falls back to it.
+        for chord in command
+            .default_binding
+            .split_whitespace()
+            .filter(|chord| !chord.is_empty())
+        {
+            assert!(
+                crate::util::keystroke::parse(chord).is_ok(),
+                "{}: default binding {chord:?} doesn't parse",
+                command.id
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 0, "the registry carried no bindings to check");
+    for fixed in ["up", "down", "enter"] {
+        let _ = super::literal_key(fixed);
+    }
+}

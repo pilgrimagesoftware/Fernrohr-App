@@ -231,6 +231,7 @@ impl EventsPanel {
             cx,
         );
         let table = self.sync_table(rows, window, cx);
+        crate::ui::table_fit::fit_first_rows(&mut self.initial_fit, &table, window, cx);
         table.update(cx, |table, _| {
             table
                 .delegate_mut()

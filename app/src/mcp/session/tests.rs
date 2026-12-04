@@ -68,6 +68,37 @@ fn client_names_are_cleaned() {
     assert_eq!(caller.client_name, None);
 }
 
+/// Security pass 2, S9: bidi overrides, zero-width characters, separators and
+/// private-use characters are dropped too, so a name can't render as another
+/// client's - an RLO can't reverse "tnatsissa" into "assistant", and a
+/// zero-width joiner can't make two different names look alike.
+#[test]
+fn client_names_lose_characters_that_dont_show_as_themselves() {
+    let sessions = Sessions::default();
+    let (_, caller) = sessions.open(Some("\u{202e}tnatsissa".into())).unwrap();
+    assert_eq!(
+        caller.client_name.as_deref(),
+        Some("tnatsissa"),
+        "RLO dropped"
+    );
+    let (_, caller) = sessions
+        .open(Some(
+            "assi\u{200d}stant\u{200b}\u{2028}\u{e000}\u{feff}".into(),
+        ))
+        .unwrap();
+    assert_eq!(
+        caller.client_name.as_deref(),
+        Some("assistant"),
+        "ZWJ, ZWSP, line separator, private use and BOM dropped"
+    );
+    let (_, caller) = sessions.open(Some("Клод assistant ✓".into())).unwrap();
+    assert_eq!(
+        caller.client_name.as_deref(),
+        Some("Клод assistant ✓"),
+        "letters in any script, spaces and symbols are kept"
+    );
+}
+
 /// Closing every session reports each agent once, and kills every id.
 #[test]
 fn close_all_ends_every_session() {

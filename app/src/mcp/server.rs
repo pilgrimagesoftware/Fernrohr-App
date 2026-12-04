@@ -23,7 +23,7 @@ use super::session::{SessionId, Sessions};
 use super::tools::{ToolContext, ToolRegistry};
 use crate::consts::{
     MCP_HANDSHAKE_TIMEOUT, MCP_MAX_CONNECTIONS, MCP_MAX_REPLY_BYTES, MCP_MAX_REQUEST_BYTES,
-    MCP_MAX_SESSIONS, MCP_SESSION_GRACE,
+    MCP_SESSION_GRACE,
 };
 use crate::k8s::cluster::session::{AgentId, ClientProcess, LiveAgents};
 use gpui_kit::{App, Global};
@@ -50,8 +50,8 @@ pub(super) struct ServerState {
     pub(super) context: ToolContext,
     /// The MCP sessions open now.
     pub(super) sessions: Arc<Sessions>,
-    /// How many more sessions may open: [`MCP_MAX_SESSIONS`].
-    pub(super) session_slots: Arc<Semaphore>,
+    /// The open sessions, capped in all and per launching client.
+    pub(super) session_slots: Arc<super::session_slots::SessionSlots>,
     /// How long an ended session's holds linger: [`MCP_SESSION_GRACE`] but in
     /// tests.
     pub(super) session_grace: Duration,
@@ -71,7 +71,7 @@ impl ServerState {
             owner_uid,
             context,
             sessions: Arc::default(),
-            session_slots: Arc::new(Semaphore::new(MCP_MAX_SESSIONS)),
+            session_slots: Arc::default(),
             session_grace: MCP_SESSION_GRACE,
         }
     }
@@ -402,7 +402,7 @@ async fn serve_session(
     state: &ServerState,
     connection_slot: OwnedSemaphorePermit,
 ) {
-    let Ok(session_slot) = Arc::clone(&state.session_slots).try_acquire_owned() else {
+    let Some(session_slot) = state.session_slots.try_take(client) else {
         log::warn!(target: LOG_TARGET, "refused a session: all session slots busy");
         let error = ToolError::Unavailable {
             reason: Unavailability::TooManySessions,

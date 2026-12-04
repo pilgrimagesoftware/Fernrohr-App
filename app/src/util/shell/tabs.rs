@@ -7,6 +7,7 @@
 //! module moves focus and dispatches, since the window owns the dock.
 
 use super::*;
+use crate::k8s::cluster::connection::ConnectionState;
 use crate::ui::confirm_dialog::{self, Confirmation, Severity};
 use crate::ui::confirm_text::ConfirmText;
 use crate::ui::menu::CloseWindow;
@@ -128,20 +129,38 @@ impl MainWindow {
         }
     }
 
-    /// What closing the window would end: the contexts it alone holds, the
-    /// tunnels among them, and each panel's unsaved edit. Both close routes
-    /// ask from this, so the close button and `Cmd-W` never disagree (#341).
+    /// What closing the window would end: the contexts it alone holds, by
+    /// how far they got, the tunnels among them, and each panel's unsaved
+    /// edit. Both close routes ask from this, so the close button and `Cmd-W`
+    /// never disagree (#341).
     fn closing_loss(&self, cx: &mut App) -> ClosingLoss {
+        let mut disconnecting = Vec::new();
+        let mut stopping = Vec::new();
+        let mut agent_kept = Vec::new();
+        for context_name in self.contexts_held_here_alone(cx) {
+            // An agent's hold keeps it connected: nothing ends (S7).
+            if close_agents::an_agent_holds(cx, &context_name) {
+                agent_kept.push(context_name);
+                continue;
+            }
+            match closing_effect(cx, &context_name) {
+                ClosingEffect::Disconnects => disconnecting.push(context_name),
+                ClosingEffect::StopsConnecting => stopping.push(context_name),
+                ClosingEffect::Nothing => {}
+            }
+        }
         ClosingLoss {
-            disconnecting: self.contexts_disconnecting(cx),
+            disconnecting,
+            stopping,
             tunneled: self.contexts_losing_a_tunnel(cx),
+            agent_kept,
             unsaved: self.unsaved_edits(cx),
         }
     }
 
-    /// This window's contexts that closing it disconnects: held by no other
-    /// window, as the status bar's Disconnect counts them.
-    fn contexts_disconnecting(&self, cx: &App) -> Vec<String> {
+    /// This window's contexts held by no other window, as the status bar's
+    /// Disconnect counts them: closing the window releases their last hold.
+    fn contexts_held_here_alone(&self, cx: &App) -> Vec<String> {
         let WindowMode::Workspace { contexts, .. } = &self.mode else {
             return Vec::new();
         };
@@ -168,16 +187,17 @@ impl MainWindow {
     }
 
     /// This window's contexts whose tunnel closing the window would tear
-    /// down: bound to a live forward, and held by no other window.
+    /// down: bound to a live forward, and held by no other window - whatever
+    /// the connection's state. A failed connection keeps its forward up, so
+    /// closing still stops a tunnel there (#489).
     pub(super) fn contexts_losing_a_tunnel(&self, cx: &mut App) -> Vec<String> {
-        let WindowMode::Workspace { contexts, .. } = &self.mode else {
-            return Vec::new();
-        };
-        let holders: Vec<usize> = contexts
-            .iter()
-            .map(|context_name| ClusterRegistry::window_holder_count(cx, context_name))
+        // One an agent also holds keeps its connection, and so its tunnel.
+        let held: Vec<String> = self
+            .contexts_held_here_alone(cx)
+            .into_iter()
+            .filter(|context_name| !close_agents::an_agent_holds(cx, context_name))
             .collect();
-        losing_a_tunnel(contexts, &holders, |context_name| {
+        losing_a_tunnel(held, |context_name| {
             // The window holds `context_name`, so its session exists;
             // `connection` finds it rather than making one.
             ClusterRegistry::connection(cx, context_name)
@@ -202,38 +222,75 @@ pub(super) fn held_here_alone(contexts: &[String], holders: &[usize]) -> Vec<Str
         .collect()
 }
 
-/// Of `contexts` (with `holders[i]` windows holding `contexts[i]`), the ones
-/// this window alone holds whose forward `is_live` - closing the window
-/// releases the last hold, and with it the tunnel. A context another window
-/// still holds keeps its tunnel, so it needs no warning.
+/// Of `held` (the contexts only this window holds), the ones whose forward
+/// `is_live` - closing the window releases the last hold, and with it the
+/// tunnel. A context another window still holds keeps its tunnel, so it
+/// needs no warning.
 pub(super) fn losing_a_tunnel(
-    contexts: &[String],
-    holders: &[usize],
+    held: Vec<String>,
     mut is_live: impl FnMut(&str) -> bool,
 ) -> Vec<String> {
-    held_here_alone(contexts, holders)
-        .into_iter()
+    held.into_iter()
         .filter(|context_name| is_live(context_name))
         .collect()
 }
 
+/// What releasing a context's last hold does to its connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ClosingEffect {
+    /// Connected: it disconnects.
+    Disconnects,
+    /// Connecting, or waiting for its tunnel: the attempt stops.
+    StopsConnecting,
+    /// Failed: there is no connection to end (#489). Its tunnel, if still
+    /// up, is counted on its own.
+    Nothing,
+}
+
+impl ClosingEffect {
+    pub(super) fn of(state: &ConnectionState) -> Self {
+        match state {
+            ConnectionState::Connected(_) => Self::Disconnects,
+            ConnectionState::Connecting | ConnectionState::WaitingForTunnel => {
+                Self::StopsConnecting
+            }
+            ConnectionState::Failed(_) => Self::Nothing,
+        }
+    }
+}
+
+/// [`ClosingEffect`] for `context_name`'s connection. A context with no
+/// session yet is treated as connected, so closing still asks.
+fn closing_effect(cx: &App, context_name: &str) -> ClosingEffect {
+    ClusterRegistry::existing_connection(cx, context_name)
+        .map_or(ClosingEffect::Disconnects, |connection| {
+            ClosingEffect::of(&connection.read(cx).state)
+        })
+}
+
 /// What closing a window would end; nothing means it closes without asking.
 struct ClosingLoss {
-    /// Contexts only this window holds.
+    /// Connected contexts only this window holds.
     disconnecting: Vec<String>,
-    /// Those of them whose tunnel is live - a subset of `disconnecting`.
+    /// Contexts only this window holds that are still connecting.
+    stopping: Vec<String>,
+    /// Contexts only this window holds whose tunnel is live, in any state -
+    /// a failed context's tunnel stops though nothing disconnects.
     tunneled: Vec<String>,
+    /// Contexts no other window holds but an agent does: they stay connected
+    /// (S7), and the question says so.
+    agent_kept: Vec<String>,
     /// Each unsaved edit, as `Close Group` words it.
     unsaved: Vec<ConfirmText>,
 }
 
 impl ClosingLoss {
     fn is_empty(&self) -> bool {
-        debug_assert!(
-            self.tunneled.iter().all(|c| self.disconnecting.contains(c)),
-            "a tunnel is lost only with its context"
-        );
-        self.disconnecting.is_empty() && self.unsaved.is_empty()
+        self.disconnecting.is_empty()
+            && self.stopping.is_empty()
+            && self.tunneled.is_empty()
+            && self.agent_kept.is_empty()
+            && self.unsaved.is_empty()
     }
 }
 
@@ -263,7 +320,9 @@ pub(super) fn close_requested(window: &mut Window, cx: &mut App) -> bool {
 fn open_close_window_dialog(loss: ClosingLoss, window: &mut Window, cx: &mut App) {
     let ClosingLoss {
         disconnecting,
+        stopping,
         tunneled,
+        agent_kept,
         unsaved,
     } = loss;
     let severity = if unsaved.is_empty() {
@@ -271,8 +330,15 @@ fn open_close_window_dialog(loss: ClosingLoss, window: &mut Window, cx: &mut App
     } else {
         Severity::Irreversible
     };
-    let lead = (!disconnecting.is_empty())
-        .then(|| close_window_confirmation_body(&disconnecting, &tunneled));
+    // An agent's hold can be ended here only when Enter may confirm: the
+    // second button is for a recoverable question.
+    let can_end = unsaved.is_empty() && !agent_kept.is_empty();
+    let lead = close_window_confirmation_body(&disconnecting, &stopping, &tunneled);
+    let kept = close_agents::agent_kept_sentence(&agent_kept, can_end);
+    let lead = match (lead, kept) {
+        (Some(lead), Some(kept)) => Some(lead.text(" ").append(kept)),
+        (lead, kept) => lead.or(kept),
+    };
     let body = unsaved
         .into_iter()
         .fold(lead, |body, warning| match body {
@@ -287,24 +353,60 @@ fn open_close_window_dialog(loss: ClosingLoss, window: &mut Window, cx: &mut App
         id_prefix: "close-window",
         severity,
     };
-    confirm_dialog::open(confirmation, close_window, window, cx);
+    if can_end {
+        confirm_dialog::open_with_alternate(
+            confirmation,
+            Vec::new(),
+            close_window,
+            close_agents::CLOSE_AND_END_HOLD,
+            move |window, cx| {
+                close_agents::end_agent_holds(&agent_kept, cx);
+                close_window(window, cx);
+            },
+            |_window, _cx| {},
+            window,
+            cx,
+        );
+    } else {
+        confirm_dialog::open(confirmation, close_window, window, cx);
+    }
 }
 
-/// The confirmation's body: which contexts will disconnect, and which of
-/// their tunnels stop with them.
+/// The confirmation's lead: which contexts will disconnect, which stop
+/// connecting, and which tunnels stop - each sentence only when it has a
+/// name. `None` when all three are empty.
 pub(super) fn close_window_confirmation_body(
     disconnecting: &[String],
+    stopping: &[String],
     tunneled: &[String],
-) -> ConfirmText {
-    let body = ConfirmText::new()
-        .names(disconnecting)
-        .text(" will disconnect.");
-    let lead = match tunneled {
-        [] => return body,
-        [_] => " The tunnel for ",
-        _ => " The tunnels for ",
-    };
-    body.text(lead).names(tunneled).text(" will stop.")
+) -> Option<ConfirmText> {
+    let sentences = [
+        (!disconnecting.is_empty()).then(|| {
+            ConfirmText::new()
+                .names(disconnecting)
+                .text(" will disconnect.")
+        }),
+        (!stopping.is_empty()).then(|| {
+            ConfirmText::new()
+                .names(stopping)
+                .text(" will stop connecting.")
+        }),
+        (!tunneled.is_empty()).then(|| {
+            let lead = if tunneled.len() == 1 {
+                "The tunnel for "
+            } else {
+                "The tunnels for "
+            };
+            ConfirmText::new()
+                .text(lead)
+                .names(tunneled)
+                .text(" will stop.")
+        }),
+    ];
+    sentences
+        .into_iter()
+        .flatten()
+        .reduce(|body, next| body.text(" ").append(next))
 }
 
 /// Closes `panel` in the window `window` belongs to: the title bar close

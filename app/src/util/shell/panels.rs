@@ -173,6 +173,19 @@ fn panel_key(state: &PanelState) -> Option<PanelKey> {
     })
 }
 
+/// The context at `active`, or `None` (logged) when saved state left the index past the
+/// list.
+fn active_context(contexts: &[String], active: usize) -> Option<String> {
+    let context = contexts.get(active).cloned();
+    if context.is_none() {
+        log::warn!(
+            "active context index {active} is out of range for {} held context(s)",
+            contexts.len()
+        );
+    }
+    context
+}
+
 /// The cluster context a Logs or Pod-detail panel should scope itself to: the
 /// context that published the currently selected pod ([`SelectedPod`]), when
 /// `contexts` - this window's own - includes it; [`contexts[active]`](usize)
@@ -196,13 +209,13 @@ pub(super) fn pod_scoped_context(
         target,
         NavTarget::Logs | NavTarget::PodLogs(_) | NavTarget::Pod(_)
     ) {
-        return Some(contexts[active].clone());
+        return active_context(contexts, active);
     }
     match cx
         .try_global::<SelectedPod>()
         .and_then(|selected| selected.0.as_ref())
     {
-        None => Some(contexts[active].clone()),
+        None => active_context(contexts, active),
         Some(selection) if contexts.iter().any(|held| held == &selection.context_name) => {
             Some(selection.context_name.clone())
         }

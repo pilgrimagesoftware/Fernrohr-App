@@ -7,6 +7,7 @@ use super::filters::EventFilters;
 use super::panel::EventsPanel;
 use crate::k8s::cluster::discovery::DiscoveredKind;
 use crate::ui::list_search::ListSearch;
+use crate::ui::list_sort::saved::SavedSort;
 use crate::ui::nav::NavTarget;
 use crate::ui::panel_title::PanelScope;
 use gpui_kit::base::dock::PanelView;
@@ -35,28 +36,11 @@ pub(crate) struct SavedEvents {
     pub(super) filter: Option<String>,
 }
 
-fn sort_name(sort: ColumnSort) -> &'static str {
-    match sort {
-        ColumnSort::Ascending => "ascending",
-        ColumnSort::Descending => "descending",
-        ColumnSort::Default => "default",
-    }
-}
-
-fn sort_from_name(name: &str) -> Option<ColumnSort> {
-    match name {
-        "ascending" => Some(ColumnSort::Ascending),
-        "descending" => Some(ColumnSort::Descending),
-        "default" => Some(ColumnSort::Default),
-        _ => None,
-    }
-}
-
 /// What `panel` saves.
 pub(super) fn dump(panel: &EventsPanel, cx: &App) -> Value {
     let sort = panel
         .sort(cx)
-        .map(|(column, sort)| json!({ "column": column.id(), "order": sort_name(sort) }));
+        .map(|(column, sort)| SavedSort::new(column.id(), sort).to_value());
     let filter = panel.search.dump(cx);
     crate::ui::panel_title::with_saved_scope(
         &panel.scope,
@@ -77,8 +61,8 @@ pub(super) fn dump(panel: &EventsPanel, cx: &App) -> Value {
 pub(crate) fn from_state(state: &Value) -> Option<SavedEvents> {
     let sort = match &state["sort"] {
         Value::Null => None,
-        sort => EventColumn::from_id(sort["column"].as_str()?)
-            .zip(sort_from_name(sort["order"].as_str()?)),
+        sort => SavedSort::from_value(sort)
+            .and_then(|saved| Some((EventColumn::from_id(&saved.column)?, saved.order.into()))),
     };
     Some(SavedEvents {
         context_name: state["context_name"].as_str()?.to_string(),

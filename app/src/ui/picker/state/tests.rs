@@ -83,6 +83,7 @@ async fn failed_attempt_shows_the_reason_and_stays_interactive(cx: &mut gpui_kit
                     ))
                 }),
                 connected: false,
+                _observation: None,
             });
             cx.notify();
         })

@@ -15,6 +15,7 @@
 use super::rows::{ConnectionRow, TunnelNames, rows};
 use crate::k8s::cluster::connection::ClusterConnection;
 use crate::k8s::cluster::session::ClusterRegistry;
+use crate::ui::step_index::step_index;
 use crate::ui::tunnels::TunnelsRevision;
 use gpui_kit::component::Root;
 use gpui_kit::*;
@@ -202,15 +203,14 @@ impl ConnectionsWindow {
 
     /// Moves the selection `delta` rows, within the list - the arrow keys.
     pub(super) fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.listed.is_empty() {
-            return;
-        }
         let at = self
             .selected
             .as_ref()
             .and_then(|selected| self.listed.iter().position(|c| c == selected))
-            .unwrap_or(0) as isize;
-        let next = (at + delta).clamp(0, self.listed.len() as isize - 1) as usize;
+            .unwrap_or(0);
+        let Some(next) = step_index(self.listed.len(), at, delta) else {
+            return;
+        };
         self.selected = Some(self.listed[next].clone());
         cx.notify();
     }

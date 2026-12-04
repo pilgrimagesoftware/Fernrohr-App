@@ -204,8 +204,6 @@ pub fn acquire_for_context(
         }
         TunnelKind::Ssh => {}
     }
-    let secret = store.secret(&tunnel_id)?;
-
     // Resolved before `TunnelForwards::ensure_init` so an unresolvable target (no host
     // in the kubeconfig server URL) fails here, before the registry global even exists
     // and long before any `ssh` would spawn.
@@ -215,16 +213,24 @@ pub fn acquire_for_context(
     let rt = crate::runtime::handle(cx);
     let registry = &cx.global::<TunnelForwards>().registry;
 
+    let key = ForwardKey::Ssh {
+        tunnel_id: tunnel_id.clone(),
+        host: target_host.clone(),
+        port: target_port,
+    };
+    // A second context sharing a running tunnel joins it: no port to allocate and,
+    // above all, no private key written to disk for a forward that won't use it
+    // (security pass 2, S2).
+    if let Some(handle) = registry.acquire_live(&key) {
+        return Ok(Some(handle));
+    }
     // The registry's factory closure (below) is infallible, so every fallible step -
     // allocating the local port, writing the transient identity file - happens here,
-    // before `acquire` is called, and its result is moved into the closure. `acquire`
-    // doesn't expose an "already live" peek, so this work happens even when a second
-    // context shares an already-running tunnel and the factory never runs; the
-    // resulting local address and `TransientIdentityFile` are simply dropped unused in
-    // that case (the identity file's `Drop` removes it immediately).
-    // ponytail: a secret briefly touches disk on every acquire, not just the first;
-    // add a `ForwardRegistry::contains` peek if that overhead/exposure ever matters.
+    // before `acquire` is called, and its result is moved into the closure. Another
+    // acquire can still start the same forward in between, in which case these are
+    // dropped unused (the identity file's `Drop` removes it at once).
     let local_addr = crate::util::port_allocator::free_local_addr()?;
+    let secret = store.secret(&tunnel_id)?;
     let identity_file = secret
         .as_deref()
         .map(|secret| TransientIdentityFile::write(&tunnel_id, secret))
@@ -249,11 +255,6 @@ pub fn acquire_for_context(
         backoff: RECONNECT_BACKOFF,
     };
 
-    let key = ForwardKey::Ssh {
-        tunnel_id,
-        host: target_host,
-        port: target_port,
-    };
     let handle = registry.acquire(key, || {
         TunnelForward::Ssh(SshTunnel::spawn(
             &rt,

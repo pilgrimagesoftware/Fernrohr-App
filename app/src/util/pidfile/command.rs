@@ -36,39 +36,14 @@ fn basename(program: &str) -> &str {
         .unwrap_or(program)
 }
 
-/// The command-tunnel twin of the `ssh` sweep loop: every `*.pid` file is removed,
-/// and its process group killed only while alive and when `should_kill` agrees for
-/// the recorded program.
+/// The command-tunnel twin of the `ssh` sweep loop: [`sweep_files`] over pidfiles that
+/// also record the program, which `should_kill` checks the process against.
 pub(super) fn sweep_dir(
     dir: &Path,
     spare: &[u32],
     should_kill: impl Fn(u32, &str) -> bool,
 ) -> usize {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return 0;
-    };
-    let mut swept = 0;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().is_none_or(|ext| ext != "pid") {
-            continue;
-        }
-        let recorded = read(&path);
-        if recorded
-            .as_ref()
-            .is_some_and(|(pid, _)| spare.contains(pid))
-        {
-            continue;
-        }
-        if let Some((pid, program)) = recorded {
-            if process_group_alive(pid) && should_kill(pid, &program) {
-                kill_process_group(pid);
-            }
-            swept += 1;
-        }
-        let _ = fs::remove_file(&path);
-    }
-    swept
+    sweep_files(dir, spare, read, |pid, program| should_kill(pid, program))
 }
 
 fn read(path: &Path) -> Option<(u32, String)> {

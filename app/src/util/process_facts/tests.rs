@@ -11,6 +11,12 @@ fn this_process_reports_its_parent_and_a_steady_start_time() {
     );
 }
 
+/// A malformed line reads as nothing rather than panicking.
+#[test]
+fn a_stat_line_with_its_parentheses_reversed_reads_nothing() {
+    assert_eq!(parse_stat("4242 x) (y S 77"), None);
+}
+
 #[test]
 fn a_pid_no_process_has_reads_nothing() {
     assert_eq!(read(i32::MAX as u32), None);
@@ -28,7 +34,8 @@ fn stat_fields_are_counted_after_the_command_name() {
         parse_stat(&stat),
         Some(ProcessFacts {
             parent: 77,
-            started: 123_456
+            started: 123_456,
+            name: "odd ) name".into(),
         })
     );
 }

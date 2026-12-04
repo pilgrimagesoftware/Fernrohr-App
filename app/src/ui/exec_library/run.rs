@@ -69,9 +69,14 @@ pub(crate) fn run(
     let window_handle = window.window_handle();
     cx.spawn(async move |cx| {
         crate::runtime::drain(rx, |pods| {
-            let _ = window_handle.update(cx, |_, window, cx| {
+            if let Err(error) = window_handle.update(cx, |_, window, cx| {
                 resolved(&entry, &context_name, command.clone(), pods, window, cx)
-            });
+            }) {
+                log::warn!(
+                    "the window closed before library entry {:?} could run; its pod lookup result was dropped: {error}",
+                    entry.name
+                );
+            }
         })
         .await;
     })
@@ -85,7 +90,9 @@ async fn pods_at(client: kube::Client, target: &Target, place: Place) -> Result<
             Target::Any => Err(
                 "An any-pod entry runs from a pod: use Run from Library… on the pod.".to_string(),
             ),
-            _ => pod_resolver::resolve_pods(client, target).await,
+            Target::Selector { .. } | Target::Workload { .. } => {
+                pod_resolver::resolve_pods(client, target).await
+            }
         },
         // The pod was given, not matched: if it isn't Running, say so of it.
         Place::Pod(pod) if pod_resolver::is_running(&pod) => Ok(vec![*pod]),

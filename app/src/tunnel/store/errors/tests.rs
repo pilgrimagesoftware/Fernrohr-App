@@ -129,3 +129,15 @@ fn an_option_like_jump_host_is_refused() {
         );
     }
 }
+
+#[test]
+fn store_errors_display_as_plain_sentences() {
+    assert_eq!(
+        TunnelStoreError::NotFound.to_string(),
+        "the tunnel no longer exists"
+    );
+    let io = TunnelStoreError::Io(std::io::Error::other("disk full"));
+    let text = io.to_string();
+    assert!(text.contains("disk full"), "{text}");
+    assert!(!text.contains("Error {"), "no Debug dump: {text}");
+}

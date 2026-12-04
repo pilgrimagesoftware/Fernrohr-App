@@ -117,8 +117,9 @@ fn a_plain_key_on_a_global_command_is_warned_about() {
 fn the_filter_matches_title_id_or_key() {
     let rows = rows(&registry(), &KeymapConfig::default());
     let found = |query: &str| -> Vec<&str> {
+        let query = super::normalize_query(query);
         rows.iter()
-            .filter(|row| matches(row, query))
+            .filter(|row| matches(row, &query))
             .map(|row| row.id)
             .collect()
     };
