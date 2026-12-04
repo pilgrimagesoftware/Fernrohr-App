@@ -108,10 +108,14 @@ pub(crate) fn render_bulk<T: BulkHost>(this: &mut T, cx: &mut Context<T>) -> Vec
         elements.push(super::outcome::render(
             &outcome,
             move |_, cx| {
-                let _ = panel.update(cx, |this, cx| {
+                if let Err(error) = panel.update(cx, |this, cx| {
                     *this.bulk_outcome() = None;
                     cx.notify();
-                });
+                }) {
+                    log::warn!(
+                        "the panel closed before its bulk outcome could be dismissed: {error}"
+                    );
+                }
             },
             cx,
         ));

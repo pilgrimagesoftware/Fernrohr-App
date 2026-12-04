@@ -69,9 +69,14 @@ pub(crate) fn run(
     let window_handle = window.window_handle();
     cx.spawn(async move |cx| {
         crate::runtime::drain(rx, |pods| {
-            let _ = window_handle.update(cx, |_, window, cx| {
+            if let Err(error) = window_handle.update(cx, |_, window, cx| {
                 resolved(&entry, &context_name, command.clone(), pods, window, cx)
-            });
+            }) {
+                log::warn!(
+                    "the window closed before library entry {:?} could run; its pod lookup result was dropped: {error}",
+                    entry.name
+                );
+            }
         })
         .await;
     })

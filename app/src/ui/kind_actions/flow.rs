@@ -184,10 +184,14 @@ pub(super) fn send<T, R, F>(
     let window_handle = window.window_handle();
     cx.spawn(async move |cx| {
         crate::runtime::drain(rx, |result| {
-            let _ = window_handle.update(cx, |_, window, cx| match result {
+            if let Err(error) = window_handle.update(cx, |_, window, cx| match result {
                 Ok(value) => done(value, window, cx),
                 Err(failure) => refuse(&panel, what.clone(), failure, cx),
-            });
+            }) {
+                log::warn!(
+                    "the window closed before the outcome of {what:?} could be shown; it was dropped: {error}"
+                );
+            }
         })
         .await;
     })
@@ -200,9 +204,12 @@ fn refuse<T: KindHost>(
     failure: ActionFailure,
     cx: &mut App,
 ) {
-    let _ = panel.update(cx, |this, cx| {
+    let message = format!("the refusal of {action:?} ({})", failure.message);
+    if let Err(error) = panel.update(cx, |this, cx| {
         this.show_refusal(Some(Refusal { action, failure }), cx)
-    });
+    }) {
+        log::warn!("the panel closed before {message} could be shown: {error}");
+    }
 }
 
 pub(super) fn question(
