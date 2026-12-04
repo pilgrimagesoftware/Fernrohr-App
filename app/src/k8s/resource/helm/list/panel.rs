@@ -44,6 +44,8 @@ pub struct HelmReleasesPanel {
     pub(super) namespace_picker: crate::ui::namespace_picker::NamespacePickerSlot,
     /// Built on first render, the first time there's a `Window`.
     pub(super) table: Option<Entity<TableState<HelmTableDelegate>>>,
+    /// Whether the table still fits its columns to its first rows (#234).
+    pub(super) initial_fit: crate::ui::table_fit::InitialFit,
     /// The sort to start the table with: the saved one, or the remembered or
     /// default one.
     pub(super) initial_sort: Option<(HelmColumn, ColumnSort)>,
@@ -77,6 +79,7 @@ impl HelmReleasesPanel {
             focus_handle: crate::ui::panel::focus::panel_focus_handle(cx),
             namespace_picker: Default::default(),
             table: None,
+            initial_fit: Default::default(),
             initial_sort: None,
             indicators: Default::default(),
             search: ListSearch::new(),
@@ -266,7 +269,7 @@ impl HelmReleasesPanel {
                     .col_movable(true)
                     .col_resizable(true)
             });
-            cx.subscribe_in(&table, window, |_this, table, event, window, cx| {
+            cx.subscribe_in(&table, window, |this, table, event, window, cx| {
                 match event {
                     TableEvent::SelectRow(row_ix) => table.update(cx, |table, _| {
                         table.delegate_mut().remember_selection(*row_ix)
@@ -275,9 +278,11 @@ impl HelmReleasesPanel {
                         table.update(cx, |table, _| {
                             table.delegate_mut().remember_selection(*row_ix)
                         });
-                        _this.open_selected(window, cx);
+                        this.open_selected(window, cx);
                     }
                     TableEvent::ColumnWidthsChanged(widths) => {
+                        // Sized by the user: no fit on their behalf (#234).
+                        this.initial_fit.settle();
                         table.update(cx, |table, _| table.delegate_mut().set_widths(widths))
                     }
                     _ => {}
