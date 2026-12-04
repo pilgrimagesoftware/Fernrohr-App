@@ -418,6 +418,11 @@ pub(crate) const MAX_HINT_LINES: usize = 3;
 /// `agent-mcp`: the most Pods one `delete_pods` call may name (design.md).
 pub(crate) const MCP_DELETE_PODS_MAX: usize = 10;
 
+/// Security pass 2, S6: the largest value `set_configmap_value` sets. The
+/// approval dialog shows a new value whole, so the user approves all of it;
+/// past this it couldn't be read there, so it is refused rather than cut.
+pub(crate) const MCP_CONFIGMAP_VALUE_MAX_BYTES: usize = 16 * 1024;
+
 /// `agent-mcp`: how many foreground jobs - tool work that needs GPUI state -
 /// may wait for the main thread at once before the tool handlers queueing
 /// them wait too.

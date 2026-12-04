@@ -143,7 +143,7 @@ Every action tool requires `context` (string) and `namespace` (string) except wh
 
 ### set_configmap_value
 
-Sets one key in a ConfigMap's `data`, or removes it when `value` is omitted. No other key or field changes. Removing a key that isn't there is rejected.
+Sets one key in a ConfigMap's `data`, or removes it when `value` is omitted. No other key or field changes. Removing a key that isn't there is rejected. The confirmation shows the new value whole, in a scrolling area, so a value can be at most 16 KiB. A longer one is rejected. A write in `kube-system` carries a warning line.
 
 | Parameter | Type | Required | Meaning |
 |---|---|---|---|
@@ -151,7 +151,7 @@ Sets one key in a ConfigMap's `data`, or removes it when `value` is omitted. No 
 | `namespace` | string | required | The ConfigMap's namespace. |
 | `name` | string | required | The ConfigMap's name. |
 | `key` | string | required | The key in `data` to set or remove. |
-| `value` | string | optional | The new value. Omit it, or pass null, to remove the key. |
+| `value` | string | optional | The new value, up to 16 KiB. Omit it, or pass null, to remove the key. |
 
 Returns `outcome`, `context`, `namespace`, `name`, `key` and `removed`.
 

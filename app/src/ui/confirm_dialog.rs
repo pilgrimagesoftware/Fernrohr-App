@@ -370,10 +370,14 @@ fn show(
 fn render_details(details: &[Detail], cx: &App) -> impl IntoElement {
     use gpui_kit::component::{ActiveTheme as _, v_flex};
     let muted = cx.theme().muted_foreground;
+    // Bounded and scrolling: a long value (an agent's ConfigMap write) is
+    // shown whole, so all of it can be read, without pushing the buttons off.
     v_flex()
         .id("confirm-details")
         .mt_2()
         .gap_1()
+        .max_h(px(240.))
+        .overflow_y_scroll()
         .children(details.iter().map(|detail| {
             h_flex()
                 .gap_3()
