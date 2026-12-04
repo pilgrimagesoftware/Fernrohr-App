@@ -129,6 +129,13 @@ releases list and the events browser cut off long values the same way.
   deleted row stays for the flash, then goes. The first list, a reconnect's
   relist, and a change that leaves every column the same don't flash. The
   Pods list and the events browser flash the same way.
+- **Column widths.** A list opens with each column fitted to its first rows,
+  header included. After that, widths stay as they are while rows change, so a
+  column you resized keeps its width. Press <kbd>=</kbd> (**Fit Columns to
+  Contents**, also in the View menu) to fit every column to the rows shown now,
+  or double-click a column's divider to fit that column alone. A panel restored
+  with a layout keeps the widths it was saved with. The Pods list and the Helm
+  releases list open fitted the same way.
 - **Resize and reorder.** Drag a column boundary to resize it, or drag a header
   to move it.
 - **Move the selection.** <kbd>↓</kbd> on a list with no selection picks the
