@@ -93,6 +93,13 @@ pub struct LogsPanel {
     pub(super) previous: bool,
     pub(super) scroll_handle: UniformListScrollHandle,
     pub(super) focus_handle: FocusHandle,
+    /// The lines' search (#495), read by the line list as it draws.
+    pub(super) search: Entity<super::search::LogSearch>,
+    /// The search field, built the first time a window draws the panel.
+    pub(super) search_input: Option<Entity<gpui_kit::component::input::InputState>>,
+    /// How many rows the line list was last given - with the list's measured
+    /// height, where in it a scroll offset lands (`search_bar::top_row`).
+    pub(super) listed_rows: std::cell::Cell<usize>,
 }
 
 impl LogsPanel {
@@ -156,6 +163,9 @@ impl LogsPanel {
             previous: false,
             scroll_handle: UniformListScrollHandle::default(),
             focus_handle: crate::ui::panel::focus::panel_focus_handle(cx),
+            search: cx.new(|_| super::search::LogSearch::new()),
+            search_input: None,
+            listed_rows: std::cell::Cell::new(0),
         };
         this.sync(cx);
         this
