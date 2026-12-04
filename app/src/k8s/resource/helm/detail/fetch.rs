@@ -26,28 +26,32 @@ pub(crate) enum Fetched {
 /// A fetched revision: its detail, and its notes.
 pub(crate) type Decoded = Result<(RevisionDetail, SecretValue), String>;
 
-/// Fetches Secret `secret` in `namespace` and decodes it off the UI thread,
+/// Fetches revision `version` of `release` - Secret `secret` - and decodes it off the UI thread,
 /// then hands the result to `done` on `panel` - a weak handle, so a closed
 /// panel drops it.
 pub(crate) fn fetch_revision<T: 'static>(
     client: Client,
-    namespace: String,
+    release: crate::k8s::resource::helm::table::ReleaseKey,
+    version: u32,
     secret: String,
     panel: WeakEntity<T>,
     done: impl FnOnce(&mut T, Decoded, &mut gpui_kit::Context<T>) + 'static,
     cx: &mut App,
 ) {
     let rx = crate::runtime::spawn_stream(cx, 1, move |tx| async move {
-        let api: Api<Secret> = Api::namespaced(client, &namespace);
+        let api: Api<Secret> = Api::namespaced(client, &release.namespace);
         let decoded = match api.get(&secret).await {
             Ok(secret) => tokio::task::spawn_blocking(move || decode(&secret))
                 .await
                 .unwrap_or_else(|_| Err("the revision couldn't be read".to_string())),
             Err(kube::Error::Api(status)) if !status.message.is_empty() => Err(status.message),
             Err(error) => {
+                // Names the release, never the Secret or the request.
                 log::warn!(
-                    "fetching the Helm revision secret {secret} failed: {}",
-                    crate::k8s::error::detail(&error)
+                    "fetching revision {version} of Helm release {}/{} failed: {}",
+                    release.namespace,
+                    release.name,
+                    crate::k8s::error::kind(&error)
                 );
                 Err("the revision couldn't be fetched".to_string())
             }

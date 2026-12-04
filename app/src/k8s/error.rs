@@ -19,6 +19,23 @@
 use crate::consts::{CREDENTIAL_PLUGIN_STDERR_LIMIT, ERROR_SOURCE_DEPTH_LIMIT};
 use kube::client::AuthError;
 
+/// What kind of failure `error` is - its variant, and the HTTP status for an
+/// API error - with nothing from the request or the response body. For a log
+/// line about a request whose target must not be logged (a Helm revision's
+/// Secret, say), where [`detail`] would carry the URL and the server's message.
+pub(crate) fn kind(error: &kube::Error) -> String {
+    match error {
+        kube::Error::Api(status) => format!("API error (HTTP {})", status.code),
+        kube::Error::Auth(_) => "authentication failed".into(),
+        kube::Error::HyperError(_) | kube::Error::Service(_) => {
+            "the request failed in transit".into()
+        }
+        kube::Error::SerdeError(_) => "the response couldn't be parsed".into(),
+        // kube's error enum is foreign and grows; the rest are rare here.
+        _ => "the request failed".into(),
+    }
+}
+
 /// The message half of a failure report: what a panel shows by default.
 pub(crate) fn describe(error: &kube::Error) -> String {
     if let Some(failure) = credential_plugin_failure(error) {
@@ -112,7 +129,7 @@ fn plugin_failure(error: &AuthError) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{describe, describe_any, detail, detail_any};
+    use super::{describe, describe_any, detail, detail_any, kind};
     use kube::core::response::Status;
 
     fn api_error(reason: &str, message: &str, code: u16) -> kube::Error {
@@ -122,6 +139,22 @@ mod tests {
             code,
             ..Default::default()
         }))
+    }
+
+    /// `kind` says what failed without anything from the request or the
+    /// server's message - a log line about a Secret's fetch can't leak its name.
+    #[test]
+    fn kind_names_the_failure_without_the_message() {
+        let error = api_error(
+            "NotFound",
+            r#"secrets "sh.helm.release.v1.web.v3" not found"#,
+            404,
+        );
+        assert_eq!(kind(&error), "API error (HTTP 404)");
+        assert_eq!(
+            kind(&kube::Error::LinesCodecMaxLineLengthExceeded),
+            "the request failed"
+        );
     }
 
     #[test]

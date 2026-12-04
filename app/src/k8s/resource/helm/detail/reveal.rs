@@ -63,6 +63,7 @@ impl HelmReleasePanel {
             return;
         };
         let (client, namespace, tab) = (client.clone(), self.key.namespace.clone(), self.tab);
+        let release_name = self.key.name.clone();
         self.revealed = Some(Revealed {
             tab,
             version,
@@ -75,10 +76,10 @@ impl HelmReleasePanel {
                     .await
                     .unwrap_or_else(|_| Err("the revision couldn't be read".to_string())),
                 Err(error) => {
+                    // Names the release, never the Secret or the request.
                     log::warn!(
-                        "fetching the Helm revision secret {} failed: {}",
-                        revision.secret,
-                        crate::k8s::error::detail(&error)
+                        "fetching revision {version} of Helm release {namespace}/{release_name} failed: {}",
+                        crate::k8s::error::kind(&error)
                     );
                     Err("the revision couldn't be fetched".to_string())
                 }
