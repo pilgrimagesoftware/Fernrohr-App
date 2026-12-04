@@ -14,6 +14,7 @@ use super::store::ExecLibraryStore;
 use crate::config::exec_library::Entry;
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::cluster::session::ClusterRegistry;
+use crate::ui::step_index::step_index;
 use gpui_kit::component::Root;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
@@ -180,12 +181,10 @@ impl LibraryWindow {
 
     /// Moves the highlight `delta` rows, within the list.
     pub(super) fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let count = self.visible.len();
-        if count == 0 {
+        let Some(next) = step_index(self.visible.len(), self.selected, delta) else {
             return;
-        }
-        let next = (self.selected as isize + delta).clamp(0, count as isize - 1);
-        self.selected = next as usize;
+        };
+        self.selected = next;
         cx.notify();
     }
 

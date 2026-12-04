@@ -164,11 +164,29 @@ pub(crate) fn kill_live_forwards_except(spare: &[u32]) -> usize {
         + command::sweep_dir(&command::pid_dir(), spare, command::looks_like_live)
 }
 
-/// Shared sweep loop behind [`sweep_stale`] and [`kill_live_forwards`]: every `*.pid`
-/// file in `dir` is removed unconditionally (stale either way, once sweept), but its
-/// process group is only killed when `should_kill` - the caller's parent/cmdline
-/// check - agrees, and only while it's still alive.
+/// The `ssh` sweep loop: [`sweep_files`] over pidfiles that hold only a pid.
 fn sweep_dir(dir: &Path, spare: &[u32], should_kill: impl Fn(u32) -> bool) -> usize {
+    sweep_files(
+        dir,
+        spare,
+        |path| read_pid(path).map(|pid| (pid, ())),
+        |pid, ()| should_kill(pid),
+    )
+}
+
+/// Shared sweep loop behind [`sweep_stale`], [`kill_live_forwards`] and the command
+/// tunnels' twin: every `*.pid` file in `dir` is removed unconditionally (stale
+/// either way, once swept) - except one whose pid is in `spare` - but its process
+/// group is only killed when `should_kill` - the caller's parent/cmdline check on
+/// the `(pid, recorded)` that `read` parsed - agrees, and only while it's still
+/// alive. A file `read` can't parse is removed without being counted. Returns the
+/// number of pidfiles that named a pid.
+fn sweep_files<T>(
+    dir: &Path,
+    spare: &[u32],
+    read: impl Fn(&Path) -> Option<(u32, T)>,
+    should_kill: impl Fn(u32, &T) -> bool,
+) -> usize {
     let Ok(entries) = fs::read_dir(dir) else {
         return 0;
     };
@@ -179,12 +197,15 @@ fn sweep_dir(dir: &Path, spare: &[u32], should_kill: impl Fn(u32) -> bool) -> us
         if path.extension().is_none_or(|ext| ext != "pid") {
             continue;
         }
-        let pid = read_pid(&path);
-        if pid.is_some_and(|pid| spare.contains(&pid)) {
+        let recorded = read(&path);
+        if recorded
+            .as_ref()
+            .is_some_and(|(pid, _)| spare.contains(pid))
+        {
             continue;
         }
-        if let Some(pid) = pid {
-            if process_group_alive(pid) && should_kill(pid) {
+        if let Some((pid, recorded)) = recorded {
+            if process_group_alive(pid) && should_kill(pid, &recorded) {
                 kill_process_group(pid);
             }
             swept += 1;
