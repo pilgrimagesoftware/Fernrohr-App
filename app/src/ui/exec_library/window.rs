@@ -113,6 +113,10 @@ pub(crate) struct LibraryWindow {
     pub(super) filter: Entity<InputState>,
     /// The highlighted row, among the filtered entries.
     pub(super) selected: usize,
+    /// The entries the filter leaves, in library order. Rebuilt by
+    /// [`Self::refresh_entries`] when the filter text or the store changes, so
+    /// a frame or a keystroke doesn't re-filter the whole library.
+    visible: Vec<Entry>,
     pub(crate) list_focus: FocusHandle,
     pub(super) focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -125,30 +129,34 @@ impl LibraryWindow {
             cx.subscribe_in(&filter, window, |this: &mut Self, _, event, _, cx| {
                 if let InputEvent::Change = event {
                     this.selected = 0;
+                    this.refresh_entries(cx);
                     cx.notify();
                 }
             }),
             cx.observe_global::<ExecLibraryStore>(|this, cx| {
-                let count = this.entries(cx).len();
-                this.selected = this.selected.min(count.saturating_sub(1));
+                this.refresh_entries(cx);
+                this.selected = this.selected.min(this.visible.len().saturating_sub(1));
                 cx.notify();
             }),
         ];
-        Self {
+        let mut this = Self {
             opener,
             filter,
             selected: 0,
+            visible: Vec::new(),
             list_focus: cx.focus_handle().tab_stop(true),
             focus_handle: cx.focus_handle(),
             _subscriptions: subscriptions,
-        }
+        };
+        this.refresh_entries(cx);
+        this
     }
 
-    /// The entries the filter leaves, in library order: a name, command or
-    /// scope containing the filter's text, ignoring case.
-    pub(super) fn entries(&self, cx: &App) -> Vec<Entry> {
+    /// Rebuilds [`Self::visible`]: the entries whose name, command or scope
+    /// contains the filter's text, ignoring case, in library order.
+    fn refresh_entries(&mut self, cx: &App) {
         let filter = self.filter.read(cx).value().trim().to_lowercase();
-        ExecLibraryStore::get(cx)
+        self.visible = ExecLibraryStore::get(cx)
             .entries
             .iter()
             .filter(|entry| {
@@ -158,16 +166,21 @@ impl LibraryWindow {
                         .any(|text| text.to_lowercase().contains(&filter))
             })
             .cloned()
-            .collect()
+            .collect();
     }
 
-    pub(super) fn selected_entry(&self, cx: &App) -> Option<Entry> {
-        self.entries(cx).get(self.selected).cloned()
+    /// The entries the filter leaves, in library order.
+    pub(super) fn entries(&self) -> &[Entry] {
+        &self.visible
+    }
+
+    pub(super) fn selected_entry(&self) -> Option<Entry> {
+        self.visible.get(self.selected).cloned()
     }
 
     /// Moves the highlight `delta` rows, within the list.
     pub(super) fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let count = self.entries(cx).len();
+        let count = self.visible.len();
         if count == 0 {
             return;
         }
@@ -179,7 +192,7 @@ impl LibraryWindow {
     /// Runs the highlighted entry: in the opener's context, or - with none -
     /// the connected context the user picks.
     pub(super) fn run_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(entry) = self.selected_entry(cx) else {
+        let Some(entry) = self.selected_entry() else {
             return;
         };
         run_in_context(entry, self.opener.clone(), window, cx);
@@ -187,12 +200,12 @@ impl LibraryWindow {
 
     /// Duplicates the highlighted entry and highlights the copy.
     pub(super) fn duplicate_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(entry) = self.selected_entry(cx) else {
+        let Some(entry) = self.selected_entry() else {
             return;
         };
         match ExecLibraryStore::update(cx, |library| library.duplicate(&entry.name)) {
             Ok(copy) => {
-                if let Some(index) = self.entries(cx).iter().position(|e| e.name == copy) {
+                if let Some(index) = self.visible.iter().position(|e| e.name == copy) {
                     self.selected = index;
                 }
                 cx.notify();
@@ -205,7 +218,7 @@ impl LibraryWindow {
     /// confirmation opens on Cancel.
     pub(super) fn delete_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::ui::confirm_dialog::{self, Confirmation, Severity};
-        let Some(entry) = self.selected_entry(cx) else {
+        let Some(entry) = self.selected_entry() else {
             return;
         };
         let name = entry.name.clone();

@@ -169,7 +169,7 @@ impl ShortcutsSection {
         ) else {
             return Vec::new();
         };
-        let query = self.filter.read(cx).value().to_string();
+        let query = rows::normalize_query(&self.filter.read(cx).value());
         rows::rows(registry, live.config())
             .into_iter()
             .filter(|row| rows::matches(row, &query))
