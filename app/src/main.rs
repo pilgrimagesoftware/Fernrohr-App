@@ -53,6 +53,8 @@ fn main() {
     helm_cli::sweep_stale_kubeconfigs();
     // And an ssh tunnel's private key, written for `ssh -i` (security pass 2, S2).
     tunnel::ssh::sweep_stale_keys();
+    // And the scrubbed log copy a browser report asked the reporter to attach.
+    ui::report_issue::sweep_stale_log_copies();
 
     // Not under `cfg(test)`: `main` is never the test entry point. Every other
     // invocation returned above, so only the real app writes the log.

@@ -64,8 +64,12 @@ impl ReportIssueWindow {
                 .clone()
                 .unwrap_or_else(|| LogSection::Path(log_path(cx)))
         });
-        // The browser page can't carry the log's text, only where it is.
-        let browser_log = log.as_ref().map(|_| LogSection::Path(log_path(cx)));
+        // The browser page can't carry the log's text, only where it is: the
+        // scrubbed copy of what was shown, or the log itself if it couldn't be
+        // read, which the window said.
+        let browser_log = log
+            .as_ref()
+            .map(|_| LogSection::Path(self.scrubbed_copy.clone().unwrap_or_else(|| log_path(cx))));
         let browser_body = issue_body(&description, &shots, browser_log.as_ref(), &diagnostics);
         let browser_url = github_issue_url(&subject, &browser_body, kind);
 

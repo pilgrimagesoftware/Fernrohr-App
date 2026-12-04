@@ -199,8 +199,9 @@ fn log_option(
                 }),
         )
         .child(muted(
-            "Attaches the end of the log, shown below once checked. Logs can include context \
-             names, hosts and paths."
+            "Attaches the end of the log, shown below once checked, to a public GitHub issue. \
+             Credentials are removed, and context, cluster, user and host names are replaced \
+             with placeholders such as context-1. Check the preview for anything else."
                 .into(),
         ))
         .children(preview)
