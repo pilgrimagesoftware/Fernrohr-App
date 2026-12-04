@@ -44,7 +44,7 @@ fn storage(capacity: Option<&BTreeMap<String, Quantity>>) -> Cell {
 }
 
 /// Access modes abbreviated as `kubectl` prints them: `RWO,ROX`.
-fn access_modes(modes: Option<&Vec<String>>) -> Cell {
+fn access_modes(modes: Option<&[String]>) -> Cell {
     let abbreviated: Vec<&str> = modes
         .into_iter()
         .flatten()
@@ -81,7 +81,7 @@ pub(super) static PERSISTENT_VOLUME_CLAIM: KindColumns = KindColumns {
                         .unwrap_or_default(),
                 ),
                 storage(status.and_then(|status| status.capacity.as_ref())),
-                access_modes(status.and_then(|status| status.access_modes.as_ref())),
+                access_modes(status.and_then(|status| status.access_modes.as_deref())),
                 Cell::text(
                     spec.and_then(|spec| spec.storage_class_name.clone())
                         .unwrap_or_default(),
@@ -121,7 +121,7 @@ pub(super) static PERSISTENT_VOLUME: KindColumns = KindColumns {
                 .unwrap_or_default();
             vec![
                 storage(spec.and_then(|spec| spec.capacity.as_ref())),
-                access_modes(spec.and_then(|spec| spec.access_modes.as_ref())),
+                access_modes(spec.and_then(|spec| spec.access_modes.as_deref())),
                 Cell::text(
                     spec.and_then(|spec| spec.persistent_volume_reclaim_policy.clone())
                         .unwrap_or_default(),
@@ -274,7 +274,7 @@ fn role_text(role: &RoleRef) -> Cell {
 
 /// Each subject as `kind name` (`ServiceAccount ns/name` for one with a
 /// namespace), comma-separated.
-fn subjects_text(subjects: Option<&Vec<Subject>>) -> Cell {
+fn subjects_text(subjects: Option<&[Subject]>) -> Cell {
     let subjects: Vec<String> = subjects
         .into_iter()
         .flatten()
@@ -294,7 +294,7 @@ pub(super) static ROLE_BINDING: KindColumns = KindColumns {
         typed_cells::<RoleBinding>(object, |binding| {
             vec![
                 role_text(&binding.role_ref),
-                subjects_text(binding.subjects.as_ref()),
+                subjects_text(binding.subjects.as_deref()),
             ]
         })
     },
@@ -306,7 +306,7 @@ pub(super) static CLUSTER_ROLE_BINDING: KindColumns = KindColumns {
         typed_cells::<ClusterRoleBinding>(object, |binding| {
             vec![
                 role_text(&binding.role_ref),
-                subjects_text(binding.subjects.as_ref()),
+                subjects_text(binding.subjects.as_deref()),
             ]
         })
     },

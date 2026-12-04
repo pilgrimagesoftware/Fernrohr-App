@@ -299,9 +299,9 @@ impl StatusBarView {
     }
 
     fn any_unhealthy(&self, cx: &App) -> bool {
-        self.items(cx)
+        self.context_names
             .iter()
-            .any(|item| item.health != ContextHealth::Connected)
+            .any(|name| ClusterRegistry::health(cx, name) != ContextHealth::Connected)
     }
 
     /// One item per context this window uses, any awaiting the user's confirmation

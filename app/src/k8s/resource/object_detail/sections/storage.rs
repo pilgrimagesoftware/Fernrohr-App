@@ -45,7 +45,7 @@ fn storage_class(fields: &mut Vec<ObjectField>, class: Option<&str>) {
     }
 }
 
-fn access_modes(fields: &mut Vec<ObjectField>, modes: Option<&Vec<String>>) {
+fn access_modes(fields: &mut Vec<ObjectField>, modes: Option<&[String]>) {
     if let Some(modes) = modes.filter(|modes| !modes.is_empty()) {
         fields.push(ObjectField::text("Access Modes", modes.join(", ")));
     }
@@ -83,7 +83,7 @@ pub(super) fn claim(claim: &PersistentVolumeClaim) -> Vec<ObjectSection> {
     }
     access_modes(
         &mut fields,
-        spec.and_then(|spec| spec.access_modes.as_ref()),
+        spec.and_then(|spec| spec.access_modes.as_deref()),
     );
     if let Some(mode) = non_empty(spec.and_then(|spec| spec.volume_mode.as_deref())) {
         fields.push(ObjectField::text("Volume Mode", mode));
@@ -136,7 +136,7 @@ pub(super) fn volume(volume: &PersistentVolume) -> Vec<ObjectSection> {
     }
     access_modes(
         &mut fields,
-        spec.and_then(|spec| spec.access_modes.as_ref()),
+        spec.and_then(|spec| spec.access_modes.as_deref()),
     );
     if let Some(policy) =
         non_empty(spec.and_then(|spec| spec.persistent_volume_reclaim_policy.as_deref()))

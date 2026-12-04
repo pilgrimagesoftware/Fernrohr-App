@@ -269,7 +269,7 @@ fn host_url(scheme: &str, host: &str, path: &str) -> Option<String> {
         .then(|| url.to_string())
 }
 
-fn endpoint_ports(ports: Option<&Vec<EndpointPort>>) -> Vec<String> {
+fn endpoint_ports(ports: Option<&[EndpointPort]>) -> Vec<String> {
     ports
         .into_iter()
         .flatten()
@@ -302,7 +302,7 @@ pub(super) fn endpoints(endpoints: &Endpoints, namespace: &str) -> Vec<ObjectSec
                     .and_then(|reference| target(reference, namespace)),
             );
         }
-        ports.extend(endpoint_ports(subset.ports.as_ref()));
+        ports.extend(endpoint_ports(subset.ports.as_deref()));
     }
     lines(&mut fields, "Addresses", addresses);
     lines(&mut fields, "Ports", unique(ports));
