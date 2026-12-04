@@ -298,9 +298,12 @@ jobs:
         if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          # Through the environment, not interpolated into the script: a
+          # dispatch input is free text.
+          TAG: ${{ inputs.tag }}
         run: |
           shopt -s nullglob
-          gh release upload "${{ inputs.tag }}" \
+          gh release upload "$TAG" \
             target/${{ matrix.target }}/release/*.dmg \
             target/${{ matrix.target }}/release/*.AppImage \
             target/${{ matrix.target }}/release/*.deb \
@@ -354,6 +357,7 @@ jobs:
         if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
-          gh release upload "${{ inputs.tag }}" packages/SHA256SUMS \
-            --repo "${{ github.repository }}" --clobber
+          gh release upload "$TAG" packages/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --clobber
