@@ -227,19 +227,29 @@ async fn load_layout(input: LoadLayoutInput, tools: ToolContext) -> ToolResult {
     if let LoadMode::Replace = mode {
         approve(&tools.approvals, ApprovalRequest::replace_layout(&name)).await?;
     }
-    let loaded = tools
+    let agent = tools.caller.as_ref().map(|caller| caller.agent);
+    // A placeholder names a context the window isn't connected to; only one
+    // the caller may already use is named, the rest only counted (S11).
+    let (named, unnamed) = tools
         .foreground
-        .run(move |cx| shell::load_layout(layout, mode, cx))
+        .run(move |cx| {
+            let loaded = shell::load_layout(layout, mode, cx)?;
+            let (named, unnamed): (Vec<String>, Vec<String>) = loaded
+                .placeholder_contexts
+                .into_iter()
+                .partition(|context| accessible(cx, context, agent));
+            Some((named, unnamed.len()))
+        })
         .await?
         .ok_or(ToolError::UiUnavailable)?;
-    let placeholders: Vec<Value> = loaded
-        .placeholder_contexts
+    let placeholders: Vec<Value> = named
         .into_iter()
         .map(|context| json!({"context": context}))
         .collect();
     Ok(ToolOutput::new(object(json!({
         "name": name,
         "placeholders": placeholders,
+        "unnamed_placeholders": unnamed,
     }))))
 }
 

@@ -113,7 +113,7 @@ Loads a saved layout into the frontmost Fernrohr window, as the Load Layout comm
 | `name` | string | required | The saved layout's name, as `list_layouts` gives it. Case doesn't matter. |
 | `mode` | string | required | `replace` swaps the window's arrangement for the layout's, closing the panels open now, so Fernrohr asks you first. `add` opens the layout's panels beside the ones already open, without asking. |
 
-Returns `name` and `placeholders`: a list of objects with the `context` each placeholder stands for.
+Returns `name`, `placeholders` and `unnamed_placeholders`. `placeholders` is a list of objects with the `context` each placeholder stands for, for contexts the agent can already use. `unnamed_placeholders` counts the rest, without naming them.
 
 ### connect_context
 

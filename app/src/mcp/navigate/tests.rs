@@ -253,7 +253,10 @@ async fn load_layout_restores_a_missing_context_panel_as_a_reported_placeholder(
     );
 
     assert_eq!(loaded["name"], json!("Triage"));
-    assert_eq!(loaded["placeholders"], json!([{"context": "prod"}]));
+    // `prod` is a placeholder, but nothing lets this caller use it, so it is
+    // counted, not named (security pass 2, S11).
+    assert_eq!(loaded["placeholders"], json!([]));
+    assert_eq!(loaded["unnamed_placeholders"], json!(1));
     let names: Vec<&str> = cx.update(|cx| {
         dev.read(cx)
             .test_dock_views(cx)
@@ -314,6 +317,7 @@ async fn load_layout_replace_swaps_the_arrangement(cx: &mut TestAppContext) {
 
     assert_eq!(user.asked()[0].asking, Asking::ReplaceLayout);
     assert_eq!(loaded["placeholders"], json!([]));
+    assert_eq!(loaded["unnamed_placeholders"], json!(0));
     assert_eq!(open_targets(cx, &dev), vec![NavTarget::pods()]);
 }
 

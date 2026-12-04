@@ -81,10 +81,9 @@ async fn an_agent_lists_and_loads_a_saved_layout_without_connecting_anything(
         .call(cx, "load_layout", json!({"name": "triage", "mode": "add"}))
         .await;
     assert_eq!(content(&loaded)["name"], "Triage");
-    assert_eq!(
-        content(&loaded)["placeholders"],
-        json!([{"context": "prod"}])
-    );
+    // An agent can't use `prod`: its placeholder is counted, not named (S11).
+    assert_eq!(content(&loaded)["placeholders"], json!([]));
+    assert_eq!(content(&loaded)["unnamed_placeholders"], json!(1));
     assert!(
         cx.update(|cx| ClusterRegistry::existing_connection(cx, "prod"))
             .is_none(),
