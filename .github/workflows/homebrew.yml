@@ -1,0 +1,97 @@
+name: Homebrew
+
+# Writes a released version and its DMG's checksum into the Homebrew tap's
+# `Casks/fernrohr.rb`, rendered from packaging/homebrew/fernrohr.rb.in. Needs
+# the `pilgrimagesoftware/homebrew-tap` repo and the PSW CI GitHub App
+# installed on it with contents: write.
+#
+# release.yml calls it once the packages and SHA256SUMS are attached. It can
+# also be dispatched for an existing release, e.g. one whose packaging had to be
+# re-run: it reads the checksum from the release's published SHA256SUMS, so it
+# needs nothing from the run that built the packages.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Released tag to point the cask at, e.g. v0.1.0"
+        required: true
+        type: string
+    secrets:
+      PSW_CI_APP_ID:
+        required: true
+      PSW_CI_PRIVATE_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Released tag to point the cask at, e.g. v0.1.0"
+        required: true
+        type: string
+
+# Reading the release and the checked-out template only; the tap is written
+# with the GitHub App's token, not this one.
+permissions:
+  contents: read
+
+jobs:
+  cask:
+    name: Update cask
+    runs-on: ubuntu-latest
+    steps:
+      # A dispatch input is free text: check it is a release tag before it
+      # reaches checkout, the release download or the tap's commit message.
+      - name: Validate tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::'$TAG' is not a release tag like v1.2.3"; exit 1; }
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Tap token
+        id: token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.PSW_CI_APP_ID }}
+          private-key: ${{ secrets.PSW_CI_PRIVATE_KEY }}
+          owner: pilgrimagesoftware
+          repositories: homebrew-tap
+
+      - name: Render the cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+          sha=$(awk -v f="Fernrohr_${version}_aarch64.dmg" '$2 == f { print $1 }' SHA256SUMS)
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]] \
+            || { echo "::error::no checksum for Fernrohr_${version}_aarch64.dmg in SHA256SUMS"; exit 1; }
+          mkdir -p tap/Casks
+          sed -e "s/@VERSION@/$version/" -e "s/@SHA256@/$sha/" \
+            packaging/homebrew/fernrohr.rb.in > tap/Casks/fernrohr.rb
+          cat tap/Casks/fernrohr.rb
+
+      - name: Push to the tap
+        env:
+          TOKEN: ${{ steps.token.outputs.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          git clone "https://x-access-token:${TOKEN}@github.com/pilgrimagesoftware/homebrew-tap.git" tap-repo
+          mkdir -p tap-repo/Casks
+          cp tap/Casks/fernrohr.rb tap-repo/Casks/fernrohr.rb
+          cd tap-repo
+          git config user.name "psw-ci[bot]"
+          git config user.email "psw-ci[bot]@users.noreply.github.com"
+          git add Casks/fernrohr.rb
+          git diff --cached --quiet && { echo "cask already current"; exit 0; }
+          git commit -m "chore(fernrohr): update to ${TAG#v}"
+          git push
