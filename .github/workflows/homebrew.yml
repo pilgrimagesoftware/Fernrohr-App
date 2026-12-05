@@ -62,6 +62,8 @@ jobs:
           private-key: ${{ secrets.PSW_CI_PRIVATE_KEY }}
           owner: pilgrimagesoftware
           repositories: homebrew-tap
+          # Only what pushing the cask needs, not every permission the App has.
+          permission-contents: write
 
       - name: Render the cask
         env:
