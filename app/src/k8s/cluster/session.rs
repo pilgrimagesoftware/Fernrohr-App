@@ -22,6 +22,7 @@ mod live_agents;
 mod pause_resume;
 mod pods_scope;
 mod pods_watch;
+mod reauth;
 mod reconnect;
 mod registry;
 #[cfg(test)]

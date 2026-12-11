@@ -61,10 +61,14 @@ impl ClusterRegistry {
     /// refreshed client; a failed one leaves the watch paused - closing every subscribed
     /// panel is still what releases it (`unsubscribe_pods`, already unconditional on
     /// health/auth state).
+    ///
+    /// A refresh that fails, or outlasts `REAUTH_NOTIFY_AFTER`, raises a
+    /// desktop notification ([`Self::watch_refresh`], `desktop-notifications`).
     pub(crate) fn handle_unauthorized(cx: &mut App, context_name: &str) {
         if !cx.global::<Self>().sessions.contains_key(context_name) {
             return;
         }
+        let was_active = crate::notify::app_is_active(cx);
         Self::apply_health_transition(
             cx,
             context_name,
@@ -83,23 +87,13 @@ impl ClusterRegistry {
             crate::k8s::cluster::connection::connect_and_probe(config_result, forward_wait, tx)
                 .await;
         });
-        let context_name = context_name.to_string();
-        cx.spawn(async move |cx| {
-            crate::runtime::drain(rx, move |state| {
-                if let ConnectionState::Connected(client) = state {
-                    let context_name = context_name.clone();
-                    cx.update(move |cx| Self::refresh_client(cx, &context_name, client));
-                }
-            })
-            .await;
-        })
-        .detach();
+        Self::watch_refresh(cx, context_name.to_string(), rx, was_active);
     }
 
     /// A credential refresh succeeded for `context_name`: record the new client and
     /// resume through the same pause/resume path section 7.2 established, restarting
     /// the watch from it.
-    fn refresh_client(cx: &mut App, context_name: &str, client: Client) {
+    pub(super) fn refresh_client(cx: &mut App, context_name: &str, client: Client) {
         if !cx.global::<Self>().sessions.contains_key(context_name) {
             return;
         }
@@ -109,6 +103,7 @@ impl ClusterRegistry {
             .unwrap()
             .client = Some(client);
         Self::apply_health_transition(cx, context_name, HealthTransition::Resume);
+        Self::forget_sign_in(cx, context_name);
     }
 
     /// Unsubscribes a panel from `context_name`'s shared Pods watch, tearing it down on

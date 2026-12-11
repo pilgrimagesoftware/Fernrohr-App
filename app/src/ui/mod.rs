@@ -12,6 +12,7 @@ pub mod confirm_dialog;
 pub mod confirm_text;
 pub(crate) mod connections;
 pub mod copy;
+pub mod desktop_notifications;
 pub mod detail;
 pub(crate) mod exec_library;
 pub mod forward_indicator;

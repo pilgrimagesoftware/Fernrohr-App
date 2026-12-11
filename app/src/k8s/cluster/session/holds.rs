@@ -63,7 +63,7 @@ impl ClusterRegistry {
             session.holders.remove(&holder) && session.holders.is_empty()
         };
         if should_remove {
-            cx.global_mut::<Self>().sessions.remove(context_name);
+            Self::drop_session(cx, context_name);
         }
     }
 
@@ -165,11 +165,18 @@ impl ClusterRegistry {
     /// agents still hold.
     pub fn release_all(cx: &mut App, context_name: &str) {
         if cx.has_global::<Self>() {
-            cx.global_mut::<Self>().sessions.remove(context_name);
+            Self::drop_session(cx, context_name);
         }
         // A Disconnect revokes every agent's allowance on it too (security
         // pass 2, S4).
         LiveAgents::forget_context(cx, context_name);
+    }
+
+    /// Drops `context_name`'s session, and with it any notification that it
+    /// needs a sign-in (`desktop-notifications`).
+    fn drop_session(cx: &mut App, context_name: &str) {
+        cx.global_mut::<Self>().sessions.remove(context_name);
+        Self::forget_sign_in(cx, context_name);
     }
 
     /// Removes `holder` from every context's holders, dropping each session it
@@ -188,7 +195,7 @@ impl ClusterRegistry {
             })
             .collect();
         for context_name in emptied {
-            cx.global_mut::<Self>().sessions.remove(&context_name);
+            Self::drop_session(cx, &context_name);
         }
     }
 

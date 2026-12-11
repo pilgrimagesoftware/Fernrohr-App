@@ -4,6 +4,7 @@
 use super::picker::row_selector;
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::cluster::session::ClusterRegistry;
+use crate::notify::testing::Recorder;
 use crate::tunnel::manual::{Decision, ManualConfirmations};
 use crate::util::shell::{MainWindow, TOGGLE_PALETTE_DEFAULT_BINDING, init};
 use gpui_kit::component::{Root, WindowExt as _};
@@ -142,31 +143,10 @@ async fn with_nothing_waiting_the_commands_do_nothing(cx: &mut TestAppContext) {
     assert!(!dialog_open(&mut vcx));
 }
 
-/// A notification backend that records what it was asked to show.
-#[derive(Default)]
-struct Recording(parking_lot::Mutex<Vec<crate::notify::Note>>);
-
-impl crate::notify::Backend for Recording {
-    fn post(&self, note: &crate::notify::Note) -> Result<crate::notify::Posted, String> {
-        self.0.lock().push(note.clone());
-        Ok(crate::notify::Posted::Shown)
-    }
-}
-
-fn posted(
-    vcx: &mut VisualTestContext,
-    recording: &Recording,
-    count: usize,
-) -> Vec<crate::notify::Note> {
-    // Posting runs on a blocking task; give it a moment to land.
-    for _ in 0..200 {
-        vcx.run_until_parked();
-        if recording.0.lock().len() >= count {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    recording.0.lock().clone()
+fn posted(vcx: &mut VisualTestContext, recorder: &Recorder) -> Vec<crate::notify::Note> {
+    vcx.update(|_, cx| crate::notify::test_flush(cx));
+    vcx.run_until_parked();
+    recorder.posted()
 }
 
 /// 4.5: a new prompt posts one notification naming the tunnel, its instruction and
@@ -175,8 +155,7 @@ fn posted(
 #[gpui_kit::test]
 async fn each_new_prompt_posts_one_notification(cx: &mut TestAppContext) {
     let mut vcx = window(cx);
-    let recording = std::sync::Arc::new(Recording::default());
-    vcx.update(|_, cx| crate::notify::set_backend(recording.clone(), cx));
+    let recording = vcx.update(|_, cx| crate::notify::testing::record(cx));
 
     vcx.update(|_, cx| {
         ManualConfirmations::note_waiting(cx, "corp-vpn-id", "dev");
@@ -189,7 +168,7 @@ async fn each_new_prompt_posts_one_notification(cx: &mut TestAppContext) {
             Some("Connect the corporate VPN"),
         )
     });
-    let notes = posted(&mut vcx, &recording, 1);
+    let notes = posted(&mut vcx, &recording);
     assert_eq!(notes.len(), 1);
     assert_eq!(notes[0].title, "corp-vpn is waiting for you");
     assert_eq!(notes[0].body, "Connect the corporate VPN\nWaiting: dev");
@@ -197,18 +176,45 @@ async fn each_new_prompt_posts_one_notification(cx: &mut TestAppContext) {
     // Another context joins the same prompt: nothing more is posted.
     vcx.update(|_, cx| ManualConfirmations::note_waiting(cx, "corp-vpn-id", "qa"));
     vcx.run_until_parked();
-    assert_eq!(posted(&mut vcx, &recording, 1).len(), 1);
+    assert_eq!(posted(&mut vcx, &recording).len(), 1);
     assert_eq!(pending(&mut vcx), ["corp-vpn"]);
 
     // A second tunnel gets its own.
     let _lab = vcx.update(|_, cx| {
         ManualConfirmations::publish_test_pending(cx, "lab-vpn-id", "lab-vpn", None)
     });
-    let notes = posted(&mut vcx, &recording, 2);
+    let notes = posted(&mut vcx, &recording);
     assert_eq!(notes.len(), 2);
     assert_eq!(notes[1].title, "lab-vpn is waiting for you");
     assert_eq!(
         notes[1].body,
         "Bring its network path up, then choose Proceed in Fernrohr."
+    );
+}
+
+/// `desktop-notifications`: answering the prompt withdraws its notification,
+/// and one that starts while Fernrohr is in front posts none.
+#[gpui_kit::test]
+async fn answering_a_prompt_withdraws_its_notification(cx: &mut TestAppContext) {
+    let mut vcx = window(cx);
+    let recording = vcx.update(|_, cx| crate::notify::testing::record(cx));
+    vcx.update(|_, cx| ManualConfirmations::note_waiting(cx, "corp-vpn-id", "cluster-a"));
+    let _corp = vcx.update(|_, cx| {
+        ManualConfirmations::publish_test_pending(cx, "corp-vpn-id", "corp-vpn", None)
+    });
+    assert_eq!(posted(&mut vcx, &recording).len(), 1);
+
+    press(&mut vcx, super::PROCEED_KEY);
+    posted(&mut vcx, &recording);
+    assert_eq!(recording.withdrawn(), recording.posted_ids());
+
+    vcx.update(|_, cx| crate::notify::set_test_active(true, cx));
+    let _lab = vcx.update(|_, cx| {
+        ManualConfirmations::publish_test_pending(cx, "lab-vpn-id", "lab-vpn", None)
+    });
+    assert_eq!(
+        posted(&mut vcx, &recording).len(),
+        1,
+        "nothing while in front"
     );
 }

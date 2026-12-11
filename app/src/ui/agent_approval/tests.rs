@@ -362,3 +362,79 @@ async fn every_button_lies_inside_the_dialog(cx: &mut TestAppContext) {
         }
     });
 }
+
+/// The app with its shell up and no window open, as in quiet mode, with "is
+/// Fernrohr active" following window activation and a recording backend.
+fn quiet_app(cx: &mut TestAppContext) -> std::sync::Arc<crate::notify::testing::Recorder> {
+    cx.executor().allow_parking();
+    let workspace = crate::util::test_paths::temp_path("approval-workspace");
+    let keymap = crate::util::test_paths::temp_path("approval-keymap");
+    cx.update(|cx| {
+        crate::util::test_ui::init(cx);
+        crate::runtime::init(cx);
+        crate::util::shell::init(cx, workspace, &keymap);
+    });
+    let recorder = cx.update(crate::notify::testing::record);
+    cx.update(crate::notify::set_test_active_follows_windows);
+    recorder
+}
+
+fn posted(cx: &mut TestAppContext, recorder: &crate::notify::testing::Recorder) -> Vec<String> {
+    cx.update(|cx| crate::notify::test_flush(cx));
+    cx.run_until_parked();
+    recorder
+        .posted()
+        .into_iter()
+        .map(|note| note.body)
+        .collect()
+}
+
+/// `desktop-notifications` B1: Fernrohr in the background when an agent
+/// asks, the request notifies - even though reopening a window to ask in
+/// makes Fernrohr active before the notification is raised.
+#[gpui_kit::test]
+async fn a_request_while_in_the_background_notifies(cx: &mut TestAppContext) {
+    let recorder = quiet_app(cx);
+    assert!(!cx.update(|cx| crate::notify::app_is_active(cx)));
+
+    let (reply, _answer) = oneshot::channel();
+    let question = cx
+        .update(|cx| {
+            super::open(
+                ApprovalRequest::connect("cluster-a", None, false),
+                reply,
+                cx,
+            )
+        })
+        .expect("a window reopened to ask in");
+    cx.run_until_parked();
+    assert!(
+        cx.update(|cx| crate::notify::app_is_active(cx)),
+        "asking made Fernrohr active, so a later sample would have posted nothing"
+    );
+
+    assert_eq!(
+        posted(cx, &recorder),
+        ["An agent is asking to connect cluster-a."],
+        "the context and request, never the client's name"
+    );
+    cx.update(|cx| withdraw(question, cx));
+    posted(cx, &recorder);
+    assert_eq!(recorder.withdrawn(), recorder.posted_ids());
+}
+
+/// With Fernrohr in front, the dialog is the only signal.
+#[gpui_kit::test]
+async fn a_request_while_in_front_posts_nothing(cx: &mut TestAppContext) {
+    let recorder = quiet_app(cx);
+    let (reply, _answer) = oneshot::channel();
+    let first = cx.update(|cx| super::open(request(false), reply, cx));
+    cx.run_until_parked();
+    cx.update(|cx| super::settle(first.expect("asked").id(), cx));
+    let posted_before = posted(cx, &recorder).len();
+
+    let (reply, _answer) = oneshot::channel();
+    cx.update(|cx| super::open(request(false), reply, cx))
+        .expect("asked in the open window");
+    assert_eq!(posted(cx, &recorder).len(), posted_before, "nothing new");
+}

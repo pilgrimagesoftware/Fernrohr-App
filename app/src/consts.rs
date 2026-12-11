@@ -406,6 +406,15 @@ pub(crate) const MCP_LOG_READ_CAP: usize = 8 * 1024 * 1024;
 /// back.
 pub(crate) const MCP_APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// How long quitting waits for desktop notifications still up to be withdrawn
+/// (`desktop-notifications` D1) before it goes on without them.
+pub(crate) const NOTIFY_QUIT_FLUSH: Duration = Duration::from_millis(500);
+
+/// How long a credential refresh after a 401 may run before Fernrohr posts
+/// that the context needs the user to sign in (`desktop-notifications` D6): an
+/// exec plugin waiting for a browser sign-in blocks rather than failing.
+pub(crate) const REAUTH_NOTIFY_AFTER: Duration = Duration::from_secs(10);
+
 /// `agent-mcp`'s `connect_context`: how long it waits for an approved
 /// connection to settle before reporting it as still connecting
 /// (`mcp-connect-and-focus` D3). The connection carries on after.

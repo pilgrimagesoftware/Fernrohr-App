@@ -101,8 +101,14 @@ rustix = { version = "=1.1.6", features = ["process"] }
 # tokio, rustix and others; pinned to that version.
 libc = "=0.2.191"
 objc2 = "=0.6.5"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSObject", "NSString"] }
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSColor", "NSColorSpace", "objc2-core-foundation", "NSButton", "NSControl", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSBundle", "NSObject", "NSString"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSColor", "NSColorSpace", "objc2-core-foundation", "NSButton", "NSControl", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView"] }
+# Desktop notifications with click routing on bundled builds
+# (`desktop-notifications` D4): `UNUserNotificationCenter` and the blocks its
+# completion handlers take. Already in the build through other crates; pinned
+# to those versions.
+objc2-user-notifications = { version = "=0.3.2", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+block2 = "=0.6.2"
 
 # The system accent colour (Fernrohr#100). Both are already in the graph, so
 # naming them adds no crate, only the portal's `settings` API and DWM's
