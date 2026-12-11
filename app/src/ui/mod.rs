@@ -14,6 +14,7 @@ pub(crate) mod connections;
 pub mod copy;
 pub mod detail;
 pub(crate) mod exec_library;
+pub(crate) mod first_click;
 pub mod forward_indicator;
 pub mod forward_stop;
 pub mod help;

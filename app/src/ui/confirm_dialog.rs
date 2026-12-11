@@ -20,7 +20,7 @@
 //! (`agent-mcp`'s action approval): labelled detail rows under the question,
 //! and a callback for every way the dialog is turned down.
 //! [`open_armed`] is for a dialog the user didn't open - an agent's approval:
-//! its confirm keys wait to arm ([`arming`]). It and [`open_with_alternate`]
+//! its confirm keys and clicks wait to arm ([`arming`]). It and [`open_with_alternate`]
 //! can add a second, broader way to confirm, between Cancel and the default confirm button, on its own
 //! key ([`ConfirmAlternate`], `cmd-enter` by default): an agent's connection
 //! allowed until its client exits rather than for one session (App#490). Enter
@@ -57,7 +57,8 @@ const CANCEL_KEY: &str = "escape";
 
 /// The width of a dialog with an alternate button: three labelled buttons,
 /// each with its key, are wider than the dialog's default 448 px, and a button
-/// drawn past the dialog's edge is a press on its backdrop, which cancels.
+/// drawn past the dialog's edge can't be pressed: the press lands on the
+/// backdrop, which ignores it.
 pub(crate) const ALTERNATE_DIALOG_WIDTH: Pixels = px(640.);
 
 /// How hard what a confirmation confirms is to undo.
@@ -201,8 +202,10 @@ pub(crate) fn open_with_alternate(
     );
 }
 
-/// The dialog [`open_with`], [`open_with_alternate`] and [`open_armed`] show. Until `arming` is ready, every keyboard route to a confirm does
-/// nothing; clicks and every cancel work at once.
+/// The dialog [`open_with`], [`open_with_alternate`] and [`open_armed`] show.
+/// Until `arming` is ready, every route to a confirm does nothing; every
+/// cancel works at once. A press outside the dialog does nothing either
+/// (App#520): only Escape, Cancel and the close control turn it down.
 #[allow(clippy::too_many_arguments)] // Each is one part of the question; a struct would only rename them.
 fn show(
     confirmation: Confirmation,
@@ -226,9 +229,27 @@ fn show(
     // otherwise the default confirm button, which Enter then presses. Focused
     // as the dialog opens, so gpui-kit's own first-control focus (0.12) leaves
     // it where it is.
-    let start = cx.focus_handle();
-    let start_focus = start.clone();
+    let (cancel_focus, alternate_focus, confirm_focus) =
+        (cx.focus_handle(), cx.focus_handle(), cx.focus_handle());
+    let start = if irreversible {
+        cancel_focus.clone()
+    } else {
+        confirm_focus.clone()
+    };
     window.open_dialog(cx, move |dialog, window, cx| {
+        // The user has the dialog in front of them: the window is active and
+        // focus is on one of its buttons. Arming counts from then (S7).
+        let attending = window.is_window_active()
+            && [&cancel_focus, &alternate_focus, &confirm_focus]
+                .iter()
+                .any(|focus| focus.contains_focused(window, cx));
+        arming.attend(attending, cx);
+        // One each: every handler below outlives this frame.
+        let (ok_armed, shortcut_armed) = (arming.clone(), arming.clone());
+        let (key_down, key_up) = (arming.clone(), arming.clone());
+        let (alt_key_armed, alt_enter_armed, alt_click_armed) =
+            (arming.clone(), arming.clone(), arming.clone());
+        let (enter_armed, click_armed) = (arming.clone(), arming.clone());
         let (on_ok, on_click) = (on_confirm.clone(), on_confirm.clone());
         let (on_enter, on_shortcut) = (on_confirm.clone(), on_confirm.clone());
         let (cancel_on_ok, cancel_on_escape) = (on_cancel.clone(), on_cancel.clone());
@@ -239,6 +260,7 @@ fn show(
             button_key(&Confirm { secondary: false }, CONFIRM_KEY, window)
         };
         dialog
+            .overlay_closable(false)
             .when(alternate.is_some(), |dialog| {
                 dialog.w(ALTERNATE_DIALOG_WIDTH)
             })
@@ -257,7 +279,7 @@ fn show(
             // Closing after acting would close any dialog the action opened
             // instead of this one. When irreversible, Enter only closes.
             .on_ok(move |_event, window, cx| {
-                if !irreversible && !arming.ready(cx) {
+                if !irreversible && !ok_armed.key_ready(cx) {
                     return false;
                 }
                 window.close_dialog(cx);
@@ -278,9 +300,20 @@ fn show(
                         .flex_wrap()
                         .justify_end()
                         .gap_2()
+                        // Every key pressed and let go here: a confirm key
+                        // pressed before the dialog armed holds the others
+                        // back until it is let go - after the button it
+                        // presses on release has decided.
+                        .capture_key_down(move |event, _, cx| {
+                            key_down.key_pressed(event.is_held, cx);
+                        })
+                        .capture_key_up(move |_, _, cx| {
+                            let key_up = key_up.clone();
+                            cx.defer(move |_| key_up.key_released());
+                        })
                         .when(irreversible, |buttons| {
                             buttons.on_action(move |_: &ConfirmIrreversible, window, cx| {
-                                if !arming.ready(cx) {
+                                if !shortcut_armed.key_ready(cx) {
                                     return;
                                 }
                                 window.close_dialog(cx);
@@ -289,7 +322,7 @@ fn show(
                         })
                         .when_some(alternate.clone(), |buttons, (_, on_alternate)| {
                             buttons.on_action(move |_: &ConfirmAlternate, window, cx| {
-                                if !arming.ready(cx) {
+                                if !alt_key_armed.key_ready(cx) {
                                     return;
                                 }
                                 window.close_dialog(cx);
@@ -308,7 +341,7 @@ fn show(
                                 })
                                 .child(
                                     Button::new(cancel_id(id_prefix))
-                                        .when(irreversible, |button| button.track_focus(&start))
+                                        .track_focus(&cancel_focus)
                                         .label("Cancel")
                                         .child(button_key(&Cancel, CANCEL_KEY, window))
                                         .on_click(move |_event, window, cx| {
@@ -323,7 +356,7 @@ fn show(
                             buttons.child(
                                 div()
                                     .on_action(move |_: &Confirm, window, cx| {
-                                        if !arming.ready(cx) {
+                                        if !alt_enter_armed.key_ready(cx) {
                                             return;
                                         }
                                         window.close_dialog(cx);
@@ -331,6 +364,7 @@ fn show(
                                     })
                                     .child(
                                         Button::new(alternate_id(id_prefix))
+                                            .track_focus(&alternate_focus)
                                             .label(label)
                                             .child(button_key(
                                                 &ConfirmAlternate,
@@ -338,7 +372,7 @@ fn show(
                                                 window,
                                             ))
                                             .on_click(move |event, window, cx| {
-                                                if event.is_keyboard() && !arming.ready(cx) {
+                                                if !alt_click_armed.answers(event, cx) {
                                                     return;
                                                 }
                                                 window.close_dialog(cx);
@@ -350,7 +384,7 @@ fn show(
                         .child(
                             div()
                                 .on_action(move |_: &Confirm, window, cx| {
-                                    if !arming.ready(cx) {
+                                    if !enter_armed.key_ready(cx) {
                                         return;
                                     }
                                     window.close_dialog(cx);
@@ -358,12 +392,12 @@ fn show(
                                 })
                                 .child(
                                     Button::new(confirm_id(id_prefix))
-                                        .when(!irreversible, |button| button.track_focus(&start))
+                                        .track_focus(&confirm_focus)
                                         .label(confirm.clone())
                                         .child(confirm_key)
                                         .with_variant(ButtonVariant::Danger)
                                         .on_click(move |event, window, cx| {
-                                            if event.is_keyboard() && !arming.ready(cx) {
+                                            if !click_armed.answers(event, cx) {
                                                 return;
                                             }
                                             window.close_dialog(cx);
@@ -374,7 +408,7 @@ fn show(
                 ),
             )
     });
-    start_focus.focus(window, cx);
+    start.focus(window, cx);
 }
 
 /// `details` as label/value rows: labels muted, values as they are, long
