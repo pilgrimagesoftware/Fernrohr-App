@@ -21,3 +21,11 @@ pub(crate) fn init(cx: &mut App) {
 pub(crate) fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> R {
     gpui_kit::TestAppContext::single().update(f)
 }
+
+/// Runs `task` - a window being opened - to its end and returns what it
+/// resolves to, for a synchronous test helper. Windows open on a later
+/// main-thread turn since gpui-kit 0.13, so a helper that hands back a window
+/// has to wait for it; an `async` test can `.await` the task instead.
+pub(crate) fn opened<R: 'static>(task: gpui_kit::Task<R>, cx: &mut gpui_kit::TestAppContext) -> R {
+    cx.foreground_executor().block_test(task)
+}

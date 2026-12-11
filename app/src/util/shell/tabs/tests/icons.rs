@@ -43,7 +43,8 @@ fn pods_and_configmaps(cx: &mut TestAppContext) -> (AnyWindowHandle, VisualTestC
                 }],
                 ..Default::default()
             },
-        );
+        )
+        .detach();
     });
     cx.run_until_parked();
     let window = cx.update(|cx| cx.windows()[0]);

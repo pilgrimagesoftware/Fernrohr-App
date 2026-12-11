@@ -228,7 +228,7 @@ impl Approver for UiApprover {
         async move {
             let (reply, answer) = oneshot::channel();
             let shown = foreground
-                .run(move |cx| crate::ui::agent_approval::open(request, reply, cx))
+                .run_task(move |cx| crate::ui::agent_approval::open(request, reply, cx))
                 .await?;
             let Some(question) = shown else {
                 return Err(ToolError::UiUnavailable);

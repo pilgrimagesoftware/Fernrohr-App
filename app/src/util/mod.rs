@@ -18,6 +18,7 @@ pub(crate) mod process_facts;
 pub(crate) mod redact;
 pub(crate) mod resource_index;
 pub(crate) mod shell;
+pub(crate) mod single_window;
 #[cfg(test)]
 pub(crate) mod test_paths;
 #[cfg(test)]

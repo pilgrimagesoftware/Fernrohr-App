@@ -48,28 +48,34 @@ impl Global for OpenQuestion {}
 /// Shows `request` in the frontmost main window, raising it, and answers
 /// `reply` with the user's choice. With no main window open -
 /// the app running quiet in the menu bar (#236) - one is reopened to ask in,
-/// so an agent can bring the app back. `None` only when even that fails.
+/// so an agent can bring the app back, and the question is asked once it is
+/// open. `None` only when even that fails.
 ///
 /// Raises a desktop notification for it (`desktop-notifications`) when the
-/// user was in another application - sampled first, since reopening and
-/// raising the window to ask in make Fernrohr the active application.
+/// user was in another application - sampled first, before anything reopens
+/// or raises a window, since that makes Fernrohr the active application.
 pub(crate) fn open(
     request: ApprovalRequest,
     reply: oneshot::Sender<Answer>,
     cx: &mut App,
-) -> Option<Question> {
+) -> Task<Option<Question>> {
     let was_active = crate::notify::app_is_active(cx);
-    crate::util::shell::ensure_main_window(cx);
-    let window = asking_window(cx)?;
-    let prompt = notification(&request, window);
-    let question = open_in(window, request, reply, cx)?;
-    crate::notify::raise(
-        crate::notify::AttentionKey::AgentRequest(question.id),
-        prompt,
-        was_active,
-        cx,
-    );
-    Some(question)
+    let ensured = crate::util::shell::ensure_main_window(cx);
+    cx.spawn(async move |cx| {
+        ensured.await;
+        cx.update(|cx| {
+            let window = asking_window(cx)?;
+            let prompt = notification(&request, window);
+            let question = open_in(window, request, reply, cx)?;
+            crate::notify::raise(
+                crate::notify::AttentionKey::AgentRequest(question.id),
+                prompt,
+                was_active,
+                cx,
+            );
+            Some(question)
+        })
+    })
 }
 
 /// The request's notification: what is asked and where, never the agent's

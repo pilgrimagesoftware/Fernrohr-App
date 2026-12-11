@@ -68,14 +68,19 @@ pub(super) enum WindowMode {
 /// Opens one window, in `Picker` mode if `layout` has no restorable contexts, or
 /// directly into a connected workspace (seeded from the restored layout's contexts)
 /// otherwise.
-pub fn open_window(cx: &mut App, layout: WindowLayout) -> AnyWindowHandle {
+///
+/// The window opens on a later main-thread turn (gpui-kit 0.13); the task
+/// resolves to it. Dropping the task cancels the window, so a caller with no
+/// use for the handle detaches it.
+#[must_use = "dropping the task cancels the window"]
+pub fn open_window(cx: &mut App, layout: WindowLayout) -> Task<Result<AnyWindowHandle>> {
     // A main window opening ends quiet mode (#236), if the app was quiet.
     super::quiet::leave(cx);
     let Placement { bounds, display } = window_placement(&layout, cx);
     let contexts = restored_contexts(&layout);
     let resource_width = restored_resource_width(&layout);
     // Fully qualified: `util::shell` re-exports this function as `open_window`.
-    gpui_kit::open_window(
+    let request = gpui_kit::open_window(
         WindowOptions {
             app_id: Some(crate::consts::APP_ID.into()),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -98,7 +103,7 @@ pub fn open_window(cx: &mut App, layout: WindowLayout) -> AnyWindowHandle {
             ..Default::default()
         },
         cx,
-        |window, cx| {
+        move |window, cx| {
             crate::ui::theme::watch_window(window, cx);
 
             let window_id = window.window_handle().window_id();
@@ -136,9 +141,8 @@ pub fn open_window(cx: &mut App, layout: WindowLayout) -> AnyWindowHandle {
             view.update(cx, |view, cx| view.focus_initial(window, cx));
             view
         },
-    )
-    .expect("failed to open window")
-    .0
+    );
+    cx.spawn(async move |_| Ok(request.await?.0))
 }
 
 /// Subscribes so a successful connect on `picker` swaps this window into

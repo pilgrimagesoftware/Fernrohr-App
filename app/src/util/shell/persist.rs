@@ -20,14 +20,28 @@ pub fn open_saved_or_default(cx: &mut App, workspace_path: &Path) {
     } else {
         workspace.windows
     };
-    let windows: Vec<AnyWindowHandle> = layouts
+    let requests: Vec<_> = layouts
         .into_iter()
         .map(|layout| open_window(cx, layout))
         .collect();
-    cx.activate(true);
-    if let Some(first) = windows.first() {
-        let _ = first.update(cx, |_, window, _| window.activate_window());
-    }
+    cx.spawn(async move |cx| {
+        let mut first = None;
+        for request in requests {
+            match request.await {
+                Ok(handle) => {
+                    first.get_or_insert(handle);
+                }
+                Err(error) => log::error!("couldn't restore a window: {error}"),
+            }
+        }
+        cx.update(|cx| {
+            cx.activate(true);
+            if let Some(first) = first {
+                let _ = first.update(cx, |_, window, _| window.activate_window());
+            }
+        });
+    })
+    .detach();
 }
 
 /// Snapshots every window's geometry into `workspace_path`: still-open

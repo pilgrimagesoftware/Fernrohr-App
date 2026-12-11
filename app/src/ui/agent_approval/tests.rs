@@ -398,16 +398,15 @@ async fn a_request_while_in_the_background_notifies(cx: &mut TestAppContext) {
     assert!(!cx.update(|cx| crate::notify::app_is_active(cx)));
 
     let (reply, _answer) = oneshot::channel();
-    let question = cx
-        .update(|cx| {
-            super::open(
-                ApprovalRequest::connect("cluster-a", None, false),
-                reply,
-                cx,
-            )
-        })
-        .expect("a window reopened to ask in");
+    let question = cx.update(|cx| {
+        super::open(
+            ApprovalRequest::connect("cluster-a", None, false),
+            reply,
+            cx,
+        )
+    });
     cx.run_until_parked();
+    let question = question.await.expect("a window reopened to ask in");
     assert!(
         cx.update(|cx| crate::notify::app_is_active(cx)),
         "asking made Fernrohr active, so a later sample would have posted nothing"
@@ -430,11 +429,13 @@ async fn a_request_while_in_front_posts_nothing(cx: &mut TestAppContext) {
     let (reply, _answer) = oneshot::channel();
     let first = cx.update(|cx| super::open(request(false), reply, cx));
     cx.run_until_parked();
-    cx.update(|cx| super::settle(first.expect("asked").id(), cx));
+    let first = first.await.expect("asked");
+    cx.update(|cx| super::settle(first.id(), cx));
     let posted_before = posted(cx, &recorder).len();
 
     let (reply, _answer) = oneshot::channel();
-    cx.update(|cx| super::open(request(false), reply, cx))
-        .expect("asked in the open window");
+    let second = cx.update(|cx| super::open(request(false), reply, cx));
+    cx.run_until_parked();
+    second.await.expect("asked in the open window");
     assert_eq!(posted(cx, &recorder).len(), posted_before, "nothing new");
 }

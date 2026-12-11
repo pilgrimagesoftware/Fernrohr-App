@@ -241,7 +241,7 @@ pub fn init(cx: &mut App, workspace_path: PathBuf, keymap_path: &Path) {
         },
     );
     cx.on_action(|_: &NewWindow, cx: &mut App| {
-        open_window(cx, WindowLayout::default());
+        open_window(cx, WindowLayout::default()).detach_and_log_err(cx);
     });
     // `window-context-bar` design.md decision 2: closing a window releases every
     // hold it took, wherever it took them - the registry already knows which

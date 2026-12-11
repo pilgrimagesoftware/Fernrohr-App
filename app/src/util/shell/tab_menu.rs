@@ -379,7 +379,7 @@ impl MainWindow {
 /// update.
 fn open_window_with(context_name: String, layout: SavedLayout, window: &mut Window, cx: &mut App) {
     window.defer(cx, move |_window, cx| {
-        let opened = super::open_window(
+        let request = super::open_window(
             cx,
             WindowLayout {
                 contexts: vec![context_name],
@@ -388,15 +388,22 @@ fn open_window_with(context_name: String, layout: SavedLayout, window: &mut Wind
                 ..Default::default()
             },
         );
-        let _ = opened.update(cx, |view, window, cx| {
-            let Ok(root) = view.downcast::<gpui_kit::component::Root>() else {
-                return;
-            };
-            let Ok(main) = root.read(cx).view().clone().downcast::<MainWindow>() else {
-                return;
-            };
-            main.update(cx, |main, cx| main.load_replace(layout, window, cx));
-        });
+        cx.spawn(async move |cx| -> gpui_kit::Result<()> {
+            let opened = request.await?;
+            cx.update(|cx| {
+                let _ = opened.update(cx, |view, window, cx| {
+                    let Ok(root) = view.downcast::<gpui_kit::component::Root>() else {
+                        return;
+                    };
+                    let Ok(main) = root.read(cx).view().clone().downcast::<MainWindow>() else {
+                        return;
+                    };
+                    main.update(cx, |main, cx| main.load_replace(layout, window, cx));
+                });
+            });
+            Ok(())
+        })
+        .detach_and_log_err(cx);
     });
 }
 

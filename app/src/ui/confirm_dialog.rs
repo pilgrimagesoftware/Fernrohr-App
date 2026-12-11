@@ -222,7 +222,12 @@ fn show(
         severity,
     } = confirmation;
     let irreversible = severity == Severity::Irreversible;
-    let has_alternate = alternate.is_some();
+    // The button focus starts on: Cancel when irreversible, so Enter cancels;
+    // otherwise the default confirm button, which Enter then presses. Focused
+    // as the dialog opens, so gpui-kit's own first-control focus (0.12) leaves
+    // it where it is.
+    let start = cx.focus_handle();
+    let start_focus = start.clone();
     window.open_dialog(cx, move |dialog, window, cx| {
         let (on_ok, on_click) = (on_confirm.clone(), on_confirm.clone());
         let (on_enter, on_shortcut) = (on_confirm.clone(), on_confirm.clone());
@@ -303,6 +308,7 @@ fn show(
                                 })
                                 .child(
                                     Button::new(cancel_id(id_prefix))
+                                        .when(irreversible, |button| button.track_focus(&start))
                                         .label("Cancel")
                                         .child(button_key(&Cancel, CANCEL_KEY, window))
                                         .on_click(move |_event, window, cx| {
@@ -352,6 +358,7 @@ fn show(
                                 })
                                 .child(
                                     Button::new(confirm_id(id_prefix))
+                                        .when(!irreversible, |button| button.track_focus(&start))
                                         .label(confirm.clone())
                                         .child(confirm_key)
                                         .with_variant(ButtonVariant::Danger)
@@ -367,36 +374,7 @@ fn show(
                 ),
             )
     });
-    if irreversible {
-        // Cancel is the dialog's first tab stop; once it is drawn, start there,
-        // so the button Enter presses is Cancel. Only while this dialog still
-        // holds the focus it opened with: closed before its first frame, or
-        // already tabbed through, it moves nothing.
-        if let Some(dialog) = window.focused(cx) {
-            window.on_next_frame(move |window, cx| {
-                if dialog.is_focused(window) {
-                    focus_first_stop_in(&dialog, window, cx);
-                }
-            });
-        }
-    } else if has_alternate {
-        // The alternate's key is heard by the buttons' row, so focus starts
-        // inside it: on the default confirm button, the third stop after
-        // Cancel and the alternate, which Enter then presses as before.
-        if let Some(dialog) = window.focused(cx) {
-            window.on_next_frame(move |window, cx| {
-                if dialog.is_focused(window) {
-                    focus_first_stop_in(&dialog, window, cx);
-                    for _ in 0..2 {
-                        window.focus_next(cx);
-                    }
-                    if !dialog.contains_focused(window, cx) {
-                        window.focus(&dialog, cx);
-                    }
-                }
-            });
-        }
-    }
+    start_focus.focus(window, cx);
 }
 
 /// `details` as label/value rows: labels muted, values as they are, long

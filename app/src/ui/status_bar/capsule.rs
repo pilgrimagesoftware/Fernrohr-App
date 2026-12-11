@@ -22,7 +22,7 @@
 //! piece of capsule text reaches the WCAG [`TEXT_CONTRAST`] of 4.5:1, which the
 //! palette's tests hold every bundled theme to.
 
-use super::{DisconnectAllContexts, Disconnecting, StatusBarView, StatusItem};
+use super::{AddWindow, DisconnectAllContexts, Disconnecting, StatusBarView, StatusItem};
 use crate::k8s::cluster::context_health::{ContextHealth, Severity};
 use crate::k8s::cluster::session::ClusterRegistry;
 use crate::k8s::resource::pods::format_age;
@@ -416,25 +416,47 @@ impl StatusBarView {
     /// asking again raises the open one. Whether it is still open is asked by
     /// updating it, the About window's single-instance test.
     pub(crate) fn open_add_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(existing) = self.add_window
-            && existing
-                .update(cx, |_, window, _| window.activate_window())
-                .is_ok()
-        {
-            return;
+        match self.add_window {
+            // A second request while the first is still opening.
+            AddWindow::Opening => return,
+            AddWindow::Open(existing)
+                if existing
+                    .update(cx, |_, window, _| window.activate_window())
+                    .is_ok() =>
+            {
+                return;
+            }
+            AddWindow::Closed | AddWindow::Open(_) => {}
         }
-        self.add_window = crate::ui::add_context_window::open(
+        let request = crate::ui::add_context_window::open(
             window.window_handle(),
             self.main_window.clone(),
             &self.context_names,
             cx,
         );
+        self.add_window = AddWindow::Opening;
+        cx.spawn(async move |this, cx| {
+            let opened = request.await;
+            this.update(cx, |bar, _| {
+                bar.add_window = match opened {
+                    Ok((handle, _)) => AddWindow::Open(handle),
+                    Err(error) => {
+                        log::warn!("couldn't open the Add Context window: {error}");
+                        AddWindow::Closed
+                    }
+                };
+            })
+        })
+        .detach_and_log_err(cx);
     }
 
     /// Test-only: the open Add Context window, if this bar opened one.
     #[cfg(test)]
     pub(crate) fn add_window(&self) -> Option<AnyWindowHandle> {
-        self.add_window
+        match self.add_window {
+            AddWindow::Open(handle) => Some(handle),
+            AddWindow::Closed | AddWindow::Opening => None,
+        }
     }
 }
 

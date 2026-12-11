@@ -69,7 +69,7 @@ fn main() {
     // The Dock icon clicked with no window open brings one back - the one that
     // closed last, as launch restores it.
     app.on_reopen(|cx| {
-        util::shell::reopen(cx);
+        util::shell::reopen(cx).detach_and_log_err(cx);
     });
     app.run(|cx: &mut App| {
         gpui_kit::init(cx);
