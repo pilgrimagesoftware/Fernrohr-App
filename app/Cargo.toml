@@ -119,7 +119,7 @@ windows-sys = { version = "=0.61.2", features = ["Win32_Graphics_Dwm"] }
 
 [dev-dependencies]
 gpui-kit = { version = "=0.13.0", features = ["test-support"] }
-rcgen = "=0.14.10"
+rcgen = "=0.14.12"
 rustls = "=0.23.48"
 tokio-rustls = "=0.26.6"
 tokio-tungstenite = "=0.30.0"
