@@ -192,9 +192,30 @@ impl SshTunnelConfig {
 pub(crate) fn is_option_like_jump_host(entry: &str) -> bool {
     entry.split(',').any(|hop| {
         let hop = hop.trim();
-        let host = hop.rsplit_once('@').map_or(hop, |(_, host)| host);
-        hop.starts_with('-') || host.starts_with('-')
+        hop.starts_with('-') || parse_hop(hop).1.starts_with('-')
     })
+}
+
+/// One `-J` hop, `[user@]host[:port]`, as its user and host, the way ssh
+/// reads it: the user is everything before the last `@` (a user may hold
+/// one), and the port goes only from a bracketed or single-colon host, so a
+/// bare IPv6 address stays whole. Split a `-J` entry on `,` first.
+pub(crate) fn parse_hop(hop: &str) -> (Option<&str>, &str) {
+    let hop = hop.trim();
+    let (user, rest) = match hop.rsplit_once('@') {
+        Some((user, rest)) => (Some(user), rest),
+        None => (None, hop),
+    };
+    let host = if let Some(bracketed) = rest.strip_prefix('[') {
+        bracketed
+            .split_once(']')
+            .map_or(bracketed, |(host, _)| host)
+    } else if rest.matches(':').count() == 1 {
+        rest.split_once(':').map_or(rest, |(host, _)| host)
+    } else {
+        rest
+    };
+    (user, host)
 }
 
 impl SshTunnelConfig {

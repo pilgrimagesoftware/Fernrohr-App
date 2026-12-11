@@ -118,9 +118,10 @@ Report Issue again brings it to the front with your text as it was.
 3. For a bug, you can check **Attach the application log**. It's off until you turn it on, because
    the report is a public GitHub issue. Once it's checked, the window shows the log's last 200 lines
    as they will be posted: credentials are removed, and your kubeconfig's context, cluster and user
-   names, API server hosts and tunnel hosts are replaced with placeholders such as `context-1` and
-   `host-2`, the same placeholder for the same name throughout. The report carries exactly that text
-   in a collapsed section. Paths and other names aren't changed, so read it before you report, and
+   names, API server, proxy and OIDC issuer hosts, and your tunnels' names and hosts are replaced
+   with placeholders such as `context-1` and `host-2`, the same placeholder for the same name
+   throughout. Your home folder becomes `~` and your login name `user`. The report carries exactly
+   that text in a collapsed section. Other names aren't changed, so read it before you report, and
    uncheck it if it holds something private. If your kubeconfig exists but can't be read, its names
    can't be removed, so the window says so and the report goes without the log.
 4. To include screenshots, choose **Add Screenshots…** (<kbd>⇧⌘A</kbd>) and pick up to five PNG,

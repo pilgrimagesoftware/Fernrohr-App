@@ -111,3 +111,60 @@ fn an_unreadable_kubeconfig_fails_closed() {
         Ok(Some(_))
     ));
 }
+
+/// Security review 2026-12-11 S5: jump hops parse the way ssh reads them -
+/// the user up to the last `@`, a comma chain as separate hops, a bare IPv6
+/// address whole.
+#[test]
+fn jump_hops_parse_as_ssh_reads_them() {
+    let (id, mut config) = tunnel();
+    config.jump_hosts = vec![
+        "svc@corp@inner.example.com".into(),
+        "a@one.example.com,b@two.example.com:22".into(),
+        "fd00::9".into(),
+    ];
+    let names = Names::collect(None, &[(id, config)]);
+    let scrubbed = names
+        .scrub("via inner.example.com, one.example.com and two.example.com, fd00::9 as svc@corp");
+    for real in [
+        "inner.example.com",
+        "one.example.com",
+        "two.example.com",
+        "fd00::9",
+        "svc@corp",
+    ] {
+        assert!(!scrubbed.contains(real), "{real:?} left in: {scrubbed}");
+    }
+}
+
+/// S5: the home directory, the login name, the tunnel's name, and proxy,
+/// TLS server name and OIDC issuer hosts are replaced too.
+#[test]
+fn identity_and_other_hosts_are_replaced() {
+    let kubeconfig = Kubeconfig::from_yaml(
+        "apiVersion: v1\nkind: Config\nclusters:\n  - name: c\n    cluster:\n      \
+         server: https://api.example.com\n      proxy-url: http://proxy.example.com:3128\n      \
+         tls-server-name: tls.example.com\ncontexts: []\nusers:\n  - name: u\n    user:\n      \
+         exec:\n        apiVersion: client.authentication.k8s.io/v1\n        command: kubelogin\n        \
+         args:\n          - --oidc-issuer-url=https://issuer.example.com/realms/x\n",
+    )
+    .expect("the fixture parses");
+    let names = Names::collect(Some(&kubeconfig), &[tunnel()])
+        .with_identity(Some("/home/alice".into()), Some("alice".into()));
+    let scrubbed = names.scrub(
+        "read /home/alice/.kube/config as alice via proxy.example.com, tls.example.com, \
+         issuer.example.com; tunnel jump failed",
+    );
+    for real in [
+        "/home/alice",
+        "alice",
+        "proxy.example.com",
+        "tls.example.com",
+        "issuer.example.com",
+        "jump",
+    ] {
+        assert!(!scrubbed.contains(real), "{real:?} left in: {scrubbed}");
+    }
+    assert!(scrubbed.contains("~/.kube/config"), "{scrubbed}");
+    assert!(scrubbed.contains("as user via"), "{scrubbed}");
+}

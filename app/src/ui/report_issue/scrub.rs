@@ -19,6 +19,10 @@ use std::path::PathBuf;
 #[derive(Debug, Default)]
 pub(super) struct Names {
     replacements: Vec<(String, String)>,
+    /// The home directory, replaced by `~` wherever it appears in a path.
+    home: Option<String>,
+    /// The login name, replaced by `user` where it stands as a whole name.
+    login: Option<String>,
 }
 
 /// One kind of name and the placeholder stem it is numbered under.
@@ -28,6 +32,7 @@ enum Kind {
     Cluster,
     User,
     Host,
+    Tunnel,
 }
 
 impl Kind {
@@ -37,9 +42,14 @@ impl Kind {
             Self::Cluster => "cluster",
             Self::User => "user",
             Self::Host => "host",
+            Self::Tunnel => "tunnel",
         }
     }
 }
+
+/// Logins shorter than this aren't replaced: as a whole word they'd hit
+/// ordinary log text.
+const MIN_LOGIN_LEN: usize = 3;
 
 impl Names {
     /// The names in the user's kubeconfig and tunnels, read now. Blocking file
@@ -58,7 +68,11 @@ impl Names {
             let kubeconfig = kubeconfig_names(Kubeconfig::read(), kubeconfig_present())?;
             let tunnels_path = crate::util::paths::preference_dir().join("tunnels.toml");
             let tunnels = crate::tunnel::store::TunnelStore::new(tunnels_path).list();
-            Ok(Self::collect(kubeconfig.as_ref(), &tunnels))
+            let home = dirs::home_dir().map(|home| home.display().to_string());
+            let login = std::env::var("USER")
+                .or_else(|_| std::env::var("USERNAME"))
+                .ok();
+            Ok(Self::collect(kubeconfig.as_ref(), &tunnels).with_identity(home, login))
         }
     }
 
@@ -78,26 +92,42 @@ impl Names {
             );
             for cluster in &kubeconfig.clusters {
                 found.push((Kind::Cluster, cluster.name.clone()));
-                let server = cluster.cluster.as_ref().and_then(|c| c.server.as_deref());
-                found.extend(server.and_then(server_host).map(|host| (Kind::Host, host)));
+                let Some(cluster) = cluster.cluster.as_ref() else {
+                    continue;
+                };
+                for url in [&cluster.server, &cluster.proxy_url].into_iter().flatten() {
+                    found.extend(server_host(url).map(|host| (Kind::Host, host)));
+                }
+                found.extend(
+                    cluster
+                        .tls_server_name
+                        .clone()
+                        .map(|name| (Kind::Host, name)),
+                );
             }
-            found.extend(
-                kubeconfig
-                    .auth_infos
-                    .iter()
-                    .map(|a| (Kind::User, a.name.clone())),
-            );
+            for auth in &kubeconfig.auth_infos {
+                found.push((Kind::User, auth.name.clone()));
+                found.extend(
+                    auth.auth_info
+                        .as_ref()
+                        .into_iter()
+                        .flat_map(issuer_urls)
+                        .filter_map(|url| server_host(&url))
+                        .map(|host| (Kind::Host, host)),
+                );
+            }
         }
         for (_, tunnel) in tunnels {
+            found.push((Kind::Tunnel, tunnel.name.clone()));
             found.push((Kind::Host, tunnel.bastion_host.clone()));
             found.push((Kind::User, tunnel.bastion_user.clone()));
-            for hop in &tunnel.jump_hosts {
-                let (user, host) = jump_parts(hop);
-                found.extend(user.map(|user| (Kind::User, user)));
-                found.push((Kind::Host, host));
+            for hop in tunnel.jump_hosts.iter().flat_map(|entry| entry.split(',')) {
+                let (user, host) = crate::tunnel::ssh::parse_hop(hop);
+                found.extend(user.map(|user| (Kind::User, user.to_string())));
+                found.push((Kind::Host, host.to_string()));
             }
         }
-        let mut counts = [0usize; 4];
+        let mut counts = [0usize; 5];
         let mut replacements: Vec<(String, String)> = Vec::new();
         for (kind, name) in found {
             if name.is_empty() || replacements.iter().any(|(seen, _)| *seen == name) {
@@ -108,17 +138,40 @@ impl Names {
             replacements.push((name, format!("{}-{count}", kind.stem())));
         }
         replacements.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
-        Self { replacements }
+        Self {
+            replacements,
+            home: None,
+            login: None,
+        }
+    }
+
+    /// These names, also replacing the home directory `home` with `~` and the
+    /// login name `login` with `user` - both turn up in kubeconfig, key and
+    /// socket paths in ssh and kube errors.
+    pub(super) fn with_identity(mut self, home: Option<String>, login: Option<String>) -> Self {
+        self.home = home.filter(|home| home.len() > 1);
+        self.login = login.filter(|login| login.len() >= MIN_LOGIN_LEN);
+        self
     }
 
     /// `text` with credentials redacted and every known name replaced by its
     /// placeholder, where it stands as a whole name - not inside a longer word
     /// (`prod` in `production` stays).
     pub(super) fn scrub(&self, text: &str) -> String {
-        self.replacements.iter().fold(
-            crate::util::redact::redact(text),
-            |text, (name, placeholder)| replace_whole(&text, name, placeholder),
-        )
+        let mut text = crate::util::redact::redact(text);
+        if let Some(home) = &self.home {
+            text = text.replace(home.as_str(), "~");
+        }
+        let text = self
+            .replacements
+            .iter()
+            .fold(text, |text, (name, placeholder)| {
+                replace_whole(&text, name, placeholder)
+            });
+        match &self.login {
+            Some(login) => replace_whole(&text, login, "user"),
+            None => text,
+        }
     }
 }
 
@@ -189,15 +242,21 @@ fn server_host(server: &str) -> Option<String> {
     )
 }
 
-/// A jump host written `user@host:port`, user and port optional, as its user
-/// and host.
-fn jump_parts(hop: &str) -> (Option<String>, String) {
-    let (user, rest) = match hop.split_once('@') {
-        Some((user, rest)) => (Some(user.to_string()), rest),
-        None => (None, hop),
-    };
-    let host = rest.rsplit_once(':').map_or(rest, |(host, _)| host);
-    (user, host.to_string())
+/// The OIDC issuer URLs a user's credentials name: an `oidc` auth
+/// provider's `idp-issuer-url`, or an exec plugin's `--oidc-issuer-url`.
+fn issuer_urls(auth: &kube::config::AuthInfo) -> Vec<String> {
+    let provider = auth
+        .auth_provider
+        .as_ref()
+        .and_then(|provider| provider.config.get("idp-issuer-url").cloned());
+    let exec = auth
+        .exec
+        .as_ref()
+        .and_then(|exec| exec.args.as_ref())
+        .into_iter()
+        .flatten()
+        .filter_map(|arg| arg.strip_prefix("--oidc-issuer-url=").map(str::to_string));
+    provider.into_iter().chain(exec).collect()
 }
 
 /// Whether `c` continues a name, so a match next to it is part of a longer one.
