@@ -18,8 +18,7 @@ use crate::consts::{
 use crate::ssh_path::require_ssh_on_path;
 use crate::util::pidfile;
 use std::path::PathBuf;
-use std::process::{ExitStatus, Stdio};
-use tokio::io::AsyncReadExt;
+use std::process::Stdio;
 use tokio::process::{Child, Command};
 
 /// Everything needed to hold open one `ssh -L` forward. `identity_file` and
@@ -108,6 +107,9 @@ impl SshTunnelConfig {
             "ExitOnForwardFailure=yes".to_string(),
             "-o".to_string(),
             "ServerAliveInterval=15".to_string(),
+            // For the "Local forwarding listening" line readiness waits for
+            // (`stderr_watch`, security review 2026-12-11 S8).
+            "-v".to_string(),
         ]);
 
         if let Some(jump) = self.jump_flag() {
@@ -284,6 +286,8 @@ pub struct SshTransport {
     pidfile: Option<pidfile::PidFile>,
     /// Where `pidfile`'s pid is recorded for the tunnel that owns this transport.
     pid_slot: pidfile::PidSlot,
+    /// Drains the running ssh's `-v` stderr so it never blocks on a full pipe.
+    stderr: Option<StderrWatch>,
 }
 
 impl SshTransport {
@@ -293,6 +297,7 @@ impl SshTransport {
             child: None,
             pidfile: None,
             pid_slot: pidfile::PidSlot::default(),
+            stderr: None,
         }
     }
 
@@ -369,7 +374,10 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
         let mut child = command
             .spawn()
             .map_err(|err| format!("failed to spawn ssh: {err}"))?;
-        let mut stderr = child.stderr.take().expect("stderr was piped above");
+        let mut stderr = StderrWatch::spawn(
+            child.stderr.take().expect("stderr was piped above"),
+            local_port,
+        );
 
         if let Some(pid) = child.id() {
             self.pidfile = pidfile::PidFile::write(pid)
@@ -391,11 +399,12 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
                     return Err(format!("failed to check ssh child status: {err}"));
                 }
             }
-            if port_answers(local_port).await {
+            // Ready only once ssh says it listens on the port itself: something
+            // answering before that is another process that bound it while ssh
+            // authenticated (S8). The answer is a second check.
+            if stderr.listening() && port_answers(local_port).await {
                 // ssh must outlive the answer by a moment: one that failed to
                 // bind (someone else holds the port) exits right after auth.
-                // A squatter answering during a slower auth isn't caught here;
-                // ssh's exit then fails the next health check (S10).
                 tokio::time::sleep(SSH_READINESS_SETTLE).await;
                 match child.try_wait() {
                     Ok(None) => break None,
@@ -420,12 +429,12 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
 
         let Some(status) = exit_status else {
             self.child = Some(child);
+            self.stderr = Some(stderr);
             return Ok(());
         };
 
         self.pidfile = None;
-        let mut stderr_output = String::new();
-        let _ = stderr.read_to_string(&mut stderr_output).await;
+        let stderr_output = stderr.output().await;
         Err(classify_exit_failure(status, &stderr_output))
     }
 
@@ -446,38 +455,11 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
     }
 }
 
-/// `ssh`'s own wording for each failure mode is stable enough to match on: publickey/
-/// password rejection always says "Permission denied", and both `ExitOnForwardFailure`
-/// bind failures ("cannot listen to port", "Address already in use") and remote refusal
-/// ("forwarding request failed") name forwarding explicitly.
-fn classify_exit_failure(status: ExitStatus, stderr_output: &str) -> String {
-    let lower = stderr_output.to_lowercase();
-
-    if lower.contains("permission denied") || lower.contains("authentication failed") {
-        return format!("ssh authentication failed: {}", stderr_output.trim());
-    }
-
-    if lower.contains("cannot listen")
-        || lower.contains("address already in use")
-        || lower.contains("forwarding request failed")
-        || lower.contains("bind:")
-    {
-        return format!("ssh forward failed to bind: {}", stderr_output.trim());
-    }
-
-    if stderr_output.trim().is_empty() {
-        format!("ssh exited before the forward came up: {status}")
-    } else {
-        format!(
-            "ssh exited before the forward came up: {status}: {}",
-            stderr_output.trim()
-        )
-    }
-}
-
 mod handle;
+mod stderr_watch;
 pub use handle::SshTunnel;
 pub(crate) use handle::{TransientIdentityFile, sweep_stale_keys};
+use stderr_watch::{StderrWatch, classify_exit_failure};
 
 #[cfg(test)]
 mod tests;

@@ -5,6 +5,7 @@
 use super::*;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
+use std::process::ExitStatus;
 
 #[cfg(unix)]
 fn fake_exit_status(code: i32) -> ExitStatus {
