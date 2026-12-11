@@ -19,6 +19,7 @@
 //! usable both in the title bar's picker and inline in another editor.
 
 use crate::config::namespaces::NamespaceSetConfig;
+use crate::ui::list_search::Query;
 use crate::ui::namespace_sets::store::NamespaceSets;
 use crate::ui::panel_title::namespaces_offered;
 use gpui_kit::component::command::{Command, CommandItem, CommandState};
@@ -61,12 +62,12 @@ pub fn host_callbacks<V: 'static>(
 /// The entries listed for `query`: "All namespaces" (`None`), then each of
 /// `namespaces` containing `query`, ignoring case, in their given order.
 pub fn entries(namespaces: &[String], query: &str) -> Vec<Option<String>> {
-    let query = query.trim().to_lowercase();
+    let query = Query::new(query.trim());
     namespaces_offered(namespaces)
         .into_iter()
         .filter(|entry| match entry {
             None => true,
-            Some(name) => name.to_lowercase().contains(&query),
+            Some(name) => query.matches(name),
         })
         .collect()
 }
@@ -87,10 +88,10 @@ pub fn groups_matching<'a>(
     groups: &'a [NamespaceSetConfig],
     query: &str,
 ) -> impl Iterator<Item = &'a NamespaceSetConfig> {
-    let query = query.trim().to_lowercase();
+    let query = Query::new(query.trim());
     groups
         .iter()
-        .filter(move |group| group.name.to_lowercase().contains(&query))
+        .filter(move |group| query.matches(&group.name))
 }
 
 /// A group row's badge: how many namespaces it holds - and, once the

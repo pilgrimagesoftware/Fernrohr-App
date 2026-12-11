@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use super::body::{LogSection, fields_filled, github_issue_url, issue_body};
 use super::window::{ReportIssueWindow, Route, close};
-use super::{gh, gh_path, log_path, resolve_path, screenshots};
+use super::{gh, gh_path, log_path, screenshots};
 
 /// Finds out, off the main thread, whether `gh` is ready, and redraws the
 /// window to say which way Report will go.
@@ -23,7 +23,7 @@ pub(super) fn check_route(cx: &mut Context<ReportIssueWindow>) {
         .detach();
         return;
     };
-    let ready = cx.background_spawn(async move { gh::ready(&resolve_path(path)) });
+    let ready = cx.background_spawn(async move { gh::ready(&path.resolve()) });
     cx.spawn(async move |this, cx| {
         let route = if ready.await {
             Route::Gh
@@ -68,8 +68,14 @@ impl ReportIssueWindow {
         // scrubbed copy of what was shown, never the raw log in its place - if
         // the copy couldn't be saved, the report goes without a log. A log
         // that couldn't be read at all is named, as the window said it would.
+        // Taken: from here the report owns the copy, so closing the window
+        // leaves it for the browser route, which names it.
+        let copy = match &log {
+            Some(LogSection::Tail(_)) => self.scrubbed_copy.take(),
+            _ => None,
+        };
         let browser_log = match &log {
-            Some(LogSection::Tail(_)) => self.scrubbed_copy.clone().map(LogSection::Path),
+            Some(LogSection::Tail(_)) => copy.clone().map(LogSection::Path),
             Some(LogSection::Path(path)) => Some(LogSection::Path(path.clone())),
             None => None,
         };
@@ -88,13 +94,18 @@ impl ReportIssueWindow {
         let has_shots = !shots.is_empty();
         let body = issue_body(&description, &shots, log.as_ref(), &diagnostics);
         let filed = cx.background_spawn(async move {
-            gh::create_labeled(&resolve_path(path), &subject, &body, kind.github_label())
+            gh::create_labeled(&path.resolve(), &subject, &body, kind.github_label())
         });
         cx.spawn_in(window, async move |_, cx| {
             let filed = filed.await;
             let _ = cx.update(|window, cx| {
                 let notification = match filed {
                     Ok(issue) => {
+                        // `gh` carried the text itself; the copy was only for
+                        // the browser.
+                        if let Some(copy) = copy {
+                            super::scrub::discard_copy(copy, cx);
+                        }
                         // The screenshots are dropped onto the issue itself.
                         if has_shots {
                             cx.open_url(&issue);

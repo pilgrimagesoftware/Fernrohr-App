@@ -8,7 +8,7 @@
 //! `KeyContext` that gates it, the table to refocus on Escape, and which text
 //! of a row counts as "visible" - there's no one definition of that across
 //! the events browser (three fixed fields, `events_browser::filters`) and an
-//! object or Pods list (every column the table renders). [`matches`] is the
+//! object or Pods list (every column the table renders). [`Query`] is the
 //! shared half of that: the actual substring test once a panel has gathered
 //! those texts.
 //!
@@ -272,26 +272,51 @@ pub(crate) fn assert_search_row_layout(vcx: &mut VisualTestContext, context: Con
     }
 }
 
-/// Whether any of `texts` - a row's visible column text, a panel's own to
-/// gather - contains `query`, case-insensitively. An empty query matches
-/// everything.
-pub fn matches<I, S>(texts: I, query: &str) -> bool
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<str>,
-{
-    if query.is_empty() {
-        return true;
+/// A search's text, lowercased once rather than once per row: the one
+/// case-insensitive "contains" every list filter uses, so a query matches
+/// the same way in each of them. An empty query matches everything.
+///
+/// It doesn't trim: a box whose text is trimmed on read
+/// ([`ListSearch::text`]) does that before building one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Query(String);
+
+impl Query {
+    pub fn new(text: &str) -> Self {
+        Self(text.to_lowercase())
     }
-    let query = query.to_lowercase();
-    texts
-        .into_iter()
-        .any(|text| text.as_ref().to_lowercase().contains(&query))
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether `text` contains the query, ignoring case.
+    pub fn matches(&self, text: &str) -> bool {
+        self.is_empty() || text.to_lowercase().contains(&self.0)
+    }
+
+    /// Whether any of `texts` - a row's visible column text, a panel's own
+    /// to gather - contains the query, ignoring case.
+    pub fn matches_any<I, S>(&self, texts: I) -> bool
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.is_empty() || texts.into_iter().any(|text| self.matches(text.as_ref()))
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::matches;
+    use super::Query;
+
+    fn matches<I, S>(texts: I, query: &str) -> bool
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        Query::new(query).matches_any(texts)
+    }
 
     #[test]
     fn an_empty_query_matches_everything() {
@@ -310,5 +335,15 @@ mod tests {
     fn it_accepts_owned_strings_too() {
         let texts: Vec<String> = vec!["web-1".to_string(), "staging".to_string()];
         assert!(matches(texts, "STAG"));
+    }
+
+    #[test]
+    fn a_query_lowers_once_and_matches_single_texts() {
+        let query = Query::new("StAg");
+        assert!(!query.is_empty());
+        assert!(query.matches("staging"));
+        assert!(query.matches("STAGING"));
+        assert!(!query.matches("prod"));
+        assert!(Query::new("").matches("anything"));
     }
 }

@@ -11,8 +11,9 @@
 
 use crate::config::tunnels::TunnelConfig;
 use crate::util::private_files;
+use gpui_kit::App;
 use kube::config::Kubeconfig;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The names a log tail is scrubbed of, each with its placeholder, longest
 /// first so a name is never replaced inside a longer one.
@@ -49,12 +50,24 @@ impl Names {
         #[cfg(test)]
         return Self::default();
         #[cfg(not(test))]
-        {
-            let kubeconfig = Kubeconfig::read().ok();
-            let tunnels_path = crate::util::paths::preference_dir().join("tunnels.toml");
-            let tunnels = crate::tunnel::store::TunnelStore::new(tunnels_path).list();
-            Self::collect(kubeconfig.as_ref(), &tunnels)
+        Self::read_from(
+            None,
+            &crate::util::paths::preference_dir().join("tunnels.toml"),
+        )
+    }
+
+    /// The names in the kubeconfig at `kubeconfig` (`None`: wherever
+    /// `KUBECONFIG` or the default path says) and the tunnels in
+    /// `tunnels_path`. A file that can't be read contributes no names.
+    /// Blocking file reads.
+    pub(super) fn read_from(kubeconfig: Option<&Path>, tunnels_path: &Path) -> Self {
+        let kubeconfig = match kubeconfig {
+            Some(path) => Kubeconfig::read_from(path),
+            None => Kubeconfig::read(),
         }
+        .ok();
+        let tunnels = crate::tunnel::store::TunnelStore::new(tunnels_path.to_path_buf()).list();
+        Self::collect(kubeconfig.as_ref(), &tunnels)
     }
 
     /// The names in `kubeconfig` and `tunnels`. A name seen twice - a context
@@ -134,6 +147,19 @@ pub(super) fn save_copy(scrubbed: &str) -> std::io::Result<PathBuf> {
         scrubbed.as_bytes(),
     )?;
     Ok(path)
+}
+
+/// Deletes a scrubbed copy nothing needs any more, off the main thread.
+/// Best effort: [`sweep_stale_copies`] catches what this misses, at the
+/// next launch.
+pub(super) fn discard_copy(copy: PathBuf, cx: &App) {
+    cx.background_executor()
+        .spawn(async move {
+            if let Err(error) = std::fs::remove_file(&copy) {
+                log::debug!("couldn't remove {}: {error}", copy.display());
+            }
+        })
+        .detach();
 }
 
 /// Removes the scrubbed copies of earlier runs. Called at startup.

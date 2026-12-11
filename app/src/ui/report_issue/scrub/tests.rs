@@ -97,3 +97,33 @@ fn names_match_ignoring_case() {
     assert!(scrubbed.starts_with("context-1 via host-"), "{scrubbed}");
     assert!(scrubbed.ends_with("Production stays"), "{scrubbed}");
 }
+
+/// The production read path, against files: names come from both, and a
+/// missing file contributes none.
+#[test]
+fn reading_takes_names_from_the_kubeconfig_and_tunnel_files() {
+    let kubeconfig_path = crate::util::test_paths::temp_path("scrub-kubeconfig");
+    std::fs::write(
+        &kubeconfig_path,
+        "apiVersion: v1\nkind: Config\nclusters:\n  - name: lab\n    cluster:\n      \
+         server: https://api.lab.example.com:6443\ncontexts:\n  - name: lab\n    context:\n      \
+         cluster: lab\n      user: admin\nusers:\n  - name: admin\n    user: {}\n",
+    )
+    .unwrap();
+    let tunnels_path = crate::util::test_paths::temp_path("scrub-tunnels");
+    let (id, config) = tunnel();
+    crate::tunnel::store::TunnelStore::new(tunnels_path.clone())
+        .create(&id, config, None)
+        .unwrap();
+
+    let scrubbed = Names::read_from(Some(&kubeconfig_path), &tunnels_path)
+        .scrub("lab via api.lab.example.com and bastion.example.com");
+    assert!(!scrubbed.contains("lab"), "{scrubbed}");
+    assert!(!scrubbed.contains("bastion.example.com"), "{scrubbed}");
+
+    let missing = crate::util::test_paths::temp_path("scrub-missing");
+    let unscrubbed = Names::read_from(Some(&missing), &missing).scrub("lab");
+    assert_eq!(unscrubbed, "lab");
+    let _ = std::fs::remove_file(kubeconfig_path);
+    let _ = std::fs::remove_file(tunnels_path);
+}
