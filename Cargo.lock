@@ -3598,8 +3598,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-terminal"
-version = "0.4.0"
-source = "git+https://github.com/pilgrimagesoftware/gpui-terminal?rev=67de9008bb74b55598b8c8d84f3c232d41882bf4#67de9008bb74b55598b8c8d84f3c232d41882bf4"
+version = "0.5.0"
+source = "git+https://github.com/pilgrimagesoftware/gpui-terminal?tag=v0.5.0#18d00221573ba692138de5a3bef75ed3a078a02a"
 dependencies = [
  "alacritty_terminal",
  "async-channel",
