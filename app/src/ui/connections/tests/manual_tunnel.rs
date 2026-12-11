@@ -146,3 +146,33 @@ async fn the_buttons_answer_their_own_rows_tunnel(cx: &mut TestAppContext) {
     win.click(&proceed_button_id("cluster-a"));
     assert_eq!(corp.try_recv(), Ok(Decision::Proceed));
 }
+
+/// The hint row shows Proceed and Cancel only while the selected row waits on
+/// a tunnel.
+#[test]
+fn the_hints_show_proceed_and_cancel_only_for_a_waiting_row() {
+    use crate::ui::typography::recorder::with_recorded_text;
+    with_recorded_text(|cx, recorded| {
+        init(cx);
+        rows(cx, &["cluster-a", "cluster-b"]);
+        let _lab = waiting(cx, "lab-vpn", "cluster-b");
+        let mut win = open(cx);
+        win.vcx.update(|window, cx| window.render_frame(cx));
+        assert_eq!(win.selected().as_deref(), Some("cluster-a"));
+        for label in ["Proceed", "Cancel tunnel"] {
+            assert!(
+                recorded.families_of(label).is_none(),
+                "{label:?} while cluster-a waits on nothing"
+            );
+        }
+
+        win.press("down");
+        win.vcx.update(|window, cx| window.render_frame(cx));
+        for label in ["Proceed", "Cancel tunnel"] {
+            assert!(
+                recorded.families_of(label).is_some(),
+                "{label:?} while cluster-b waits"
+            );
+        }
+    });
+}

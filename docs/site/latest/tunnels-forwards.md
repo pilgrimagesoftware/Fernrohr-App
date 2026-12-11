@@ -203,10 +203,11 @@ bring the path up, then waits for your answer with no timeout. It asks in four p
 - the cluster picker's status line while it is connecting that context;
 - the waiting context's row in the Connections window, with **Proceed** and **Cancel** buttons.
 
-Answer with the mouse from the capsule menu, the picker or the Connections window, or from the keyboard with **Proceed with
-Manual Tunnel** (<kbd>⌘⌥P</kbd>, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> off macOS) and **Cancel
-Manual Tunnel** (<kbd>⌘⌥C</kbd>, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>). Both are in the
-command palette and can be rebound. When several tunnels are waiting, the command asks which one,
+Answer with the mouse from the capsule menu, the picker or the Connections window, or from the
+keyboard with **Proceed with Manual Tunnel** (<kbd>⌘⌥P</kbd>,
+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> off macOS) and **Cancel Manual Tunnel**
+(<kbd>⌘⌥C</kbd>, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>). Both are in the command palette
+and can be rebound. When several tunnels are waiting, the command asks which one,
 except in the Connections window, where it answers the selected row's tunnel.
 
 - **Proceed** connects every context waiting on the tunnel. If the API server is still unreachable,

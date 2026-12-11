@@ -18,8 +18,8 @@ actions!(manual_tunnel, [ProceedManualTunnel, CancelManualTunnel]);
 /// The registered commands' ids and default keys.
 pub(crate) const PROCEED_COMMAND_ID: &str = "tunnel.manual.proceed";
 pub(crate) const CANCEL_COMMAND_ID: &str = "tunnel.manual.cancel";
-pub(crate) const PROCEED_KEY: &str = "secondary-alt-p";
-pub(crate) const CANCEL_KEY: &str = "secondary-alt-c";
+pub(super) const PROCEED_KEY: &str = "secondary-alt-p";
+pub(super) const CANCEL_KEY: &str = "secondary-alt-c";
 
 /// Registers Proceed with Manual Tunnel and Cancel Manual Tunnel, available
 /// everywhere and listed with the tunnel commands in the menu.
