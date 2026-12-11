@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 /// `process_group_alive`) directly against an explicit scratch directory rather
 /// than through the process-wide `pid_dir()`/`sweep_stale()`/`kill_live_forwards()`
 /// trio.
-fn scratch_dir(label: &str) -> PathBuf {
+pub(super) fn scratch_dir(label: &str) -> PathBuf {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("system clock should be after the epoch")
@@ -34,7 +34,7 @@ fn write_pidfile(dir: &Path, pid: u32) -> PathBuf {
 /// `ssh_tunnel::SshTransport::connect` spawns `ssh` - `kill -0 -<pid>` only finds
 /// a group actually rooted at `pid`, not whatever group the test harness itself
 /// happens to be in.
-fn spawn_sleep_in_its_own_group() -> std::process::Child {
+pub(super) fn spawn_sleep_in_its_own_group() -> std::process::Child {
     use std::os::unix::process::CommandExt as _;
     Command::new("sleep")
         .arg("30")
@@ -129,7 +129,7 @@ fn spawn_orphaned_ssh_stand_in() -> u32 {
 /// the kernel settles asynchronously (an `exec`, a reparenting, a reaped kill).
 /// The deadline is generous because it only bounds a failure; a passing run
 /// returns as soon as the state lands.
-fn eventually(condition: impl Fn() -> bool) -> bool {
+pub(super) fn eventually(condition: impl Fn() -> bool) -> bool {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         if condition() {

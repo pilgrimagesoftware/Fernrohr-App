@@ -183,6 +183,15 @@ impl SshTunnelConfig {
     }
 }
 
+/// Kills a forward that never became ready: its whole process group, so a
+/// `-J` hop dies with it (security review 2026-12-11 S6), then the child.
+fn kill_forward(child: &mut tokio::process::Child) {
+    if let Some(pid) = child.id() {
+        pidfile::kill_process_group(pid);
+    }
+    let _ = child.start_kill();
+}
+
 /// Whether a `-J` entry has a hop (`[user@]host[:port]`) whose user or host
 /// starts with `-`, which ssh, or the nested ssh it runs for the hop, could
 /// read as an option. An entry is split on `,` first: the entries are joined
@@ -377,7 +386,7 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
                 Ok(None) => {}
                 Ok(Some(status)) => break Some(status),
                 Err(err) => {
-                    let _ = child.start_kill();
+                    kill_forward(&mut child);
                     self.pidfile = None;
                     return Err(format!("failed to check ssh child status: {err}"));
                 }
@@ -392,7 +401,7 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
                     Ok(None) => break None,
                     Ok(Some(status)) => break Some(status),
                     Err(err) => {
-                        let _ = child.start_kill();
+                        kill_forward(&mut child);
                         self.pidfile = None;
                         return Err(format!("failed to check ssh child status: {err}"));
                     }
@@ -400,7 +409,7 @@ impl crate::forward::supervisor::ForwardTransport for SshTransport {
             }
 
             if tokio::time::Instant::now() >= deadline {
-                let _ = child.start_kill();
+                kill_forward(&mut child);
                 let _ = child.wait().await;
                 self.pidfile = None;
                 return Err("timed out waiting for the local forward to become ready".to_string());
