@@ -3598,8 +3598,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-terminal"
-version = "0.4.0"
-source = "git+https://github.com/pilgrimagesoftware/gpui-terminal?rev=67de9008bb74b55598b8c8d84f3c232d41882bf4#67de9008bb74b55598b8c8d84f3c232d41882bf4"
+version = "0.5.0"
+source = "git+https://github.com/pilgrimagesoftware/gpui-terminal?tag=v0.5.0#18d00221573ba692138de5a3bef75ed3a078a02a"
 dependencies = [
  "alacritty_terminal",
  "async-channel",
@@ -6734,9 +6734,9 @@ dependencies = [
 
 [[package]]
 name = "rcgen"
-version = "0.14.10"
+version = "0.14.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8774e05a7d0de114588e6a28fe7e71694b82614ed569d86d8b389dfbc98b8ad8"
+checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
 dependencies = [
  "pem",
  "ring",
