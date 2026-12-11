@@ -22,3 +22,10 @@ fn escape_alone_cancels_and_anything_else_is_recorded() {
     );
     assert_eq!(recorded(&key("d")), Recorded::Keys("d".into()));
 }
+
+#[test]
+fn the_conflict_prompts_literal_keys_parse() {
+    for literal in [super::render::APPLY_KEY, super::render::CANCEL_KEY] {
+        let _ = crate::ui::key_hint_row::literal_key(literal);
+    }
+}
