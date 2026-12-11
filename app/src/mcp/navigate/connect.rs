@@ -186,10 +186,11 @@ fn show_in_connections(cx: &mut gpui_kit::App, context: &str) {
     {
         return;
     }
-    if let Some(handle) = crate::ui::connections::open_or_focus(cx) {
-        crate::ui::connections::select_context(context, cx);
+    let context = context.to_string();
+    crate::ui::connections::open_or_focus_then(cx, move |handle, cx| {
+        crate::ui::connections::select_context(&context, cx);
         shell::focus_window(handle.into(), cx);
-    }
+    });
 }
 
 /// Watches `context` until it settles or `tools.connect_settle` passes

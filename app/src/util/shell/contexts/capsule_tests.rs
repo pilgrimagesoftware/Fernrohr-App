@@ -73,15 +73,12 @@ fn click(h: &mut Harness, id: &'static str) {
     h.vcx.run_until_parked();
 }
 
-/// Confirms the open Disconnect dialog from the keyboard: Tab past Cancel to
-/// Disconnect, then Space presses it. A pointer click races the dialog's open
-/// animation on a slow machine; the keyboard route doesn't, and it's the one the
-/// keyboard-first rule asks to be tested.
+/// Confirms the open Disconnect dialog from the keyboard: it opens with focus
+/// on Disconnect, a recoverable confirmation, so Space presses it. A pointer
+/// click races the dialog's open animation on a slow machine; the keyboard
+/// route doesn't, and it's the one the keyboard-first rule asks to be tested.
 fn confirm_by_keyboard(h: &mut Harness) {
-    for _ in 0..2 {
-        h.vcx.simulate_keystrokes("tab");
-        h.vcx.run_until_parked();
-    }
+    h.vcx.run_until_parked();
     let space = crate::util::keystroke::parse("space").expect("valid");
     h.vcx.simulate_event(gpui_kit::KeyDownEvent {
         keystroke: space.clone(),

@@ -39,71 +39,113 @@ pub(crate) enum NavigateError {
 /// workspace window as the add-context control does, or a window is opened on
 /// it when none shows a workspace; that window then holds it too
 /// (`mcp-connections` design decision 4).
+///
+/// Windows open on a later main-thread turn (gpui-kit 0.13), so this resolves
+/// once the panel is shown.
 pub(crate) fn open_panel(
     context_name: String,
     target: NavTarget,
     namespaces: Vec<String>,
     may_show_agent_only: bool,
     cx: &mut App,
-) -> Result<ShownPanel, NavigateError> {
-    // Decided here, in the same main-thread step that opens the panel, so no
-    // window can close between the check and the act and let an agent-only
-    // context into a window unasked (review of App#435).
+) -> Task<Result<ShownPanel, NavigateError>> {
+    // Checked before anything reopens: in quiet mode (#236) the window that
+    // closed last comes back holding the contexts it held, and its hold would
+    // otherwise pass the check below for an agent-only context the user never
+    // agreed to show (review of App#521). `land` checks again, in the step that
+    // shows it.
     if !may_show_agent_only && !held_by_a_window(&context_name, cx) {
-        return Err(NavigateError::NeedsApproval);
+        return Task::ready(Err(NavigateError::NeedsApproval));
     }
     // With no window open (quiet mode, #236), the one that closed last comes
-    // back - holding the context the agent asks for, if it held it before.
-    super::quiet::ensure_main_window(cx);
+    // back first - holding the context the agent asks for, if it held it before.
+    let ensured = super::quiet::ensure_main_window(cx);
+    cx.spawn(async move |cx| {
+        ensured.await;
+        let landing = cx.update(|cx| land(&context_name, may_show_agent_only, cx))?;
+        let (handle, main) = match landing {
+            Landing::Window(handle, main) => (handle, main),
+            Landing::Opening(request) => {
+                request.await.map_err(|_| NavigateError::NoWindow)?;
+                cx.update(|cx| {
+                    workspace_windows(cx)
+                        .into_iter()
+                        .find(|(_, main)| main.read(cx).contexts().contains(&context_name))
+                })
+                .ok_or(NavigateError::NoWindow)?
+            }
+        };
+        cx.update(|cx| {
+            let shown = handle
+                .update(cx, |_, window, cx| {
+                    main.update(cx, |main, cx| {
+                        main.open_target_in(
+                            target,
+                            None,
+                            Some(context_name),
+                            namespaces,
+                            OpenMode::Foreground,
+                            window,
+                            cx,
+                        )
+                    })
+                })
+                // The window closed between the lookup and the update.
+                .map_err(|_| NavigateError::NoWindow)?
+                .ok_or(NavigateError::ContextNotHeld)?;
+            focus_window(handle, cx);
+            Ok(shown)
+        })
+    })
+}
+
+/// Where [`open_panel`] shows its panel.
+enum Landing {
+    /// A workspace window that holds the context.
+    Window(AnyWindowHandle, Entity<MainWindow>),
+    /// A window opening on the context, none showing a workspace.
+    Opening(Task<Result<AnyWindowHandle>>),
+}
+
+/// [`open_panel`]'s main-thread step: the window to show `context_name` in,
+/// adding the context to it if it doesn't hold it yet.
+fn land(
+    context_name: &str,
+    may_show_agent_only: bool,
+    cx: &mut App,
+) -> Result<Landing, NavigateError> {
+    // Decided here, in the same main-thread step that adds the context to a
+    // window, so no window can close between the check and the act and let an
+    // agent-only context into a window unasked (review of App#435). Opening a
+    // new window is reached only when no window holds the context, which this
+    // check already let through.
+    if !may_show_agent_only && !held_by_a_window(context_name, cx) {
+        return Err(NavigateError::NeedsApproval);
+    }
     let windows = workspace_windows(cx);
     let holding = windows
         .iter()
-        .find(|(_, main)| main.read(cx).contexts().contains(&context_name))
+        .find(|(_, main)| main.read(cx).contexts().iter().any(|c| c == context_name))
         .cloned();
-    let (handle, main) = match (holding, windows.into_iter().next()) {
-        (Some(holding), _) => holding,
+    match (holding, windows.into_iter().next()) {
+        (Some((handle, main)), _) => Ok(Landing::Window(handle, main)),
         (None, Some((handle, main))) => {
-            let name = context_name.clone();
+            let name = context_name.to_string();
             handle
                 .update(cx, |_, window, cx| {
                     main.update(cx, |main, cx| main.add_context(name, window, cx))
                 })
                 .map_err(|_| NavigateError::NoWindow)?;
-            (handle, main)
+            Ok(Landing::Window(handle, main))
         }
-        (None, None) => {
-            open_window(
-                cx,
-                WindowLayout {
-                    contexts: vec![context_name.clone()],
-                    ..Default::default()
-                },
-            );
-            workspace_windows(cx)
-                .into_iter()
-                .find(|(_, main)| main.read(cx).contexts().contains(&context_name))
-                .ok_or(NavigateError::NoWindow)?
-        }
-    };
-    let shown = handle
-        .update(cx, |_, window, cx| {
-            main.update(cx, |main, cx| {
-                main.open_target_in(
-                    target,
-                    None,
-                    Some(context_name),
-                    namespaces,
-                    OpenMode::Foreground,
-                    window,
-                    cx,
-                )
-            })
-        })
-        // The window closed between the lookup and the update.
-        .map_err(|_| NavigateError::NoWindow)?
-        .ok_or(NavigateError::ContextNotHeld)?;
-    focus_window(handle, cx);
-    Ok(shown)
+        (None, None) => Ok(Landing::Opening(open_window(
+            cx,
+            WindowLayout {
+                contexts: vec![context_name.to_string()],
+                ..Default::default()
+            },
+        ))),
+    }
 }
 
 /// Whether a user window holds `context_name` - so showing it in a window gives
@@ -115,21 +157,26 @@ fn held_by_a_window(context_name: &str, cx: &App) -> bool {
 }
 
 /// Loads `layout` in `mode` into the frontmost workspace window; `None` when
-/// no window shows a workspace.
+/// no window shows a workspace. Resolves once any window it needed is open.
 pub(crate) fn load_layout(
     layout: SavedLayout,
     mode: LoadMode,
     cx: &mut App,
-) -> Option<LoadedLayout> {
-    super::quiet::ensure_main_window(cx);
-    let (handle, main) = workspace_windows(cx).into_iter().next()?;
-    let loaded = handle
-        .update(cx, |_, window, cx| {
-            main.update(cx, |main, cx| main.load_layout(layout, mode, window, cx))
+) -> Task<Option<LoadedLayout>> {
+    let ensured = super::quiet::ensure_main_window(cx);
+    cx.spawn(async move |cx| {
+        ensured.await;
+        cx.update(|cx| {
+            let (handle, main) = workspace_windows(cx).into_iter().next()?;
+            let loaded = handle
+                .update(cx, |_, window, cx| {
+                    main.update(cx, |main, cx| main.load_layout(layout, mode, window, cx))
+                })
+                .ok()?;
+            focus_window(handle, cx);
+            Some(loaded)
         })
-        .ok()?;
-    focus_window(handle, cx);
-    Some(loaded)
+    })
 }
 
 /// `connect_context`'s already-open case (`mcp-connect-and-focus` D1): brings
@@ -159,22 +206,26 @@ pub(crate) fn focus_if_held(context_name: &str, cx: &mut App) -> bool {
 /// none shows a workspace, then brings that window forward. No approval: the
 /// user asked for it.
 pub(crate) fn open_context_in_window(context_name: String, cx: &mut App) {
-    let handle = match workspace_windows(cx).into_iter().next() {
-        Some((handle, main)) => {
-            let _ = handle.update(cx, |_, window, cx| {
-                main.update(cx, |main, cx| main.add_context(context_name, window, cx))
-            });
-            handle
-        }
-        None => open_window(
-            cx,
-            WindowLayout {
-                contexts: vec![context_name],
-                ..Default::default()
-            },
-        ),
-    };
-    focus_window(handle, cx);
+    if let Some((handle, main)) = workspace_windows(cx).into_iter().next() {
+        let _ = handle.update(cx, |_, window, cx| {
+            main.update(cx, |main, cx| main.add_context(context_name, window, cx))
+        });
+        focus_window(handle, cx);
+        return;
+    }
+    let request = open_window(
+        cx,
+        WindowLayout {
+            contexts: vec![context_name],
+            ..Default::default()
+        },
+    );
+    cx.spawn(async move |cx| -> Result<()> {
+        let handle = request.await?;
+        cx.update(|cx| focus_window(handle, cx));
+        Ok(())
+    })
+    .detach_and_log_err(cx);
 }
 
 /// Every workspace window that holds `context_name`, frontmost first, with its

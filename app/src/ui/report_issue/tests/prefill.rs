@@ -83,13 +83,15 @@ impl gpui_kit::Render for Failure {
 #[gpui_kit::test]
 async fn tab_and_enter_on_report_open_it_filled_in(cx: &mut TestAppContext) {
     setup(cx);
-    let window = cx.update(|cx| {
-        gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Failure)
+    let window = cx
+        .update(|cx| {
+            gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Failure)
+            })
         })
+        .await
         .expect("test window opens")
-        .0
-    });
+        .0;
     window
         .update(cx, |_, window, _| window.activate_window())
         .unwrap();

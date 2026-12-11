@@ -25,6 +25,7 @@
 use super::*;
 use crate::config::ui::BackgroundMcp;
 use crate::k8s::cluster::port_forwards::PortForwards;
+use futures_util::future::{FutureExt as _, Shared};
 
 /// Whether this platform keeps running with no window open (macOS), rather
 /// than quitting with the last one.
@@ -100,7 +101,7 @@ pub(super) fn register_handlers(hooks: Hooks, cx: &mut App) {
         hooks,
     });
     cx.on_action(|action: &OpenContextWindow, cx: &mut App| {
-        open_context_window(&action.context, cx);
+        open_context_window(&action.context, cx).detach_and_log_err(cx);
     });
 }
 
@@ -175,22 +176,34 @@ pub(super) fn leave(cx: &mut App) {
 /// For the Dock icon and the status menu: the user's own actions. An agent
 /// that needs a window gets [`ensure_main_window`]'s, which restores no
 /// contexts.
-pub fn reopen(cx: &mut App) -> AnyWindowHandle {
+#[must_use = "dropping the task cancels the window"]
+pub fn reopen(cx: &mut App) -> Task<Result<AnyWindowHandle>> {
     let layout = take_last_closed(cx).unwrap_or_default();
-    let handle = open_window(cx, layout);
-    bring_forward(handle, cx);
-    handle
+    let request = open_window(cx, layout);
+    forward_once_open(request, cx)
 }
 
 /// Opens a main window connected to `context`, and brings it forward. It
 /// takes the size and position of the main window that closed last, if one
 /// did, so a window opened from the status menu comes back where the user
 /// left the previous one rather than at the default size (#350).
-pub fn open_context_window(context: &str, cx: &mut App) -> AnyWindowHandle {
+#[must_use = "dropping the task cancels the window"]
+pub fn open_context_window(context: &str, cx: &mut App) -> Task<Result<AnyWindowHandle>> {
     let layout = context_window_layout(context, take_last_closed(cx));
-    let handle = open_window(cx, layout);
-    bring_forward(handle, cx);
-    handle
+    let request = open_window(cx, layout);
+    forward_once_open(request, cx)
+}
+
+/// Brings the window `request` opens forward once it is open.
+fn forward_once_open(
+    request: Task<Result<AnyWindowHandle>>,
+    cx: &mut App,
+) -> Task<Result<AnyWindowHandle>> {
+    cx.spawn(async move |cx| {
+        let handle = request.await?;
+        cx.update(|cx| bring_forward(handle, cx));
+        Ok(handle)
+    })
 }
 
 /// The layout for a window on `context` alone: `last_closed`'s geometry and
@@ -231,23 +244,49 @@ fn take_last_closed(cx: &mut App) -> Option<WindowLayout> {
 
 /// A main window if one is open, otherwise a new one - for an agent's
 /// request that needs a window to show itself in (`mcp-connect-and-focus`).
+/// Resolves to whether one is open. Requests made while one is reopening share
+/// it rather than each opening a window.
 ///
 /// The new window takes the last-closed window's place and size, but none
 /// of its contexts: the user closed that window to end their access, and
 /// restoring its contexts would reconnect them and give every agent a
-/// window's hold on them without asking. Whatever the agent wants shown
-/// still goes through approval.
-pub fn ensure_main_window(cx: &mut App) {
+/// window's hold on them without asking (security review 2026-12-11 S1).
+/// Whatever the agent wants shown still goes through approval.
+pub fn ensure_main_window(cx: &mut App) -> Task<bool> {
     let any_main = cx
         .windows()
         .into_iter()
         .any(|handle| is_main_window(handle, cx));
-    if !any_main {
-        let layout = geometry_layout(take_last_closed(cx));
-        let handle = open_window(cx, layout);
-        bring_forward(handle, cx);
+    if any_main {
+        return Task::ready(true);
     }
+    let pending = match cx.try_global::<Reopening>().and_then(|r| r.0.clone()) {
+        Some(pending) => pending,
+        None => {
+            let layout = geometry_layout(take_last_closed(cx));
+            let request = open_window(cx, layout);
+            let request = forward_once_open(request, cx);
+            let pending = cx
+                .spawn(async move |cx| {
+                    let opened = request
+                        .await
+                        .inspect_err(|error| log::warn!("couldn't reopen a main window: {error}"))
+                        .is_ok();
+                    cx.update(|cx| cx.set_global(Reopening(None)));
+                    opened
+                })
+                .shared();
+            cx.set_global(Reopening(Some(pending.clone())));
+            pending
+        }
+    };
+    cx.spawn(async move |_| pending.await)
 }
+
+/// The main window [`ensure_main_window`] is opening, if it is.
+struct Reopening(Option<Shared<Task<bool>>>);
+
+impl Global for Reopening {}
 
 fn bring_forward(handle: AnyWindowHandle, cx: &mut App) {
     cx.activate(true);

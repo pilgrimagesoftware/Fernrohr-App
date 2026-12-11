@@ -28,7 +28,7 @@ const API_HOST: &str = "api.fernrohr.test";
 /// An HTTPS stub answering `/version`, trusted through the returned root cert, and
 /// counting the connections it accepts.
 async fn spawn_api_server() -> (u16, Vec<u8>, Arc<AtomicUsize>) {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let CertifiedKey { cert, signing_key } =
         generate_simple_self_signed(vec![API_HOST.to_string()]).unwrap();
     let root = cert.der().to_vec();

@@ -6,29 +6,24 @@
 
 use super::*;
 
-/// The one Tunnels window currently open, if any - `None` both before the first open
-/// and after the last one closes.
-struct TunnelsWindowHandle(Option<WindowHandle<Root>>);
-
-impl Global for TunnelsWindowHandle {}
+/// The Tunnels kind of [`single_window`](crate::util::single_window).
+struct TunnelsKind;
 
 /// Opens the Tunnels window, or brings an already-open one to the front -
 /// design.md decision 5's single-instance rule. Reached from `tunnels.manage`
 /// (bound above), the menu bar's Context menu (`ui/menu.rs`), and the picker's "Manage tunnels…"
 /// control (`ui/picker.rs`).
 pub fn open_or_focus(cx: &mut App) {
-    if !cx.has_global::<TunnelsWindowHandle>() {
-        cx.set_global(TunnelsWindowHandle(None));
-    }
-    if let Some(handle) = cx.global::<TunnelsWindowHandle>().0
+    use crate::util::single_window;
+    if let Some(handle) = single_window::handle::<TunnelsKind>(cx)
         && handle
             .update(cx, |_, window, _| window.activate_window())
             .is_ok()
     {
         return;
     }
-
-    let Ok((window, _)) = gpui_kit::open_window(
+    single_window::open::<TunnelsKind, _>(
+        "tunnels",
         WindowOptions {
             app_id: Some(crate::consts::APP_ID.into()),
             // An explicit, centered starting size: with only a minimum, the
@@ -41,28 +36,13 @@ pub fn open_or_focus(cx: &mut App) {
             window_min_size: Some(TUNNELS_WINDOW_MIN_SIZE),
             ..Default::default()
         },
-        cx,
         |window, cx| {
             let tunnels_path = crate::util::paths::preference_dir().join("tunnels.toml");
             cx.new(|cx| TunnelsWindow::new(tunnels_path, None, window, cx))
         },
-    )
-    .inspect_err(|error| log::warn!("couldn't open the tunnels window: {error}")) else {
-        return;
-    };
-    let handle = window
-        .downcast::<Root>()
-        .expect("gpui_kit::open_window roots every window in a Root");
-
-    let _ = handle.update(cx, |_, window, cx| {
-        window.on_window_should_close(cx, |_, cx| {
-            if cx.has_global::<TunnelsWindowHandle>() {
-                cx.global_mut::<TunnelsWindowHandle>().0 = None;
-            }
-            true
-        });
-    });
-    cx.set_global(TunnelsWindowHandle(Some(handle)));
+        |_, _| {},
+        cx,
+    );
 }
 
 pub struct TunnelsWindow {

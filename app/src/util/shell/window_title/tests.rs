@@ -151,7 +151,7 @@ fn a_window_opened_for_real_is_retitled(cx: &mut TestAppContext) {
         panels: vec![pods_panel_descriptor("staging")],
         ..Default::default()
     };
-    cx.update(|cx| open_window(cx, layout));
+    cx.update(|cx| open_window(cx, layout).detach());
     cx.run_until_parked();
     let handle = cx.update(|cx| cx.windows()[0]);
     let mut vcx = VisualTestContext::from_window(handle, cx);

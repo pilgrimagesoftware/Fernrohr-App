@@ -12,12 +12,10 @@ use super::ReportError;
 use super::body::{Diagnostics, IssueKind, LogSection};
 use super::screenshots;
 use crate::consts::{REPORT_WINDOW_MIN_SIZE, REPORT_WINDOW_SIZE};
-use crate::util::app_log;
+use crate::util::{app_log, single_window};
 
-/// The open Report Issue window, if one is.
-struct ReportWindowHandle(Option<WindowHandle<Root>>);
-
-impl Global for ReportWindowHandle {}
+/// The Report Issue kind of [`single_window`].
+struct ReportKind;
 
 /// Raises the open window, or opens one. `prefill` - an error's Report… -
 /// fills an open window only while both its fields are empty, so a report
@@ -34,7 +32,8 @@ pub(super) fn open_or_raise(prefill: Option<ReportError>, cx: &mut App) {
         });
         return;
     }
-    let opened = gpui_kit::open_window(
+    single_window::open::<ReportKind, _>(
+        "Report Issue",
         WindowOptions {
             app_id: Some(crate::consts::APP_ID.into()),
             titlebar: Some(TitlebarOptions {
@@ -49,7 +48,6 @@ pub(super) fn open_or_raise(prefill: Option<ReportError>, cx: &mut App) {
             window_min_size: Some(REPORT_WINDOW_MIN_SIZE),
             ..Default::default()
         },
-        cx,
         |window, cx| {
             crate::ui::theme::watch_window(window, cx);
             let view = cx.new(|cx| ReportIssueWindow::new(prefill, window, cx));
@@ -58,37 +56,20 @@ pub(super) fn open_or_raise(prefill: Option<ReportError>, cx: &mut App) {
             subject.update(cx, |input, cx| input.focus(window, cx));
             view
         },
+        |_, _| {},
+        cx,
     );
-    let window = match opened {
-        Ok((window, _)) => window,
-        Err(error) => {
-            log::error!("failed to open the Report Issue window: {error}");
-            return;
-        }
-    };
-    let Some(handle) = window.downcast::<Root>() else {
-        return;
-    };
-    let _ = handle.update(cx, |_, window, cx| {
-        window.on_window_should_close(cx, |_, cx| {
-            cx.set_global(ReportWindowHandle(None));
-            true
-        });
-    });
-    cx.set_global(ReportWindowHandle(Some(handle)));
 }
 
 /// The open window's handle, if it is still open.
 fn open_window(cx: &App) -> Option<WindowHandle<Root>> {
-    cx.try_global::<ReportWindowHandle>()
-        .and_then(|handle| handle.0)
-        .filter(|handle| cx.windows().contains(&(*handle).into()))
+    single_window::handle::<ReportKind>(cx)
 }
 
 /// Closes the window. Its handle goes with it: the should-close hook only
 /// runs when the platform asks.
 pub(super) fn close(window: &mut Window, cx: &mut App) {
-    cx.set_global(ReportWindowHandle(None));
+    single_window::forget::<ReportKind>(cx);
     window.remove_window();
 }
 
