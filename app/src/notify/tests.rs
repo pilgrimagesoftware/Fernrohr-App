@@ -1,7 +1,7 @@
 //! The registry against a recording backend: one post per item, nothing
 //! while Fernrohr is in front or notifications are off, withdrawal on
 //! resolve, and where a click goes - including a stale one, and one with no
-//! window to go to, which never reopens one.
+//! window to go to, which never reopens one - and withdrawal on quit.
 
 use super::testing::{Call, Recorder, record};
 use super::*;
@@ -122,6 +122,10 @@ async fn nothing_is_posted_while_fernrohr_was_in_front(cx: &mut TestAppContext) 
     cx.update(|cx| raise(agent(1), prompt(None), true, cx));
     // Raised again once the user is elsewhere, it is still the same item.
     cx.update(|cx| raise(agent(1), prompt(None), false, cx));
+    // Fernrohr going to the background later doesn't post it either.
+    cx.update(|cx| set_test_active(false, cx));
+    settle(cx);
+    assert_eq!(recorder.calls(), []);
     cx.update(|cx| resolve(&agent(1), cx));
     settle(cx);
 
@@ -215,4 +219,23 @@ async fn a_click_with_its_window_closed_reopens_none(cx: &mut TestAppContext) {
         before,
         "no window opened"
     );
+}
+
+#[gpui_kit::test]
+async fn quitting_withdraws_every_delivered_notification(cx: &mut TestAppContext) {
+    let recorder = app(cx);
+    cx.update(|cx| {
+        raise(agent(1), prompt(None), false, cx);
+        raise(agent(2), prompt(None), false, cx);
+    });
+    settle(cx);
+
+    cx.quit();
+
+    // In no particular order: the registry is a map.
+    let mut withdrawn = recorder.withdrawn();
+    withdrawn.sort();
+    let mut posted = recorder.posted_ids();
+    posted.sort();
+    assert_eq!(withdrawn, posted);
 }
