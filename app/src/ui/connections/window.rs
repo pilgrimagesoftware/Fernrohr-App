@@ -121,13 +121,18 @@ pub(super) struct ConnectionsWindow {
 
 impl ConnectionsWindow {
     fn new(cx: &mut Context<Self>) -> Self {
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.observe_global::<ClusterRegistry>(|this, cx| this.sync(cx)),
             cx.observe_global::<TunnelsRevision>(|this, cx| {
                 this.load_tunnels();
                 cx.notify();
             }),
         ];
+        // A tunnel starting or stopping waiting shows or hides a row's Proceed
+        // and Cancel.
+        if let Some(confirmations) = crate::tunnel::manual::ManualConfirmations::entity(cx) {
+            subscriptions.push(cx.observe(&confirmations, |_, _, cx| cx.notify()));
+        }
         let mut this = Self {
             tunnels: TunnelNames::default(),
             selected: None,

@@ -91,7 +91,8 @@ A tunnel dropping, or a credential plugin needing a new sign-in, pauses the conn
 of ending it. The status bar shows Reconnecting or Refreshing credentials once for the whole
 window. Panels stay open with their last data, and resume when the tunnel returns or the
 credentials refresh. When a manual tunnel is waiting, answer from the picker, from the capsule
-menu, or with the Proceed with Manual Tunnel and Cancel Manual Tunnel commands.
+menu, from the [Connections window](#see-every-connection), or with the Proceed with Manual Tunnel
+and Cancel Manual Tunnel commands.
 
 ## Errors and retrying
 
@@ -203,6 +204,15 @@ bottom of the window shows the keys.
 | Open in window | <kbd>↵</kbd> | Adds the context to the frontmost window, with its Pods panel, or opens a window for it if none is open. The window uses the connection that is already open, so nothing is asked and nothing reconnects. |
 | Disconnect… | <kbd>D</kbd> | Releases every holder. |
 | End agent's hold | <kbd>E</kbd> | Ends one agent's hold without asking. Each agent on a row has its own button. |
+| Proceed | <kbd>⌘⌥P</kbd> | On a row awaiting confirmation, brings up the connection over its manual tunnel. |
+| Cancel tunnel | <kbd>⌘⌥C</kbd> | On a row awaiting confirmation, cancels the connection instead. |
+
+A row awaiting confirmation of a [manual tunnel]({{ '/latest/tunnels-forwards/' | relative_url }})
+has two more buttons, Proceed and Cancel, and the hint row shows their keys while that row is
+selected. Both answer the selected row's tunnel, even when other tunnels are waiting. They are the
+Proceed with Manual Tunnel and Cancel Manual Tunnel commands, so off macOS the keys are
+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>, and a
+rebinding applies here too. On a row that isn't waiting, they behave as they do anywhere else.
 
 Disconnect asks first. The dialog names each window whose panels for the context will close and
 each agent that will lose it. Confirm with <kbd>Enter</kbd> or cancel with <kbd>Esc</kbd>.
