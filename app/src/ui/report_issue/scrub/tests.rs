@@ -97,3 +97,17 @@ fn names_match_ignoring_case() {
     assert!(scrubbed.starts_with("context-1 via host-"), "{scrubbed}");
     assert!(scrubbed.ends_with("Production stays"), "{scrubbed}");
 }
+
+/// Security review 2026-12-11 S3: a kubeconfig that exists but can't be read
+/// fails the scrub closed; no kubeconfig at all just has no names.
+#[test]
+fn an_unreadable_kubeconfig_fails_closed() {
+    let unreadable: Result<Kubeconfig, &str> = Err("mapping values are not allowed here");
+    assert!(super::kubeconfig_names(unreadable, true).is_err());
+    let missing: Result<Kubeconfig, &str> = Err("no such file");
+    assert!(matches!(super::kubeconfig_names(missing, false), Ok(None)));
+    assert!(matches!(
+        super::kubeconfig_names(Ok::<_, &str>(kubeconfig()), true),
+        Ok(Some(_))
+    ));
+}

@@ -166,6 +166,12 @@ fn log_option(
             .into(),
         )
         .into_any_element(),
+        Some(LogSection::Unscrubbed) => muted(
+            "Your kubeconfig couldn't be read to remove its names, so the report won't \
+             attach the log."
+                .into(),
+        )
+        .into_any_element(),
         Some(LogSection::Tail(tail)) => div()
             .id(LOG_PREVIEW)
             .test_support()

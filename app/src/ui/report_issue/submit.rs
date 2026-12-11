@@ -71,7 +71,7 @@ impl ReportIssueWindow {
         let browser_log = match &log {
             Some(LogSection::Tail(_)) => self.scrubbed_copy.clone().map(LogSection::Path),
             Some(LogSection::Path(path)) => Some(LogSection::Path(path.clone())),
-            None => None,
+            Some(LogSection::Unscrubbed) | None => None,
         };
         let browser_body = issue_body(&description, &shots, browser_log.as_ref(), &diagnostics);
         let browser_url = github_issue_url(&subject, &browser_body, kind);

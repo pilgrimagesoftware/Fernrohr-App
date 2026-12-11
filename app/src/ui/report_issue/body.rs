@@ -88,6 +88,9 @@ pub(super) enum LogSection {
     /// The log's path, for the reporter to attach by hand: the browser page
     /// can't carry the text, or the file couldn't be read.
     Path(PathBuf),
+    /// The kubeconfig couldn't be read, so the tail couldn't be scrubbed of
+    /// its names: the report goes without the log (fails closed).
+    Unscrubbed,
 }
 
 /// The issue body: the description, the Screenshots and Logs sections when
@@ -116,7 +119,7 @@ pub(super) fn issue_body(
             "\n\n### Logs\n\nPlease attach `{}` to this issue.\n",
             path.display()
         )),
-        None => {}
+        Some(LogSection::Unscrubbed) | None => {}
     }
     body.push_str(&format!(
         "\n\n---\n**{APP_NAME} version:** {}\n**Build:** {}\n**Platform:** {}\n",

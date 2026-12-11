@@ -121,7 +121,8 @@ Report Issue again brings it to the front with your text as it was.
    names, API server hosts and tunnel hosts are replaced with placeholders such as `context-1` and
    `host-2`, the same placeholder for the same name throughout. The report carries exactly that text
    in a collapsed section. Paths and other names aren't changed, so read it before you report, and
-   uncheck it if it holds something private.
+   uncheck it if it holds something private. If your kubeconfig exists but can't be read, its names
+   can't be removed, so the window says so and the report goes without the log.
 4. To include screenshots, choose **Add Screenshots…** (<kbd>⇧⌘A</kbd>) and pick up to five PNG,
    JPEG or GIF files. Remove one with the × beside its name.
 5. Choose **Report** or press <kbd>⌘↵</kbd>.

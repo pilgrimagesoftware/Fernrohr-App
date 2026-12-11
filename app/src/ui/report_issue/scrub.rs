@@ -45,15 +45,20 @@ impl Names {
     /// The names in the user's kubeconfig and tunnels, read now. Blocking file
     /// reads: call off the main thread. Tests read nothing, so a test log is
     /// never scrubbed of a name from the machine running it.
-    pub(super) fn read() -> Self {
+    ///
+    /// Fails closed: a kubeconfig that exists but can't be read - half
+    /// written, unparsable, a bad `KUBECONFIG` path - is an error, since a
+    /// tail scrubbed without its names would go to a public issue with every
+    /// context and host in it (security review 2026-12-11 S3).
+    pub(super) fn read() -> Result<Self, String> {
         #[cfg(test)]
-        return Self::default();
+        return Ok(Self::default());
         #[cfg(not(test))]
         {
-            let kubeconfig = Kubeconfig::read().ok();
+            let kubeconfig = kubeconfig_names(Kubeconfig::read(), kubeconfig_present())?;
             let tunnels_path = crate::util::paths::preference_dir().join("tunnels.toml");
             let tunnels = crate::tunnel::store::TunnelStore::new(tunnels_path).list();
-            Self::collect(kubeconfig.as_ref(), &tunnels)
+            Ok(Self::collect(kubeconfig.as_ref(), &tunnels))
         }
     }
 
@@ -115,6 +120,28 @@ impl Names {
             |text, (name, placeholder)| replace_whole(&text, name, placeholder),
         )
     }
+}
+
+/// What a kubeconfig read gives the scrub: its names, none when there is no
+/// kubeconfig at all (`present` false - nothing to leak), or an error when
+/// one exists but couldn't be read.
+pub(super) fn kubeconfig_names<E: std::fmt::Display>(
+    read: Result<Kubeconfig, E>,
+    present: bool,
+) -> Result<Option<Kubeconfig>, String> {
+    match read {
+        Ok(kubeconfig) => Ok(Some(kubeconfig)),
+        Err(_) if !present => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Whether the user has a kubeconfig to read: `KUBECONFIG` names one, or
+/// the default `~/.kube/config` exists.
+#[cfg_attr(test, allow(dead_code))] // `Names::read` reads nothing in tests
+fn kubeconfig_present() -> bool {
+    std::env::var_os("KUBECONFIG").is_some_and(|paths| !paths.is_empty())
+        || dirs::home_dir().is_some_and(|home| home.join(".kube").join("config").exists())
 }
 
 /// Saves `scrubbed` to a new private file, named after this process so
