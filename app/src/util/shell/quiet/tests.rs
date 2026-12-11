@@ -189,6 +189,45 @@ async fn an_agent_held_context_outlives_the_last_window(cx: &mut TestAppContext)
     );
 }
 
+/// Review of App#521: with no window open, an agent asking to show a context
+/// only it holds gets `NeedsApproval`, and nothing reopens - the window that
+/// closed last would come back holding the context, and its hold must not
+/// stand in for the user's approval.
+#[gpui_kit::test]
+async fn an_agent_only_context_is_not_shown_by_reopening_a_window(cx: &mut TestAppContext) {
+    use crate::util::shell::{NavigateError, open_panel};
+    let window = quiet_app(BackgroundMcp::KeepRunning, cx);
+    let agent = AgentId::next();
+    cx.update(|cx| {
+        crate::k8s::cluster::session::LiveAgents::open(cx, agent, None);
+        ClusterRegistry::hold(cx, "demo", agent);
+    });
+    close(window, cx);
+    assert!(main_windows(cx).is_empty(), "quiet");
+
+    let result = cx
+        .update(|cx| {
+            open_panel(
+                "demo".into(),
+                crate::ui::nav::NavTarget::pods(),
+                Vec::new(),
+                false,
+                cx,
+            )
+        })
+        .await
+        .map(|_| ());
+    cx.run_until_parked();
+
+    assert_eq!(result, Err(NavigateError::NeedsApproval));
+    assert!(main_windows(cx).is_empty(), "nothing reopened");
+    assert_eq!(
+        cx.update(|cx| ClusterRegistry::holders(cx, "demo")),
+        [Holder::Agent(agent)],
+        "only the agent holds it"
+    );
+}
+
 #[gpui_kit::test]
 async fn with_the_setting_off_the_mcp_server_stops_and_starts_again(cx: &mut TestAppContext) {
     let window = quiet_app(BackgroundMcp::StopWithLastWindow, cx);
