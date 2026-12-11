@@ -345,7 +345,9 @@ fn line_row(
     notice: &NoticeStyle,
 ) -> AnyElement {
     let Row { ix, line, found } = row;
-    let shown = line.to_string();
+    // Built once and shared (a cheap clone) by the selectable layer and the
+    // styled one drawn over it.
+    let shown = SharedString::from(line.shown().into_owned());
     let tag_colour = line
         .source()
         .map(|source| (source.tag().len(), tag_colours[pod_colour(source.pod())]));
@@ -437,6 +439,9 @@ impl MatchStyle {
         search: &super::search::LogSearch,
         ix: usize,
     ) -> Vec<(std::ops::Range<usize>, HighlightStyle)> {
+        if !search.is_active() {
+            return Vec::new();
+        }
         let current = search.current_match();
         (search.line_matches(ix).iter())
             .map(|found| {

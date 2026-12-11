@@ -196,6 +196,9 @@ impl Render for MainWindow {
         .on_action(cx.listener(Self::on_action_disconnect_active_context))
         .on_action(cx.listener(Self::on_action_save_resource_side))
         .on_action(cx.listener(Self::on_action_manage_layouts))
+        // First, so the click that activates the window acts on nothing: not
+        // the content, nor a dialog over it (App#520).
+        .child(crate::ui::first_click::guard())
         .child(toolbar)
         .child(div().flex_1().min_h_0().child(body))
         .children(self.tab_menu_layer())

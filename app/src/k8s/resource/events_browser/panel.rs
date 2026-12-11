@@ -180,13 +180,11 @@ impl EventsPanel {
     /// table renders: this browser's own idea of "visible" for
     /// `crate::ui::list_search`'s shared matcher.
     pub(super) fn visible_rows(&self, cx: &App) -> Vec<EventRow> {
-        let query = self.search.query(cx);
+        let query = list_search::Query::new(&self.search.query(cx));
         self.scoped_rows(cx)
             .into_iter()
             .filter(|row| self.filters.matches(row))
-            .filter(|row| {
-                list_search::matches([&row.reason, &row.object_label(), &row.message], &query)
-            })
+            .filter(|row| query.matches_any([&row.reason, &row.object_label(), &row.message]))
             .collect()
     }
 
