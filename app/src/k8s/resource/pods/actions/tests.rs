@@ -17,9 +17,9 @@ fn dialog_open(harness: &mut Harness) -> bool {
 }
 
 /// Presses the open dialog's `n`th button from the keyboard: Tab to it, then
-/// Space - Cancel is the first, Delete the second.
+/// Space - Cancel is the first, where focus starts, Delete the second.
 fn press_dialog_button(harness: &mut Harness, n: usize) {
-    for _ in 0..n {
+    for _ in 1..n {
         harness.vcx.simulate_keystrokes("tab");
         harness.vcx.run_until_parked();
     }
