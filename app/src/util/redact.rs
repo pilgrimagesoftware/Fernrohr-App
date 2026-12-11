@@ -25,7 +25,8 @@ pub(super) const REDACTED: &str = "[redacted]";
 const SCHEMES: &[&str] = &["bearer", "basic"];
 
 /// Endings (lowercase) of a key whose value is a credential, so compound
-/// keys - `refresh_token`, `x-api-key`, `client-key-data` - match too.
+/// keys - `refresh_token`, `x-api-key`, `client-key-data`, `clientKeyData`,
+/// a presigned URL's `X-Amz-Signature` - match too.
 const SECRET_KEY_ENDINGS: &[&str] = &[
     "token",
     "secret",
@@ -39,6 +40,9 @@ const SECRET_KEY_ENDINGS: &[&str] = &[
     "key-data",
     "key_data",
     "certificate-data",
+    "privatekey",
+    "keydata",
+    "signature",
     "authorization",
     "cookie",
 ];
@@ -71,6 +75,9 @@ enum Pending {
 fn redact_values(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut pending = Pending::None;
+    // Inside a URL query - a `?` earlier in this run of non-whitespace - where
+    // `&` ends a value.
+    let mut in_query = false;
     let mut rest = text;
     while let Some(first) = rest.chars().next() {
         if first.is_whitespace() {
@@ -79,6 +86,21 @@ fn redact_values(text: &str) -> String {
                 .unwrap_or(rest.len());
             out.push_str(&rest[..end]);
             rest = &rest[end..];
+            in_query = false;
+            continue;
+        }
+        // A value starts here unless a delimiter does: `=`/`:` after a key
+        // (`--token=x`), or a `,` ending an empty one (`token=,`), which the
+        // delimiter handling below settles. A quote opens a quoted value.
+        let at_delimiter = DELIMITERS.contains(&first) && !matches!(first, '"' | '\'');
+        let due = pending == Pending::Value || pending == (Pending::Key { flag: true });
+        if due
+            && !at_delimiter
+            && !is_scheme(next_word(rest))
+            && let Some(after) = take_value(rest, in_query, &mut out)
+        {
+            rest = after;
+            pending = Pending::None;
             continue;
         }
         if DELIMITERS.contains(&first) {
@@ -97,15 +119,13 @@ fn redact_values(text: &str) -> String {
             .unwrap_or(rest.len());
         let word = &rest[..end];
         rest = &rest[end..];
+        in_query |= word.contains('?');
         let lower = word.to_ascii_lowercase();
         let unflagged = lower.trim_start_matches('-');
-        if SCHEMES.contains(&unflagged) {
+        if is_scheme(word) {
             // `Authorization: Bearer <token>`: the scheme stays, its value goes.
             out.push_str(word);
             pending = Pending::Value;
-        } else if pending == Pending::Value || pending == (Pending::Key { flag: true }) {
-            out.push_str(REDACTED);
-            pending = Pending::None;
         } else if is_secret_key(unflagged) {
             out.push_str(word);
             pending = Pending::Key {
@@ -120,6 +140,65 @@ fn redact_values(text: &str) -> String {
         }
     }
     out
+}
+
+/// The run of `text` up to whitespace or a delimiter.
+fn next_word(text: &str) -> &str {
+    let end = text
+        .find(|c: char| c.is_whitespace() || DELIMITERS.contains(&c))
+        .unwrap_or(text.len());
+    &text[..end]
+}
+
+/// Whether `word` is an auth scheme, whose value follows it.
+fn is_scheme(word: &str) -> bool {
+    SCHEMES
+        .iter()
+        .any(|scheme| word.eq_ignore_ascii_case(scheme))
+}
+
+/// Redacts the value `text` starts with into `out`, returning what follows
+/// it; `None` for empty `text`.
+/// A quoted value runs to its closing quote, skipping escaped ones (or to the
+/// end of the line, unclosed); an unquoted one runs to whitespace, or to `&`
+/// in a query - so `password=abc:def` and `token=a,b` go whole.
+fn take_value<'a>(text: &'a str, in_query: bool, out: &mut String) -> Option<&'a str> {
+    let first = text.chars().next()?;
+    if first == '"' || first == '\'' {
+        let body = &text[1..];
+        let mut escaped = false;
+        let close = body.char_indices().find_map(|(at, c)| {
+            if escaped {
+                escaped = false;
+                return None;
+            }
+            match c {
+                '\\' => {
+                    escaped = true;
+                    None
+                }
+                '\n' => Some(at),
+                c if c == first => Some(at),
+                _ => None,
+            }
+        });
+        let close = close.unwrap_or(body.len());
+        out.push(first);
+        out.push_str(REDACTED);
+        let after = &body[close..];
+        return Some(match after.strip_prefix(first) {
+            Some(after) => {
+                out.push(first);
+                after
+            }
+            None => after,
+        });
+    }
+    let end = text
+        .find(|c: char| c.is_whitespace() || (in_query && c == '&'))
+        .unwrap_or(text.len());
+    out.push_str(REDACTED);
+    Some(&text[end..])
 }
 
 /// Whether `key` (lowercase) names a credential.
@@ -167,13 +246,31 @@ fn redact_userinfo(text: &str) -> String {
         let authority_end = rest
             .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
             .unwrap_or(rest.len());
-        if let Some(at) = rest[..authority_end].rfind('@') {
+        let at = rest[..authority_end]
+            .rfind('@')
+            .or_else(|| raw_slash_userinfo_end(rest));
+        if let Some(at) = at {
             out.push_str(REDACTED);
             rest = &rest[at..];
         }
     }
     out.push_str(rest);
     out
+}
+
+/// Where userinfo holding a raw `/` ends (`u:pa/ss@host`, not a valid URL
+/// but what a hand-built one can look like): an `@` before whitespace after
+/// a `user:` with no `/` - unless what follows the `:` up to the `/` is a
+/// port, as in `host:443/path@x`.
+fn raw_slash_userinfo_end(authority: &str) -> Option<usize> {
+    let run = &authority[..authority
+        .find(char::is_whitespace)
+        .unwrap_or(authority.len())];
+    let at = run.find('@')?;
+    let (user, password) = run[..at].split_once(':')?;
+    let before_slash = password.split('/').next().unwrap_or_default();
+    let is_port = !before_slash.is_empty() && before_slash.bytes().all(|b| b.is_ascii_digit());
+    (!user.contains('/') && !is_port).then_some(at)
 }
 
 /// A JWT: three dot-separated base64url segments, the first a JSON header

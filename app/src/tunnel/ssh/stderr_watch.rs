@@ -18,6 +18,8 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::ChildStderr;
 use tokio::sync::watch;
 
+use super::LOOPBACK;
+
 /// How many of ssh's own lines, the latest, are kept for a failure message.
 const KEPT_LINES: usize = 64;
 
@@ -85,11 +87,12 @@ impl Drop for StderrWatch {
     }
 }
 
-/// Whether `line` is ssh's `-v` report that its local forward listens on
-/// `port`: `debug1: Local forwarding listening on 127.0.0.1 port 8080.`
+/// Whether `line` is, exactly, ssh's `-v` report that its local forward
+/// listens on loopback `port`: `debug1: Local forwarding listening on
+/// 127.0.0.1 port 8080.` Exact, so a bastion's banner merely containing it
+/// doesn't count (review of #528, N4).
 pub(super) fn is_listening_line(line: &str, port: u16) -> bool {
-    line.contains("Local forwarding listening on ")
-        && line.trim_end().ends_with(&format!(" port {port}."))
+    line.trim_end() == format!("debug1: Local forwarding listening on {LOOPBACK} port {port}.")
 }
 
 /// A failure reason from ssh's exit `status` and its own stderr lines: an
@@ -131,6 +134,14 @@ mod tests {
         assert!(!is_listening_line(line, 18080));
         assert!(!is_listening_line(
             "debug1: Local connections to LOCALHOST:8080 forwarded to remote address x:443",
+            8080
+        ));
+        assert!(!is_listening_line(
+            "banner: debug1: Local forwarding listening on 127.0.0.1 port 8080.",
+            8080
+        ));
+        assert!(!is_listening_line(
+            "debug1: Local forwarding listening on 0.0.0.0 port 8080.",
             8080
         ));
     }

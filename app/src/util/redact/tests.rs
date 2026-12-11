@@ -132,3 +132,64 @@ fn a_pem_block_is_scrubbed_whole() {
 fn a_word_that_merely_mentions_a_key_keeps_the_next_word() {
     assert_eq!(redact("token is expired"), "token is expired");
 }
+
+/// Review of #528: a value that is due runs whole - to its closing quote,
+/// to whitespace, or to `&` in a query - so nothing after a `:`, `,` or
+/// space inside it leaks.
+#[test]
+fn a_due_value_is_redacted_whole() {
+    for (input, expected) in [
+        ("password=abc:def next", format!("password={REDACTED} next")),
+        ("--password=se:cret", format!("--password={REDACTED}")),
+        ("Bearer abc:def", format!("Bearer {REDACTED}")),
+        ("token=abc,def", format!("token={REDACTED}")),
+        (
+            r#"{"password":"hello world"}"#,
+            format!(r#"{{"password":"{REDACTED}"}}"#),
+        ),
+        (
+            r#"{"token":"a\"b c"}"#,
+            format!(r#"{{"token":"{REDACTED}"}}"#),
+        ),
+        ("password='x y' done", format!("password='{REDACTED}' done")),
+        (
+            "https://h.example/x?token=a:b,c&next=1",
+            format!("https://h.example/x?token={REDACTED}&next=1"),
+        ),
+        ("token=, ok", "token=, ok".to_string()),
+    ] {
+        assert_eq!(redact(input), expected, "{input}");
+    }
+}
+
+/// Review of #528, N1 and N2: camelCase key endings and presigned-URL
+/// signatures.
+#[test]
+fn camel_case_keys_and_signatures_are_scrubbed() {
+    for (input, expected) in [
+        (
+            r#"{"clientKeyData":"x1"}"#,
+            format!(r#"{{"clientKeyData":"{REDACTED}"}}"#),
+        ),
+        ("privateKey: x1", format!("privateKey: {REDACTED}")),
+        (
+            "https://b.example/o?X-Amz-Signature=abc123&X-Amz-Date=1",
+            format!("https://b.example/o?X-Amz-Signature={REDACTED}&X-Amz-Date=1"),
+        ),
+    ] {
+        assert_eq!(redact(input), expected, "{input}");
+    }
+}
+
+/// Review of #528, N3: userinfo holding a raw `/`, but not a port's path.
+#[test]
+fn userinfo_with_a_raw_slash_is_scrubbed() {
+    assert_eq!(
+        redact("https://u:pa/ss@h.example/x"),
+        format!("https://{REDACTED}@h.example/x")
+    );
+    assert_eq!(
+        redact("https://h.example:443/p@x"),
+        "https://h.example:443/p@x"
+    );
+}
