@@ -11,4 +11,5 @@ mod buttons;
 mod commands;
 mod keys;
 mod list;
+mod manual_tunnel;
 mod support;
