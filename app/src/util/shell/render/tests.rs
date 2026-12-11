@@ -17,7 +17,7 @@ async fn toggle_command_palette_action_opens_a_dialog(cx: &mut TestAppContext) {
         let mut registry = CommandRegistry::new();
         register_commands(&mut registry);
         cx.set_global(registry);
-        open_window(cx, WindowLayout::default());
+        open_window(cx, WindowLayout::default()).detach();
     });
     cx.run_until_parked();
 
@@ -90,7 +90,7 @@ fn a_windows_frame_is_drawn_in_the_frame_family() {
             panels: vec![pods("default"), pods("kube-system")],
             ..Default::default()
         };
-        cx.update(|cx| open_window(cx, layout));
+        cx.update(|cx| open_window(cx, layout).detach());
         cx.run_until_parked();
         let window = cx.update(|cx| cx.windows()[0]);
         window
@@ -143,7 +143,8 @@ async fn the_bars_items_are_inset_from_the_window_edge(cx: &mut TestAppContext) 
                 contexts: vec!["kind-dev".to_string()],
                 ..Default::default()
             },
-        );
+        )
+        .detach();
     });
     cx.run_until_parked();
     let window = cx.update(|cx| cx.windows()[0]);

@@ -144,9 +144,9 @@ async fn show(
     let context = context.to_string();
     tools
         .foreground
-        .run(move |cx| {
-            shell::open_panel(context, target, namespaces, may_show_agent_only, cx)
-                .map(|shown| (shown.id.as_u64(), shown.created))
+        .run_task(move |cx| {
+            let shown = shell::open_panel(context, target, namespaces, may_show_agent_only, cx);
+            cx.spawn(async move |_| shown.await.map(|shown| (shown.id.as_u64(), shown.created)))
         })
         .await
 }
@@ -232,13 +232,18 @@ async fn load_layout(input: LoadLayoutInput, tools: ToolContext) -> ToolResult {
     // the caller may already use is named, the rest only counted (S11).
     let (named, unnamed) = tools
         .foreground
-        .run(move |cx| {
-            let loaded = shell::load_layout(layout, mode, cx)?;
-            let (named, unnamed): (Vec<String>, Vec<String>) = loaded
-                .placeholder_contexts
-                .into_iter()
-                .partition(|context| accessible(cx, context, agent));
-            Some((named, unnamed.len()))
+        .run_task(move |cx| {
+            let loading = shell::load_layout(layout, mode, cx);
+            cx.spawn(async move |cx| {
+                let loaded = loading.await?;
+                let (named, unnamed): (Vec<String>, Vec<String>) = cx.update(|cx| {
+                    loaded
+                        .placeholder_contexts
+                        .into_iter()
+                        .partition(|context| accessible(cx, context, agent))
+                });
+                Some((named, unnamed.len()))
+            })
         })
         .await?
         .ok_or(ToolError::UiUnavailable)?;

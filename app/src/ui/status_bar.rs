@@ -119,6 +119,16 @@ impl Clock {
     }
 }
 
+/// Where this bar's Add Context window is. `Opening` covers the main-thread
+/// turns between asking for the window and its existing, so a second request
+/// in between opens no second window.
+#[derive(Clone, Copy)]
+enum AddWindow {
+    Closed,
+    Opening,
+    Open(AnyWindowHandle),
+}
+
 /// The workspace window's bottom status bar. See the module doc comment.
 pub struct StatusBarView {
     context_names: Vec<String>,
@@ -131,7 +141,7 @@ pub struct StatusBarView {
     main_window: WeakEntity<MainWindow>,
     /// The Add Context window this bar last opened, which may since have closed -
     /// [`Self::open_add_window`] checks.
-    add_window: Option<AnyWindowHandle>,
+    add_window: AddWindow,
     tunnels_path: PathBuf,
     /// Every configured tunnel and every context's binding, for each capsule's tunnel
     /// label - loaded at construction and refreshed only on [`TunnelsRevision`].
@@ -207,7 +217,7 @@ impl StatusBarView {
             context_names,
             active: 0,
             main_window,
-            add_window: None,
+            add_window: AddWindow::Closed,
             tunnels_path,
             tunnel_choices,
             tunnel_bindings,

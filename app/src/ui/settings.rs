@@ -14,6 +14,7 @@
 
 use crate::command::{Command, CommandRegistry, MenuSlot};
 use crate::consts::{SETTINGS_WINDOW_MIN_SIZE, SETTINGS_WINDOW_SIZE};
+use crate::util::single_window;
 use gpui_kit::component::{ActiveTheme as _, Root};
 use gpui_kit::*;
 
@@ -192,15 +193,7 @@ pub fn init(cx: &mut App) {
 /// Opens Settings (or brings it forward) showing `section` - for a command
 /// elsewhere that sends the user to one.
 pub(crate) fn open_at(section: Section, cx: &mut App) {
-    open_or_focus(cx);
-    // After `open_or_focus`, which may itself defer bringing the window up.
-    cx.defer(move |cx| {
-        let Some(handle) = cx
-            .try_global::<SettingsWindowHandle>()
-            .and_then(|handle| handle.0)
-        else {
-            return;
-        };
+    open_then(cx, move |handle, cx| {
         let _ = handle.update(cx, |root, window, cx| {
             if let Ok(view) = root.view().clone().downcast::<SettingsWindow>() {
                 view.update(cx, |this, cx| this.show(section, window, cx));
@@ -209,28 +202,27 @@ pub(crate) fn open_at(section: Section, cx: &mut App) {
     });
 }
 
-/// The one Settings window, if open.
-struct SettingsWindowHandle(Option<WindowHandle<Root>>);
+/// The Settings kind of [`single_window`].
+struct SettingsKind;
 
-impl Global for SettingsWindowHandle {}
-
-/// Opens the Settings window, or brings the open one to the front - the
-/// Tunnels window's single-instance pattern.
+/// Opens the Settings window, or brings the open one to the front.
 pub fn open_or_focus(cx: &mut App) {
-    if let Some(handle) = cx
-        .try_global::<SettingsWindowHandle>()
-        .and_then(|handle| handle.0)
-        && cx.windows().contains(&handle.into())
-    {
+    open_then(cx, |_, _| {});
+}
+
+/// [`open_or_focus`], then `then` with the window once it is up.
+fn open_then(cx: &mut App, then: impl FnOnce(WindowHandle<Root>, &mut App) + 'static) {
+    if let Some(handle) = single_window::handle::<SettingsKind>(cx) {
         // Deferred: `cmd-,` pressed in the Settings window itself runs while that
-        // window is mid-update, where updating it again would fail - and falling
-        // through would open a second one.
+        // window is mid-update, where updating it again would fail.
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, _| window.activate_window());
+            then(handle, cx);
         });
         return;
     }
-    let Ok((window, _)) = gpui_kit::open_window(
+    single_window::open::<SettingsKind, _>(
+        "settings",
         WindowOptions {
             app_id: Some(crate::consts::APP_ID.into()),
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -241,7 +233,6 @@ pub fn open_or_focus(cx: &mut App) {
             window_min_size: Some(SETTINGS_WINDOW_MIN_SIZE),
             ..Default::default()
         },
-        cx,
         |window, cx| {
             crate::ui::theme::watch_window(window, cx);
             let view = cx.new(|cx| SettingsWindow::new(window, cx));
@@ -249,20 +240,9 @@ pub fn open_or_focus(cx: &mut App) {
             window.focus(&focus, cx);
             view
         },
-    )
-    .inspect_err(|error| log::warn!("couldn't open the settings window: {error}")) else {
-        return;
-    };
-    let handle = window
-        .downcast::<Root>()
-        .expect("gpui_kit::open_window roots every window in a Root");
-    let _ = handle.update(cx, |_, window, cx| {
-        window.on_window_should_close(cx, |_, cx| {
-            cx.set_global(SettingsWindowHandle(None));
-            true
-        });
-    });
-    cx.set_global(SettingsWindowHandle(Some(handle)));
+        then,
+        cx,
+    );
 }
 
 /// Test-only: the section the open Settings window shows, if one is open.
@@ -284,7 +264,7 @@ pub(crate) fn test_shown_section(cx: &mut App) -> Option<Section> {
 /// Test-only: the open Settings window, if any.
 #[cfg(test)]
 fn test_window(cx: &App) -> Option<WindowHandle<Root>> {
-    cx.try_global::<SettingsWindowHandle>()?.0
+    single_window::handle::<SettingsKind>(cx)
 }
 
 pub struct SettingsWindow {

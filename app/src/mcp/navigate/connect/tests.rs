@@ -615,16 +615,18 @@ async fn the_shell_refuses_an_agent_only_context_without_permission(cx: &mut Tes
     let (_h, _tools) = agent_only_staging(cx).await;
     let windows_before = cx.update(|cx| cx.windows().len());
 
-    let result = cx.update(|cx| {
-        open_panel(
-            "staging".into(),
-            crate::ui::nav::NavTarget::pods(),
-            Vec::new(),
-            false,
-            cx,
-        )
-        .map(|_| ())
-    });
+    let result = cx
+        .update(|cx| {
+            open_panel(
+                "staging".into(),
+                crate::ui::nav::NavTarget::pods(),
+                Vec::new(),
+                false,
+                cx,
+            )
+        })
+        .await
+        .map(|_| ());
 
     assert_eq!(result, Err(NavigateError::NeedsApproval));
     assert_eq!(windows_holding(cx, "staging"), 0, "nothing added");

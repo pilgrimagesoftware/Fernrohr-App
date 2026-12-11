@@ -3,34 +3,29 @@
 //!
 //! What it draws lives in `super::pane`.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Bounds, Context, FocusHandle, Pixels, TitlebarOptions,
-    WindowBounds, WindowOptions, size,
+    App, AppContext, Bounds, Context, FocusHandle, Pixels, TitlebarOptions, WindowBounds,
+    WindowOptions, size,
 };
 
 use crate::ui::menu::About;
+use crate::util::single_window;
 
-/// Registers the `About` handler over the window handle it keeps.
-///
-/// The handle lives in this closure rather than in `init`, so nothing outside
-/// can open a second About window past the single-instance check.
+/// The About kind of [`single_window`]. Private, so nothing outside this
+/// module can open a second About window past the single-instance check.
+struct AboutKind;
+
+/// Registers the `About` handler.
 pub(crate) fn register_about_action(cx: &mut App) {
-    let handle: Rc<RefCell<Option<AnyWindowHandle>>> = Rc::new(RefCell::new(None));
-    cx.on_action(move |_: &About, cx| {
-        open_about_window(&handle, cx);
-    });
+    cx.on_action(|_: &About, cx| open_about_window(cx));
 }
 
 /// Raises the open About window, or opens one.
-///
-/// Whether the last window is still open is asked by updating it: a closed
-/// window fails its update, which is the same test a single-instance window
-/// needs and needs no close observer to clear the handle.
-fn open_about_window(handle: &Rc<RefCell<Option<AnyWindowHandle>>>, cx: &mut App) {
-    if let Some(existing) = *handle.borrow()
+fn open_about_window(cx: &mut App) {
+    if let Some(existing) = single_window::handle::<AboutKind>(cx)
         && existing
             .update(cx, |_, window, _| window.activate_window())
             .is_ok()
@@ -40,13 +35,16 @@ fn open_about_window(handle: &Rc<RefCell<Option<AnyWindowHandle>>>, cx: &mut App
     // Rooted like every other window, so it gets Root's keyboard traversal
     // (the Close button off macOS) and overlay hosting.
     let options = about_window_options(cx);
-    match gpui_kit::open_window(options, cx, |window, cx| {
-        crate::ui::theme::watch_window(window, cx);
-        cx.new(AboutWindow::new)
-    }) {
-        Ok((window, _)) => *handle.borrow_mut() = Some(window),
-        Err(error) => eprintln!("failed to open the About window: {error}"),
-    }
+    single_window::open::<AboutKind, _>(
+        "About",
+        options,
+        |window, cx| {
+            crate::ui::theme::watch_window(window, cx);
+            cx.new(AboutWindow::new)
+        },
+        |_, _| {},
+        cx,
+    );
 }
 
 /// The About window's fixed size. Not resizable and not minimizable: its

@@ -85,6 +85,7 @@ fn quiet_app_with(
             },
         )
     });
+    let handle = crate::util::test_ui::opened(handle, cx).expect("the window opens");
     cx.run_until_parked();
     handle
 }
@@ -199,7 +200,7 @@ async fn with_the_setting_off_the_mcp_server_stops_and_starts_again(cx: &mut Tes
     );
 
     cx.update(|cx| {
-        reopen(cx);
+        reopen(cx).detach();
     });
     cx.run_until_parked();
     assert_eq!(
@@ -215,7 +216,7 @@ async fn reopening_restores_the_window_that_closed_last(cx: &mut TestAppContext)
     let window = quiet_app(BackgroundMcp::KeepRunning, cx);
     close(window, cx);
 
-    let reopened = cx.update(reopen);
+    let reopened = cx.update(reopen).await.expect("a window reopens");
     cx.run_until_parked();
     assert_eq!(main_windows(cx).len(), 1, "one main window");
     assert_eq!(contexts_of(reopened, cx), ["demo"], "connected as it was");
@@ -232,7 +233,7 @@ async fn reopening_restores_the_window_that_closed_last(cx: &mut TestAppContext)
     // With nothing remembered, reopening opens a default window.
     close(reopened, cx);
     cx.update(|cx| cx.global_mut::<ClosedWindowLayouts>().0.clear());
-    let fresh = cx.update(reopen);
+    let fresh = cx.update(reopen).await.expect("a window reopens");
     cx.run_until_parked();
     assert!(contexts_of(fresh, cx).is_empty(), "the cluster picker");
 }
@@ -282,6 +283,7 @@ async fn an_approval_with_no_window_reopens_one_to_ask_in(cx: &mut TestAppContex
             cx,
         )
     });
+    let question = question.await;
     assert!(question.is_some(), "the question is asked");
     cx.run_until_parked();
     let windows = main_windows(cx);
