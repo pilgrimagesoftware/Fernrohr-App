@@ -3,8 +3,12 @@
 //! pidfiles alone, and a process that reused a forward's pid is never
 //! signalled.
 
-use super::tests::{eventually, scratch_dir, spawn_sleep_in_its_own_group};
+use super::tests::{scratch_dir, spawn_sleep_in_its_own_group};
 use super::*;
+use std::os::unix::process::ExitStatusExt as _;
+
+/// SIGKILL's number, 9 on every unix this runs on.
+const SIGKILL: i32 = 9;
 
 /// Every live group passes the caller's check here, so only the new guards
 /// decide.
@@ -33,8 +37,14 @@ fn another_running_instances_pidfile_is_left_alone() {
     writer.wait().unwrap();
     assert_eq!(sweep_killing_any(&dir), 1);
     assert!(!path.exists());
-    assert!(eventually(|| !process_group_alive(forward.id())));
-    let _ = forward.wait();
+    // Reaped before checking: the forward is this test's own child, and on
+    // Linux an unreaped (zombie) group member still answers `kill(-pgid, 0)`.
+    // A real orphaned forward is reaped by init.
+    let status = forward
+        .wait()
+        .expect("the forward is waitable after the kill");
+    assert_eq!(status.signal(), Some(SIGKILL), "killed by the sweep");
+    assert!(!process_group_alive(forward.id()));
 }
 
 #[test]
