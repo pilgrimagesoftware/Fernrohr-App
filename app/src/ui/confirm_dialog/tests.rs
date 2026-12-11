@@ -206,12 +206,12 @@ async fn irreversible_escape_cancels(cx: &mut TestAppContext) {
     assert!(!dialog_open(&mut vcx), "and closed the dialog");
 }
 
-/// Recoverable too, Enter presses the focused button: Tab to Cancel, then
-/// Enter, cancels.
+/// Recoverable too, Enter presses the focused button: back from the confirm
+/// button, where focus starts, to Cancel, then Enter, cancels.
 #[gpui_kit::test]
 async fn enter_on_a_focused_cancel_cancels(cx: &mut TestAppContext) {
     let (mut vcx, confirmed) = opened(cx);
-    vcx.simulate_keystrokes("tab enter");
+    vcx.simulate_keystrokes("shift-tab enter");
     vcx.run_until_parked();
     assert_eq!(confirmed.get(), 0, "Enter on Cancel confirmed nothing");
     assert!(!dialog_open(&mut vcx), "and closed the dialog");

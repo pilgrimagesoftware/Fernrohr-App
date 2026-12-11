@@ -52,8 +52,10 @@ fn press(vcx: &mut VisualTestContext, keys: &str) {
     vcx.run_until_parked();
 }
 
+/// Presses the open dialog's `n`th button, counting from 1, from the keyboard:
+/// Tab to it, then Space. Focus starts on the first button: gpui-kit focuses a dialog's first control as it opens.
 fn press_dialog_button(vcx: &mut VisualTestContext, n: usize) {
-    for _ in 0..n {
+    for _ in 1..n {
         vcx.simulate_keystrokes("tab");
         vcx.run_until_parked();
     }

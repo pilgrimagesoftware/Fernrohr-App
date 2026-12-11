@@ -15,7 +15,7 @@ use crate::config::exec_library::Entry;
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::cluster::session::ClusterRegistry;
 use crate::ui::step_index::step_index;
-use gpui_kit::component::Root;
+use crate::util::single_window;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 
@@ -31,12 +31,9 @@ pub(crate) struct Opener {
     pub(crate) context: Option<String>,
 }
 
-/// The one Exec Library window, if open.
-struct LibraryWindowHandle(Option<WindowHandle<Root>>);
+/// The Exec Library kind of [`single_window`].
+struct LibraryKind;
 
-impl Global for LibraryWindowHandle {}
-
-/// Opens the window on [`OpenExecLibrary`], from wherever it is dispatched.
 pub(crate) fn init(cx: &mut App) {
     cx.on_action(|_: &OpenExecLibrary, cx: &mut App| {
         // Deferred: the action runs mid-update of the window it came from,
@@ -60,19 +57,15 @@ pub(crate) fn init(cx: &mut App) {
 }
 
 /// Opens the window - or raises the open one - remembering `opener` for Run.
-pub(crate) fn open_or_focus(opener: Opener, cx: &mut App) -> Option<WindowHandle<Root>> {
-    if let Some(handle) = cx
-        .try_global::<LibraryWindowHandle>()
-        .and_then(|handle| handle.0)
-        && cx.windows().contains(&handle.into())
-    {
+pub(crate) fn open_or_focus(opener: Opener, cx: &mut App) {
+    if let Some(handle) = single_window::handle::<LibraryKind>(cx) {
         let _ = handle.update(cx, |root, window, cx| {
             if let Ok(view) = root.view().clone().downcast::<LibraryWindow>() {
                 view.update(cx, |view, _| view.opener = opener);
             }
             window.activate_window();
         });
-        return Some(handle);
+        return;
     }
     let options = WindowOptions {
         app_id: Some(crate::consts::APP_ID.into()),
@@ -88,25 +81,19 @@ pub(crate) fn open_or_focus(opener: Opener, cx: &mut App) -> Option<WindowHandle
         window_min_size: Some(crate::consts::EXEC_LIBRARY_WINDOW_MIN_SIZE),
         ..Default::default()
     };
-    let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-        crate::ui::theme::watch_window(window, cx);
-        let view = cx.new(|cx| LibraryWindow::new(opener, window, cx));
-        let focus = view.read(cx).filter.read(cx).focus_handle(cx);
-        window.focus(&focus, cx);
-        view
-    });
-    let Ok((window, _)) = opened else {
-        return None;
-    };
-    let handle = window.downcast::<Root>()?;
-    let _ = handle.update(cx, |_, window, cx| {
-        window.on_window_should_close(cx, |_, cx| {
-            cx.set_global(LibraryWindowHandle(None));
-            true
-        });
-    });
-    cx.set_global(LibraryWindowHandle(Some(handle)));
-    Some(handle)
+    single_window::open::<LibraryKind, _>(
+        "Exec Library",
+        options,
+        move |window, cx| {
+            crate::ui::theme::watch_window(window, cx);
+            let view = cx.new(|cx| LibraryWindow::new(opener, window, cx));
+            let focus = view.read(cx).filter.read(cx).focus_handle(cx);
+            window.focus(&focus, cx);
+            view
+        },
+        |_, _| {},
+        cx,
+    );
 }
 
 pub(crate) struct LibraryWindow {
@@ -322,17 +309,14 @@ fn run_in(
 
 /// Test-only: the open window.
 #[cfg(test)]
-pub(crate) fn test_handle(cx: &App) -> Option<WindowHandle<Root>> {
-    cx.try_global::<LibraryWindowHandle>()
-        .and_then(|handle| handle.0)
+pub(crate) fn test_handle(cx: &App) -> Option<WindowHandle<gpui_kit::component::Root>> {
+    single_window::handle::<LibraryKind>(cx)
 }
 
 /// Test-only: the open window's view.
 #[cfg(test)]
 pub(crate) fn test_view(cx: &mut App) -> Option<Entity<LibraryWindow>> {
-    let handle = cx
-        .try_global::<LibraryWindowHandle>()
-        .and_then(|handle| handle.0)?;
+    let handle = single_window::handle::<LibraryKind>(cx)?;
     handle
         .update(cx, |root, _, _| {
             root.view().clone().downcast::<LibraryWindow>().ok()

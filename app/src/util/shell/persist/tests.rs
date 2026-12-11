@@ -93,7 +93,8 @@ async fn quitting_persists_open_window_geometry(cx: &mut TestAppContext) {
                 resource_panel_width: None,
                 display_uuid: None,
             },
-        );
+        )
+        .detach();
     });
     cx.run_until_parked();
 
@@ -183,7 +184,7 @@ async fn saving_persists_a_live_workspaces_contexts(cx: &mut TestAppContext) {
         panels: vec![pods_panel_descriptor("kind-dev")],
         ..Default::default()
     };
-    cx.update(|cx| open_window(cx, layout));
+    cx.update(|cx| open_window(cx, layout).detach());
     cx.run_until_parked();
 
     cx.update(|cx| save(cx, &path));
@@ -208,7 +209,7 @@ async fn saving_a_picker_mode_window_persists_no_contexts(cx: &mut TestAppContex
     cx.update(|cx| {
         crate::util::test_ui::init(cx);
         crate::runtime::init(cx);
-        open_window(cx, WindowLayout::default());
+        open_window(cx, WindowLayout::default()).detach();
     });
     cx.run_until_parked();
 
@@ -309,7 +310,7 @@ async fn saving_skips_windows_that_are_not_main_windows(cx: &mut TestAppContext)
         crate::util::test_ui::init(cx);
         crate::runtime::init(cx);
         init(cx, path.clone(), &keymap_path);
-        open_window(cx, WindowLayout::default());
+        open_window(cx, WindowLayout::default()).detach();
         crate::ui::settings::open_or_focus(cx);
     });
     cx.run_until_parked();
@@ -339,7 +340,7 @@ async fn resizing_saves_the_layout_once_the_window_settles(cx: &mut TestAppConte
         crate::util::test_ui::init(cx);
         crate::runtime::init(cx);
         init(cx, path.clone(), &keymap_path);
-        open_window(cx, WindowLayout::default());
+        open_window(cx, WindowLayout::default()).detach();
     });
     cx.run_until_parked();
     let handle = cx.update(|cx| cx.windows()[0]);
