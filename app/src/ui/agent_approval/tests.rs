@@ -169,13 +169,12 @@ async fn enter_allows_a_recoverable_action(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn a_new_question_ignores_confirm_keys_until_armed(cx: &mut TestAppContext) {
     let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
-    press(&mut vcx, "enter");
-    press(&mut vcx, "space");
+    tap(&mut vcx, "enter");
+    tap(&mut vcx, "space");
     assert!(dialog_open(&mut vcx), "still asking");
     assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "unanswered");
 
     vcx.executor().advance_clock(APPROVAL_ARMING_DELAY);
-    release(&mut vcx, "space");
     press(&mut vcx, "enter");
     assert!(!dialog_open(&mut vcx));
     assert_eq!(answer.try_recv(), Ok(Answer::Allow));
@@ -191,7 +190,7 @@ async fn a_key_held_from_before_arming_never_answers(cx: &mut TestAppContext) {
     vcx.executor().advance_clock(APPROVAL_ARMING_DELAY * 4);
     // Auto-repeat: more presses, no release.
     repeat(&mut vcx, "space");
-    press(&mut vcx, "enter");
+    tap(&mut vcx, "enter");
     assert!(dialog_open(&mut vcx), "still asking");
     assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
 
@@ -205,6 +204,31 @@ async fn a_key_held_from_before_arming_never_answers(cx: &mut TestAppContext) {
         answer.try_recv(),
         Ok(Answer::Allow),
         "a fresh press answers"
+    );
+}
+
+/// Review of App#527, N1: only the held key's own release lets go of it.
+/// With Enter auto-repeating from before arming, tapping another key doesn't
+/// let the next repeat answer.
+#[gpui_kit::test]
+async fn tapping_another_key_doesnt_release_a_held_one(cx: &mut TestAppContext) {
+    let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
+    press(&mut vcx, "enter");
+    vcx.executor().advance_clock(APPROVAL_ARMING_DELAY * 4);
+    for other in ["a", "space"] {
+        tap(&mut vcx, other);
+        repeat(&mut vcx, "enter");
+        assert!(dialog_open(&mut vcx), "still asking after tapping {other}");
+        assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "{other}");
+    }
+
+    release(&mut vcx, "enter");
+    press(&mut vcx, "enter");
+    assert!(!dialog_open(&mut vcx));
+    assert_eq!(
+        answer.try_recv(),
+        Ok(Answer::Allow),
+        "a fresh Enter answers"
     );
 }
 

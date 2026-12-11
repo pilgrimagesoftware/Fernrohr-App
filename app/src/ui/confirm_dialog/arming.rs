@@ -12,16 +12,18 @@
 //! - Until then, a confirm key (Enter, Space, the confirm shortcuts) does
 //!   nothing, and it must be let go before any confirm key counts: a key held
 //!   down from before the dialog, auto-repeating, never answers it - not
-//!   even Space, which presses a focused button when it is let go.
+//!   even Space, which presses a focused button when it is let go. Only that
+//!   key's own release lets go of it: tapping another key while it repeats
+//!   doesn't.
 //!
 //! Escape, Cancel and the close control work at once. Recoverable dialogs
 //! still confirm on Enter once armed, so the keyboard-first tiers hold.
 
 use super::{Alternate, Confirmation, Detail, Handler, show};
 use crate::consts::APPROVAL_ARMING_DELAY;
-use gpui_kit::{App, Window};
-use std::cell::Cell;
-use std::rc::Rc;
+use gpui_kit::{App, Subscription, Window};
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 use std::time::Instant;
 
 /// When a dialog's confirm routes start working: `None` at once.
@@ -34,18 +36,46 @@ struct Gate {
     /// Since when the user has had the dialog in front of them - the window
     /// active, focus in the dialog - by the app's clock; `None` while not.
     attended_since: Cell<Option<Instant>>,
-    /// A confirm key came before the dialog armed, and no key has been let go
-    /// since.
-    key_held: Cell<bool>,
+    /// The keys that came too early - before the dialog armed, or
+    /// auto-repeating - and haven't been let go since, by name ("enter"):
+    /// until each is, no confirm key counts. `None` for one whose name wasn't
+    /// heard, which any release lets go of.
+    held: RefCell<Vec<Option<String>>>,
+    /// The key last pressed in the dialog's window, heard before any binding
+    /// acts on it: a confirm action doesn't say which key it came from.
+    last_pressed: RefCell<Option<String>>,
+    /// Hears [`Self::last_pressed`]; dropped with the dialog.
+    _keystrokes: RefCell<Option<Subscription>>,
+}
+
+impl Gate {
+    fn hold(&self, key: Option<String>) {
+        let mut held = self.held.borrow_mut();
+        if !held.contains(&key) {
+            held.push(key);
+        }
+    }
 }
 
 impl Arming {
     /// Armed from the start: a dialog the user opened.
     pub(super) const NOW: Self = Self(None);
 
-    /// Waits to arm: a dialog the user didn't open.
-    fn gated() -> Self {
-        Self(Some(Rc::default()))
+    /// Waits to arm: a dialog the user didn't open, in `window`.
+    fn gated(window: &Window, cx: &mut App) -> Self {
+        let gate = Rc::new(Gate::default());
+        let handle = window.window_handle();
+        let weak: Weak<Gate> = Rc::downgrade(&gate);
+        let keystrokes = cx.intercept_keystrokes(move |event, window, _| {
+            if window.window_handle() != handle {
+                return;
+            }
+            if let Some(gate) = weak.upgrade() {
+                *gate.last_pressed.borrow_mut() = Some(event.keystroke.key.clone());
+            }
+        });
+        *gate._keystrokes.borrow_mut() = Some(keystrokes);
+        Self(Some(gate))
     }
 
     /// Called as the dialog draws, with whether the user has it in front of
@@ -72,13 +102,12 @@ impl Arming {
     /// confirm key does.
     pub(super) fn key_ready(&self, cx: &App) -> bool {
         let Some(gate) = &self.0 else { return true };
-        if gate.key_held.get() {
-            return false;
-        }
-        if gate.delay_passed(cx) {
+        let pressed = gate.last_pressed.borrow().clone();
+        if gate.held.borrow().is_empty() && gate.delay_passed(cx) {
             return true;
         }
-        gate.key_held.set(true);
+        // Too early, or while a key is held: this key has to be let go too.
+        gate.hold(pressed);
         false
     }
 
@@ -95,19 +124,23 @@ impl Arming {
     /// A key went down in the dialog that no binding took - Space, which a
     /// focused button presses on its release. One that comes before arming,
     /// or auto-repeats, holds the confirm keys back as an early Enter does.
-    pub(super) fn key_pressed(&self, is_held: bool, cx: &App) {
+    pub(super) fn key_pressed(&self, key: &str, is_held: bool, cx: &App) {
         if let Some(gate) = &self.0
             && (is_held || !gate.delay_passed(cx))
         {
-            gate.key_held.set(true);
+            gate.hold(Some(key.to_owned()));
         }
     }
 
-    /// A key was let go in the dialog. Called once the release has been
-    /// handled: a button pressed by it decides on the hold as it stood.
-    pub(super) fn key_released(&self) {
+    /// `key` was let go in the dialog: it holds the confirm keys back no
+    /// longer, nor does a held key whose name wasn't heard. Called once the
+    /// release has been handled: a button pressed by it decides on the hold
+    /// as it stood.
+    pub(super) fn key_released(&self, key: &str) {
         if let Some(gate) = &self.0 {
-            gate.key_held.set(false);
+            gate.held
+                .borrow_mut()
+                .retain(|held| held.as_deref().is_some_and(|held| held != key));
         }
     }
 }
@@ -149,7 +182,7 @@ pub(crate) fn open_armed(
         answers.on_confirm,
         answers.alternate,
         answers.on_cancel,
-        Arming::gated(),
+        Arming::gated(window, cx),
         window,
         cx,
     );

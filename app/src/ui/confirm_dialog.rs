@@ -305,11 +305,11 @@ fn show(
                         // back until it is let go - after the button it
                         // presses on release has decided.
                         .capture_key_down(move |event, _, cx| {
-                            key_down.key_pressed(event.is_held, cx);
+                            key_down.key_pressed(&event.keystroke.key, event.is_held, cx);
                         })
-                        .capture_key_up(move |_, _, cx| {
-                            let key_up = key_up.clone();
-                            cx.defer(move |_| key_up.key_released());
+                        .capture_key_up(move |event, _, cx| {
+                            let (key_up, key) = (key_up.clone(), event.keystroke.key.clone());
+                            cx.defer(move |_| key_up.key_released(&key));
                         })
                         .when(irreversible, |buttons| {
                             buttons.on_action(move |_: &ConfirmIrreversible, window, cx| {
