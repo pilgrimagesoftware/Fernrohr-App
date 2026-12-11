@@ -413,6 +413,8 @@ impl Render for ConnectionsWindow {
             .bg(theme.background)
             .key_context(WINDOW_CONTEXT)
             .track_focus(&self.focus_handle)
+            // First, so the click that activates the window acts on nothing.
+            .child(crate::ui::first_click::guard())
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 let delta = match event.keystroke.key.as_str() {
                     "down" if !event.keystroke.modifiers.modified() => 1,
