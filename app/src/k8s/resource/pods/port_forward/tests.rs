@@ -63,8 +63,10 @@ fn indicator_drawn(harness: &mut Harness, pod: &str) -> bool {
     harness.vcx.debug_bounds(selector).is_some()
 }
 
+/// Presses the open dialog's `n`th button, counting from 1, from the keyboard:
+/// Tab to it, then Space. Focus starts on the first button: gpui-kit focuses a dialog's first control as it opens.
 fn press_dialog_button(harness: &mut Harness, n: usize) {
-    for _ in 0..n {
+    for _ in 1..n {
         harness.vcx.simulate_keystrokes("tab");
         harness.vcx.run_until_parked();
     }

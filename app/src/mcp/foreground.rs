@@ -9,7 +9,7 @@
 
 use super::error::ToolError;
 use crate::consts::MCP_FOREGROUND_QUEUE;
-use gpui_kit::App;
+use gpui_kit::{App, Task};
 use tokio::sync::{mpsc, oneshot};
 
 type Job = Box<dyn FnOnce(&mut App) + Send>;
@@ -65,6 +65,26 @@ impl Foreground {
             .send(job)
             .await
             .map_err(|_| ToolError::UiUnavailable)?;
+        result.await.map_err(|_| ToolError::UiUnavailable)
+    }
+
+    /// [`run`](Self::run) for work that finishes on a later main-thread turn,
+    /// such as work that waits for a window to open (gpui-kit 0.13 opens
+    /// windows asynchronously): returns what the task `work` starts resolves to.
+    pub(super) async fn run_task<R: Send + 'static>(
+        &self,
+        work: impl FnOnce(&mut App) -> Task<R> + Send + 'static,
+    ) -> Result<R, ToolError> {
+        let (reply, result) = oneshot::channel();
+        self.run(move |cx| {
+            let task = work(cx);
+            cx.spawn(async move |_| {
+                // As in `run`: nobody may be left to tell.
+                let _ = reply.send(task.await);
+            })
+            .detach();
+        })
+        .await?;
         result.await.map_err(|_| ToolError::UiUnavailable)
     }
 }

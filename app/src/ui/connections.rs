@@ -17,7 +17,7 @@ mod rows;
 mod window;
 
 pub use commands::{ConnectionsOpen, register_commands};
-pub(crate) use window::{open_or_focus, select_context};
+pub(crate) use window::{open_or_focus, open_or_focus_then, select_context};
 
 /// Test-only: `None` while the window is closed, else its selected context.
 #[cfg(test)]

@@ -219,8 +219,7 @@ async fn remove_taint_by_keyboard_removes_only_the_chosen_one(cx: &mut TestAppCo
     let mut harness = open_objects(cx, kind("", "Node", "nodes", false), vec![node(taints)]);
     harness.press("alt-shift-t");
     assert!(harness.dialog_open(), "it asks which");
-    // Tab reaches the first taint's button, Space presses it.
-    harness.press("tab");
+    // Focus opens on the first taint's button; Space presses it.
     harness.press_space();
     assert!(harness.dialog_open(), "then confirms");
     crate::ui::confirm_dialog::deliver_first_frame(&mut harness.vcx);

@@ -288,7 +288,7 @@ async fn the_resource_panel_width_round_trips(cx: &mut TestAppContext) {
         resource_panel_width: Some(330.0),
         ..Default::default()
     };
-    cx.update(|cx| open_window(cx, layout));
+    cx.update(|cx| open_window(cx, layout).detach());
     cx.run_until_parked();
 
     cx.update(|cx| save(cx, &path));
