@@ -1,16 +1,22 @@
 //! What the Connections window draws: a row per connection - context name, bound
 //! tunnel, the status bar's state icon and text, then each holder - with Open in
 //! Window, Disconnect and End Agent's Hold as icon buttons (tooltips naming them
-//! and their live keys), an empty state, and a hint row of the keys.
+//! and their live keys), plus Proceed and Cancel on a row waiting for a manual
+//! tunnel, an empty state, and a hint row of the keys.
 //!
 //! Up and Down move the selection (pure cursor movement); the three actions are
-//! registered commands in the window's key context, handled here. A row's button
-//! selects its row, then acts, so a click and a key do the same.
+//! registered commands in the window's key context, handled here. Proceed and
+//! Cancel are the app-wide manual tunnel commands, handled here first for the
+//! selected row. A row's button selects its row, then acts, so a click and a key
+//! do the same.
 
+use super::actions::waiting_tunnel;
 use super::commands::*;
 use super::rows::{ConnectionRow, HolderLabel};
 use super::window::ConnectionsWindow;
 use crate::k8s::cluster::context_health::Severity;
+use crate::tunnel::manual::Decision;
+use crate::ui::manual_tunnel::{CancelManualTunnel, ProceedManualTunnel};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -29,6 +35,8 @@ pub(super) const LINGERING_TEXT: &str = "Kept open after an agent's session ende
 pub(super) const OPEN_TOOLTIP: &str = "Open in window";
 pub(super) const DISCONNECT_TOOLTIP: &str = "Disconnect";
 pub(super) const END_HOLD_TOOLTIP: &str = "End agent's hold";
+pub(super) const PROCEED_TOOLTIP: &str = "Proceed with manual tunnel";
+pub(super) const CANCEL_TOOLTIP: &str = "Cancel manual tunnel";
 
 /// Element ids and debug selectors, for tests.
 pub(super) const EMPTY_SELECTOR: &str = "connections-empty";
@@ -49,6 +57,12 @@ pub(super) fn open_button_id(context: &str) -> SharedString {
 }
 pub(super) fn disconnect_button_id(context: &str) -> SharedString {
     format!("connections-disconnect-{context}").into()
+}
+pub(super) fn proceed_button_id(context: &str) -> SharedString {
+    format!("connections-proceed-{context}").into()
+}
+pub(super) fn cancel_button_id(context: &str) -> SharedString {
+    format!("connections-cancel-{context}").into()
 }
 /// The End button beside the agent at `index` in the row's agent order.
 pub(super) fn end_hold_button_id(context: &str, index: usize) -> SharedString {
@@ -200,10 +214,46 @@ impl ConnectionsWindow {
                 .child(LINGERING_TEXT)
         });
 
+        // A row waiting for a manual tunnel answers it here, as the status
+        // bar's menu does.
+        let answers = waiting_tunnel(&context, cx).map(|_| {
+            [
+                (
+                    proceed_button_id(&context),
+                    IconName::Check,
+                    PROCEED_TOOLTIP,
+                    Box::new(ProceedManualTunnel) as Box<dyn Action>,
+                    Decision::Proceed,
+                ),
+                (
+                    cancel_button_id(&context),
+                    IconName::Close,
+                    CANCEL_TOOLTIP,
+                    Box::new(CancelManualTunnel),
+                    Decision::Cancel,
+                ),
+            ]
+            .map(|(id, icon, label, action, decision)| {
+                self.button(
+                    &context,
+                    RowTool {
+                        id,
+                        icon,
+                        label,
+                        action,
+                    },
+                    move |this, _window, cx| {
+                        this.answer_tunnel(decision, cx);
+                    },
+                    cx,
+                )
+            })
+        });
         let buttons = div()
             .flex()
             .items_center()
             .gap_1()
+            .children(answers.into_iter().flatten())
             .child(self.button(
                 &context,
                 RowTool {
@@ -283,8 +333,13 @@ impl ConnectionsWindow {
         })
     }
 
-    fn hints(&self, window: &mut Window) -> Div {
+    fn hints(&self, window: &mut Window, cx: &App) -> Div {
         use crate::ui::key_hint_row::{KeyHint, literal_key, live_key};
+        // Proceed and Cancel show only while the selected row waits on a tunnel.
+        let waiting = self
+            .selected
+            .as_deref()
+            .is_some_and(|context| waiting_tunnel(context, cx).is_some());
         let hint = |action: &dyn Action, key: &str, label: &'static str, window: &mut Window| {
             KeyHint::body(
                 vec![live_key(action, Some(WINDOW_CONTEXT), key, window)],
@@ -318,6 +373,21 @@ impl ConnectionsWindow {
                 "End agent's hold",
                 window,
             ))
+            .when(waiting, |hints| {
+                hints
+                    .child(hint(
+                        &ProceedManualTunnel,
+                        crate::ui::manual_tunnel::PROCEED_KEY,
+                        "Proceed",
+                        window,
+                    ))
+                    .child(hint(
+                        &CancelManualTunnel,
+                        crate::ui::manual_tunnel::CANCEL_KEY,
+                        "Cancel tunnel",
+                        window,
+                    ))
+            })
     }
 }
 
@@ -343,6 +413,8 @@ impl Render for ConnectionsWindow {
             .bg(theme.background)
             .key_context(WINDOW_CONTEXT)
             .track_focus(&self.focus_handle)
+            // First, so the click that activates the window acts on nothing.
+            .child(crate::ui::first_click::guard())
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 let delta = match event.keystroke.key.as_str() {
                     "down" if !event.keystroke.modifiers.modified() => 1,
@@ -363,6 +435,16 @@ impl Render for ConnectionsWindow {
                     this.end_agent_hold(window, cx)
                 }),
             )
+            .on_action(cx.listener(|this, _: &ProceedManualTunnel, _, cx| {
+                if !this.answer_tunnel(Decision::Proceed, cx) {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &CancelManualTunnel, _, cx| {
+                if !this.answer_tunnel(Decision::Cancel, cx) {
+                    cx.propagate();
+                }
+            }))
             .child(div().text_lg().font_semibold().child("Connections"))
             .child(
                 div()
@@ -382,7 +464,7 @@ impl Render for ConnectionsWindow {
                     .py_1()
                     .rounded_md()
                     .bg(crate::ui::style::surface_raised(cx))
-                    .child(self.hints(window)),
+                    .child(self.hints(window, cx)),
             )
     }
 }

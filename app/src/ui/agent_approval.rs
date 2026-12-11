@@ -142,7 +142,8 @@ fn open_in(
         .update(cx, move |_, window, cx| {
             window.activate_window();
             // The agent decides when this appears, and it takes focus: armed,
-            // so a key the user was already pressing can't answer it (S1).
+            // so a key the user was already pressing, or a click meant for
+            // another window, can't answer it (S1, S7).
             let answers = confirm_dialog::Answers {
                 on_confirm: Rc::new(move |_: &mut Window, cx: &mut App| allow(Answer::Allow, cx)),
                 alternate: offers_client.then(|| {

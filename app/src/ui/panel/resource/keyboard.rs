@@ -10,6 +10,7 @@
 //! `register_commands`).
 
 use super::section::{Navigable, VisibleSection};
+use crate::ui::key_hint_row::literal_key;
 use crate::ui::nav::NavTarget;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::kbd::Kbd;
@@ -41,6 +42,21 @@ pub(super) const RIGHT_KEY: &str = "right";
 pub(super) const SPACE_KEY: &str = "space";
 pub(super) const SHIFT_LEFT_KEY: &str = "shift-left";
 pub(super) const SHIFT_RIGHT_KEY: &str = "shift-right";
+const SEARCH_KEY: &str = "/";
+
+/// Every literal key the hint row falls back to, for the parse test.
+#[cfg(test)]
+pub(super) const LITERAL_KEYS: [&str; 9] = [
+    DOWN_KEY,
+    UP_KEY,
+    ENTER_KEY,
+    LEFT_KEY,
+    RIGHT_KEY,
+    SPACE_KEY,
+    SHIFT_LEFT_KEY,
+    SHIFT_RIGHT_KEY,
+    SEARCH_KEY,
+];
 
 /// [`PANEL_KEY_CONTEXT`] minus the filter box: Space types a space there, so
 /// a key that is also text binds here instead. GPUI's `!` checks the whole
@@ -123,10 +139,6 @@ pub(super) fn previous(visible: &[Cursor], current: Option<&Cursor>) -> Option<C
     Some(visible[previous_index].clone())
 }
 
-fn keystroke(literal: &str) -> Keystroke {
-    crate::util::keystroke::parse(literal).expect("a literal keyboard hint parses")
-}
-
 /// The panel's shortcut hint row: every action section 1-4 add has a key, and
 /// this is what makes that visible rather than merely true. Reads the live
 /// keymap so a `keymap.toml` override is reflected here too, falling back to
@@ -138,44 +150,44 @@ pub(super) fn hint_row(window: &mut Window, cx: &App) -> impl IntoElement {
         .gap_0p5()
         .child(
             Kbd::binding_for_action(&SelectPrevious, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| Kbd::new(keystroke(UP_KEY))),
+                .unwrap_or_else(|| literal_key(UP_KEY)),
         )
         .child(
             Kbd::binding_for_action(&SelectNext, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| Kbd::new(keystroke(DOWN_KEY))),
+                .unwrap_or_else(|| literal_key(DOWN_KEY)),
         );
     let leftright = div()
         .flex()
         .gap_0p5()
         .child(
             Kbd::binding_for_action(&CollapseSection, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| Kbd::new(keystroke(LEFT_KEY))),
+                .unwrap_or_else(|| literal_key(LEFT_KEY)),
         )
         .child(
             Kbd::binding_for_action(&ExpandSection, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| Kbd::new(keystroke(RIGHT_KEY))),
+                .unwrap_or_else(|| literal_key(RIGHT_KEY)),
         );
     let toggle = Kbd::binding_for_action(&ToggleSubgroup, Some(PANEL_KEY_CONTEXT), window)
-        .unwrap_or_else(|| Kbd::new(keystroke(SPACE_KEY)));
+        .unwrap_or_else(|| literal_key(SPACE_KEY));
     let all_groups = div()
         .flex()
         .gap_0p5()
         .child(
             Kbd::binding_for_action(&CollapseAllSubgroups, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| Kbd::new(keystroke(SHIFT_LEFT_KEY))),
+                .unwrap_or_else(|| literal_key(SHIFT_LEFT_KEY)),
         )
         .child(
             Kbd::binding_for_action(&ExpandAllSubgroups, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| Kbd::new(keystroke(SHIFT_RIGHT_KEY))),
+                .unwrap_or_else(|| literal_key(SHIFT_RIGHT_KEY)),
         );
     let enter = Kbd::binding_for_action(&OpenSelected, Some(PANEL_KEY_CONTEXT), window)
-        .unwrap_or_else(|| Kbd::new(keystroke(ENTER_KEY)));
+        .unwrap_or_else(|| literal_key(ENTER_KEY));
     let filter = Kbd::binding_for_action(
         &super::actions::FocusFilter,
         Some(PANEL_KEY_CONTEXT),
         window,
     )
-    .unwrap_or_else(|| Kbd::new(keystroke("/")));
+    .unwrap_or_else(|| literal_key(SEARCH_KEY));
 
     div()
         .flex()
