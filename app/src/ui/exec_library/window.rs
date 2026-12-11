@@ -156,15 +156,12 @@ impl LibraryWindow {
     /// Rebuilds [`Self::visible`]: the entries whose name, command or scope
     /// contains the filter's text, ignoring case, in library order.
     fn refresh_entries(&mut self, cx: &App) {
-        let filter = self.filter.read(cx).value().trim().to_lowercase();
+        let filter = crate::ui::list_search::Query::new(self.filter.read(cx).value().trim());
         self.visible = ExecLibraryStore::get(cx)
             .entries
             .iter()
             .filter(|entry| {
-                filter.is_empty()
-                    || [&entry.name, &entry.command, &entry.target.describe()]
-                        .iter()
-                        .any(|text| text.to_lowercase().contains(&filter))
+                filter.matches_any([&entry.name, &entry.command, &entry.target.describe()])
             })
             .cloned()
             .collect();

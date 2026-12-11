@@ -4,6 +4,7 @@
 
 use crate::command::CommandRegistry;
 use crate::keymap::{self, KeymapConfig};
+use crate::ui::list_search::Query;
 
 /// One command's row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,22 +66,16 @@ pub fn rows(registry: &CommandRegistry, config: &KeymapConfig) -> Vec<Row> {
         .collect()
 }
 
-/// A filter `query` as [`matches`] wants it: trimmed and lowercased.
-/// Do it once per filter, not once per row.
-pub fn normalize_query(query: &str) -> String {
-    query.trim().to_lowercase()
+/// A filter box's text as [`matches`] wants it: trimmed, then a [`Query`].
+/// Build it once per filter, not once per row.
+pub fn normalize_query(query: &str) -> Query {
+    Query::new(query.trim())
 }
 
-/// Whether `row` matches the filter `query` - already through
-/// [`normalize_query`] - case-insensitively, in its title, id or key.
-pub fn matches(row: &Row, query: &str) -> bool {
-    query.is_empty()
-        || row.title.to_lowercase().contains(query)
-        || row.id.to_lowercase().contains(query)
-        || row
-            .keys
-            .as_deref()
-            .is_some_and(|keys| keys.to_lowercase().contains(query))
+/// Whether `row` matches `query`, case-insensitively, in its title, id or
+/// key.
+pub fn matches(row: &Row, query: &Query) -> bool {
+    query.matches_any([row.title, row.id, row.keys.as_deref().unwrap_or_default()])
 }
 
 /// A key context's name for people: `None` is "Global"; `PodDetailPanel`
