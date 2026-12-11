@@ -11,6 +11,7 @@
 
 use crate::config::tunnels::TunnelConfig;
 use crate::util::private_files;
+use gpui_kit::App;
 use kube::config::Kubeconfig;
 use std::path::{Path, PathBuf};
 
@@ -146,6 +147,19 @@ pub(super) fn save_copy(scrubbed: &str) -> std::io::Result<PathBuf> {
         scrubbed.as_bytes(),
     )?;
     Ok(path)
+}
+
+/// Deletes a scrubbed copy nothing needs any more, off the main thread.
+/// Best effort: [`sweep_stale_copies`] catches what this misses, at the
+/// next launch.
+pub(super) fn discard_copy(copy: PathBuf, cx: &App) {
+    cx.background_executor()
+        .spawn(async move {
+            if let Err(error) = std::fs::remove_file(&copy) {
+                log::debug!("couldn't remove {}: {error}", copy.display());
+            }
+        })
+        .detach();
 }
 
 /// Removes the scrubbed copies of earlier runs. Called at startup.

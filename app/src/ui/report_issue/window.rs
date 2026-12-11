@@ -158,6 +158,14 @@ impl ReportIssueWindow {
             diagnostics: Diagnostics::current(),
         };
         super::submit::check_route(cx);
+        // A copy Report didn't hand off - the window closed without reporting,
+        // or the report went without a log - has no further use.
+        cx.on_release(|this: &mut Self, cx| {
+            if let Some(copy) = this.scrubbed_copy.take() {
+                super::scrub::discard_copy(copy, cx);
+            }
+        })
+        .detach();
         this
     }
 
@@ -184,7 +192,9 @@ impl ReportIssueWindow {
     pub(super) fn set_attach_log(&mut self, attach: bool, cx: &mut Context<Self>) {
         self.attach_log = attach;
         self.log_preview = None;
-        self.scrubbed_copy = None;
+        if let Some(copy) = self.scrubbed_copy.take() {
+            super::scrub::discard_copy(copy, cx);
+        }
         cx.notify();
         if !attach {
             return;
@@ -208,11 +218,16 @@ impl ReportIssueWindow {
         cx.spawn(async move |this, cx| {
             let (preview, copy) = read.await;
             let _ = this.update(cx, |this, cx| {
-                // Unchecked again while it was read: drop it.
+                // Unchecked again while it was read: drop it. A read that
+                // overtook this one has left its copy to be replaced.
                 if this.attach_log {
                     this.log_preview = Some(preview);
-                    this.scrubbed_copy = copy;
+                    if let Some(old) = std::mem::replace(&mut this.scrubbed_copy, copy) {
+                        super::scrub::discard_copy(old, cx);
+                    }
                     cx.notify();
+                } else if let Some(copy) = copy {
+                    super::scrub::discard_copy(copy, cx);
                 }
             });
         })

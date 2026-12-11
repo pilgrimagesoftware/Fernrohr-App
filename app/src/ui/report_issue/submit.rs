@@ -68,8 +68,14 @@ impl ReportIssueWindow {
         // scrubbed copy of what was shown, never the raw log in its place - if
         // the copy couldn't be saved, the report goes without a log. A log
         // that couldn't be read at all is named, as the window said it would.
+        // Taken: from here the report owns the copy, so closing the window
+        // leaves it for the browser route, which names it.
+        let copy = match &log {
+            Some(LogSection::Tail(_)) => self.scrubbed_copy.take(),
+            _ => None,
+        };
         let browser_log = match &log {
-            Some(LogSection::Tail(_)) => self.scrubbed_copy.clone().map(LogSection::Path),
+            Some(LogSection::Tail(_)) => copy.clone().map(LogSection::Path),
             Some(LogSection::Path(path)) => Some(LogSection::Path(path.clone())),
             None => None,
         };
@@ -95,6 +101,11 @@ impl ReportIssueWindow {
             let _ = cx.update(|window, cx| {
                 let notification = match filed {
                     Ok(issue) => {
+                        // `gh` carried the text itself; the copy was only for
+                        // the browser.
+                        if let Some(copy) = copy {
+                            super::scrub::discard_copy(copy, cx);
+                        }
                         // The screenshots are dropped onto the issue itself.
                         if has_shots {
                             cx.open_url(&issue);
