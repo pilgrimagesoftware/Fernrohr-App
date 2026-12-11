@@ -3598,8 +3598,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-terminal"
-version = "0.4.0"
-source = "git+https://github.com/pilgrimagesoftware/gpui-terminal?rev=67de9008bb74b55598b8c8d84f3c232d41882bf4#67de9008bb74b55598b8c8d84f3c232d41882bf4"
+version = "0.5.0"
+source = "git+https://github.com/pilgrimagesoftware/gpui-terminal?tag=v0.5.0#18d00221573ba692138de5a3bef75ed3a078a02a"
 dependencies = [
  "alacritty_terminal",
  "async-channel",
@@ -6734,9 +6734,9 @@ dependencies = [
 
 [[package]]
 name = "rcgen"
-version = "0.14.10"
+version = "0.14.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8774e05a7d0de114588e6a28fe7e71694b82614ed569d86d8b389dfbc98b8ad8"
+checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
 dependencies = [
  "pem",
  "ring",
@@ -6911,9 +6911,9 @@ dependencies = [
 
 [[package]]
 name = "rmcp"
-version = "3.12.0"
+version = "3.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc4fa9a7558c480e1817c0f02e9a73782001ac1f47fb9d26cc073915963282ea"
+checksum = "cd5a841e76c67fd1268613d8117baaf6b021019b07bc152b2dca77865865fc2d"
 dependencies = [
  "futures",
  "indexmap",
@@ -7106,9 +7106,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "aws-lc-rs",
  "log",

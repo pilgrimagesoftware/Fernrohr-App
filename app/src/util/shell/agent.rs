@@ -49,6 +49,14 @@ pub(crate) fn open_panel(
     may_show_agent_only: bool,
     cx: &mut App,
 ) -> Task<Result<ShownPanel, NavigateError>> {
+    // Checked before anything reopens: in quiet mode (#236) the window that
+    // closed last comes back holding the contexts it held, and its hold would
+    // otherwise pass the check below for an agent-only context the user never
+    // agreed to show (review of App#521). `land` checks again, in the step that
+    // shows it.
+    if !may_show_agent_only && !held_by_a_window(&context_name, cx) {
+        return Task::ready(Err(NavigateError::NeedsApproval));
+    }
     // With no window open (quiet mode, #236), the one that closed last comes
     // back first - holding the context the agent asks for, if it held it before.
     let ensured = super::quiet::ensure_main_window(cx);
