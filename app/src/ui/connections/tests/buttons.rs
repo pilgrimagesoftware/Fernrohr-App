@@ -18,7 +18,7 @@ fn waiting() -> ConnectionState {
 
 /// Hovers the element `id` and returns whether its tooltip reading `label`
 /// showed.
-fn tooltip_shows(win: &mut Win, id: &str, label: &'static str) -> bool {
+pub(super) fn tooltip_shows(win: &mut Win, id: &str, label: &'static str) -> bool {
     let vcx = &mut win.vcx;
     let id: &'static str = Box::leak(id.to_string().into_boxed_str());
     let at = vcx.update(|window, cx| {
