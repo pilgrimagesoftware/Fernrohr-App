@@ -12,13 +12,16 @@ use crate::ui::confirm_text::ConfirmText;
 /// the contexts this window shares with one.
 pub(super) const CLOSE_AND_END_HOLD: &str = "Close and End Agent's Hold";
 
-/// Whether a live agent holds `context_name` - so the connection outlives the
-/// window's hold. A lingering hold, from a session already over, doesn't
-/// count: it lets go by itself.
+/// Whether an agent holds `context_name` - so the connection outlives the
+/// window's hold. A lingering hold, from a session already over, counts too:
+/// it keeps the connection and its tunnel up for its grace period (up to
+/// `MCP_CLIENT_IDLE_LINGER`), and the same client's next session can take it
+/// back without asking, so "will disconnect" would be false (security review
+/// 2026-12-11 S4). [`end_agent_holds`] releases both kinds.
 pub(super) fn an_agent_holds(cx: &App, context_name: &str) -> bool {
     ClusterRegistry::holders(cx, context_name)
         .iter()
-        .any(|holder| matches!(holder, Holder::Agent(_)))
+        .any(|holder| !holder.is_window())
 }
 
 /// The sentence naming the contexts an agent keeps connected; `None` for
