@@ -7,10 +7,17 @@
 //! at once, and a row with several opens a picker ([`super::agent_picker`]) so
 //! the user chooses which; the others keep the context. That agent's later
 //! request for the context then needs approval, as for a new one.
+//!
+//! Proceed and Cancel answer a manual tunnel the selected row is waiting on. They
+//! are the app-wide Proceed with Manual Tunnel and Cancel Manual Tunnel commands
+//! ([`crate::ui::manual_tunnel`]), handled here first so the selected row decides
+//! which tunnel. With no tunnel waiting on the selected row, the command goes on
+//! to the app-wide handler. Every route ends in `ManualConfirmations::resolve`.
 
 use super::rows::{ConnectionRow, HolderLabel};
 use super::window::ConnectionsWindow;
 use crate::k8s::cluster::session::{AgentId, ClusterRegistry};
+use crate::tunnel::manual::{Decision, ManualConfirmations};
 use crate::ui::confirm_dialog::{self, Confirmation, Severity};
 use crate::ui::confirm_text::ConfirmText;
 use gpui_kit::{Context, Window};
@@ -54,6 +61,15 @@ pub(super) fn disconnect_body(row: &ConnectionRow) -> ConfirmText {
         body = body.text(".");
     }
     body
+}
+
+/// The id of the manual tunnel `context` is waiting on for the user's answer.
+pub(super) fn waiting_tunnel(context: &str, cx: &gpui_kit::App) -> Option<String> {
+    let confirmations = ManualConfirmations::entity(cx)?;
+    confirmations
+        .read(cx)
+        .for_context(context)
+        .map(|pending| pending.tunnel_id.clone())
 }
 
 impl ConnectionsWindow {
@@ -108,5 +124,24 @@ impl ConnectionsWindow {
     /// One agent's End button: ends only `agent`'s hold on `context`.
     pub(super) fn end_one(&mut self, context: &str, agent: AgentId, cx: &mut Context<Self>) {
         ClusterRegistry::release(cx, context, agent);
+    }
+
+    /// Proceed or Cancel for the tunnel the selected row is waiting on. Returns
+    /// false when it waits on none, so the caller lets the command go on to the
+    /// app-wide handler.
+    pub(super) fn answer_tunnel(&mut self, decision: Decision, cx: &mut Context<Self>) -> bool {
+        let Some(tunnel_id) = self
+            .selected
+            .as_deref()
+            .and_then(|context| waiting_tunnel(context, cx))
+        else {
+            return false;
+        };
+        // Deferred, as the app-wide handler is: resolving updates the
+        // connections this window is drawing from while it is mid-update.
+        cx.defer(move |cx| {
+            ManualConfirmations::resolve(cx, &tunnel_id, decision);
+        });
+        true
     }
 }

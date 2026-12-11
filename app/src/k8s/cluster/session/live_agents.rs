@@ -225,12 +225,10 @@ impl LiveAgents {
     /// Forgets `agent`'s allowance on `context`, as ending that agent's hold
     /// does: its client's other sessions can't use it either.
     pub(super) fn forget_agent_context(cx: &mut App, agent: AgentId, context: &str) {
-        if let Some(agent) = cx
-            .try_global::<Self>()
-            .is_some()
-            .then(|| cx.global_mut::<Self>().agents.get_mut(&agent))
-            .flatten()
-        {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        if let Some(agent) = cx.global_mut::<Self>().agents.get_mut(&agent) {
             agent.for_client.remove(context);
         }
     }

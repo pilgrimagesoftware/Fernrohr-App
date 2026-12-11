@@ -8,6 +8,7 @@
 
 use super::category::Category;
 use crate::k8s::cluster::discovery::DiscoveredKind;
+use crate::ui::list_search::Query;
 use crate::ui::nav::NavTarget;
 use std::collections::HashSet;
 
@@ -46,18 +47,14 @@ pub(super) fn group_kinds(kinds: &[DiscoveredKind]) -> Vec<Section> {
 /// site. Matching the group too is what lets `batch` find `CronJob` even
 /// though neither word appears in its label or kind name.
 pub(super) fn matches_filter(kind: &DiscoveredKind, query: &str) -> bool {
-    if query.is_empty() {
-        return true;
-    }
-    let query = query.to_lowercase();
-    [
-        kind.label(),
-        kind.gvk.kind.clone(),
-        kind.plural.clone(),
-        kind.gvk.group.clone(),
-    ]
-    .iter()
-    .any(|field| field.to_lowercase().contains(&query))
+    let query = Query::new(query);
+    query.is_empty()
+        || query.matches_any([
+            kind.label().as_str(),
+            &kind.gvk.kind,
+            &kind.plural,
+            &kind.gvk.group,
+        ])
 }
 
 /// One API group's kinds inside the Custom Resources section
@@ -132,10 +129,10 @@ const EXTRAS: [(Category, &str, NavTarget); 1] = [(
 /// against the row's label - "helm", "releases" and "helm releases" all find
 /// Helm Releases.
 fn extras_for(category: Category, filter: &str) -> Vec<NavTarget> {
-    let filter = filter.to_lowercase();
+    let filter = Query::new(filter);
     EXTRAS
         .iter()
-        .filter(|(home, label, _)| *home == category && label.to_lowercase().contains(&filter))
+        .filter(|(home, label, _)| *home == category && filter.matches(label))
         .map(|(_, _, target)| target.clone())
         .collect()
 }

@@ -30,7 +30,7 @@ impl ObjectListPanel {
     pub(in crate::k8s::resource::object_list) fn visible_rows(&self, cx: &App) -> Vec<ListRow> {
         let now = jiff::Timestamp::now();
         let namespaces = &self.scope.namespaces;
-        let query = self.filter.query(cx);
+        let query = list_search::Query::new(&self.filter.query(cx));
         let columns = self.default_columns(cx);
         self.listed_rows(cx)
             .filter(|row| {
@@ -45,7 +45,7 @@ impl ObjectListPanel {
                 listed.forwards = self.forwards_of(row, cx);
                 listed
             })
-            .filter(|row| list_search::matches(visible_texts(row, &columns), &query))
+            .filter(|row| query.matches_any(visible_texts(row, &columns)))
             .collect()
     }
 }

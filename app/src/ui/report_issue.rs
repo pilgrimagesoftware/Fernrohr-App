@@ -139,18 +139,38 @@ pub(super) struct GhPathOverride(pub String);
 #[cfg(test)]
 impl Global for GhPathOverride {}
 
-/// Where to look for `gh`: the login shell's `PATH` (resolved off the main
-/// thread, inside the task), or a test's fake one. `None` means don't look.
-fn gh_path(cx: &App) -> Option<Option<String>> {
+/// The `PATH` to look for `gh` on.
+enum GhPath {
+    /// The login shell's, resolved off the main thread inside the task.
+    #[cfg_attr(test, allow(dead_code))] // Tests never look on the real `PATH`.
+    LoginShell,
+    /// This one: a test's fake.
+    #[cfg_attr(not(test), allow(dead_code))] // Only tests supply a fake `PATH`.
+    At(String),
+}
+
+impl GhPath {
+    /// The `PATH` itself. Blocking for [`Self::LoginShell`] the first time.
+    fn resolve(self) -> String {
+        match self {
+            Self::LoginShell => crate::util::login_env::login_path().to_string(),
+            Self::At(path) => path,
+        }
+    }
+}
+
+/// Where to look for `gh`, or `None` not to look at all (a test without a
+/// fake `PATH`, so no test runs the real `gh`).
+fn gh_path(cx: &App) -> Option<GhPath> {
     #[cfg(test)]
     {
         cx.try_global::<GhPathOverride>()
-            .map(|path| Some(path.0.clone()))
+            .map(|path| GhPath::At(path.0.clone()))
     }
     #[cfg(not(test))]
     {
         let _ = cx;
-        Some(None)
+        Some(GhPath::LoginShell)
     }
 }
 
@@ -169,10 +189,6 @@ fn log_path(cx: &App) -> std::path::PathBuf {
     }
     let _ = cx;
     crate::util::app_log::log_path()
-}
-
-fn resolve_path(path: Option<String>) -> String {
-    path.unwrap_or_else(|| crate::util::login_env::login_path().to_string())
 }
 
 /// Test-only: the open Report Issue window's Subject and Description, if one
