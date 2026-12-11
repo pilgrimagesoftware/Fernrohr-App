@@ -410,6 +410,13 @@ pub(crate) const MCP_APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
 /// (`desktop-notifications` D1) before it goes on without them.
 pub(crate) const NOTIFY_QUIT_FLUSH: Duration = Duration::from_millis(500);
 
+/// How long the notification worker waits for macOS's answer to the first
+/// request for permission to post (`desktop-notifications` D4): a stored
+/// answer comes back at once, while a user reading the permission prompt
+/// mustn't hold up the posts and withdrawals queued behind it.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // read only by the macOS backend
+pub(crate) const NOTIFY_AUTHORIZATION_WAIT: Duration = Duration::from_secs(1);
+
 /// How long a credential refresh after a 401 may run before Fernrohr posts
 /// that the context needs the user to sign in (`desktop-notifications` D6): an
 /// exec plugin waiting for a browser sign-in blocks rather than failing.

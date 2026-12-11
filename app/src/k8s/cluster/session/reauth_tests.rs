@@ -141,3 +141,34 @@ async fn disconnecting_withdraws_the_notification(cx: &mut TestAppContext) {
     assert_eq!(recorder.withdrawn(), recorder.posted_ids());
     assert_eq!(recorder.withdrawn().len(), 1);
 }
+
+#[gpui_kit::test]
+async fn an_earlier_refreshs_timer_doesnt_fire_during_a_later_refresh(cx: &mut TestAppContext) {
+    let recorder = paused(cx);
+    let first = refresh(cx);
+    let client = test_client(cx);
+    first.try_send(ConnectionState::Connected(client)).unwrap();
+    drop(first);
+    settle(cx);
+
+    // A new 401 halfway through the first refresh's delay.
+    cx.executor().advance_clock(REAUTH_NOTIFY_AFTER / 2);
+    cx.update(|cx| {
+        ClusterRegistry::apply_health_transition(
+            cx,
+            CONTEXT,
+            HealthTransition::Pause(PauseReason::CredentialRefresh),
+        )
+    });
+    let _second = refresh(cx);
+    cx.executor().advance_clock(REAUTH_NOTIFY_AFTER / 2);
+    settle(cx);
+    assert!(
+        recorder.posted().is_empty(),
+        "the first refresh's timer fired"
+    );
+
+    cx.executor().advance_clock(REAUTH_NOTIFY_AFTER / 2);
+    settle(cx);
+    assert_eq!(recorder.posted().len(), 1, "the second refresh's own timer");
+}

@@ -35,19 +35,22 @@ impl ClusterRegistry {
         was_active: bool,
     ) {
         let waiting = context_name.clone();
-        cx.spawn(async move |cx| {
+        // Owned by this refresh's watcher, which drops it - cancelling it -
+        // once the refresh connects or ends, so it can't fire during a later
+        // refresh of the same context with this one's `was_active`.
+        let mut timer = Some(cx.spawn(async move |cx| {
             cx.background_executor()
                 .timer(crate::consts::REAUTH_NOTIFY_AFTER)
                 .await;
             cx.update(|cx| Self::needs_sign_in(cx, &waiting, SignIn::Waiting, was_active));
-        })
-        .detach();
+        }));
         cx.spawn(async move |cx| {
             let mut connected = false;
             while let Some(state) = states.recv().await {
                 match state {
                     ConnectionState::Connected(client) => {
                         connected = true;
+                        timer = None;
                         cx.update(|cx| Self::refresh_client(cx, &context_name, client));
                     }
                     ConnectionState::Failed(_) => cx.update(|cx| {
@@ -56,6 +59,7 @@ impl ClusterRegistry {
                     ConnectionState::Connecting | ConnectionState::WaitingForTunnel => {}
                 }
             }
+            drop(timer);
             if !connected {
                 cx.update(|cx| Self::needs_sign_in(cx, &context_name, SignIn::Failed, was_active));
             }
