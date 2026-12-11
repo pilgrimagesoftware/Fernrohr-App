@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use super::body::{LogSection, fields_filled, github_issue_url, issue_body};
 use super::window::{ReportIssueWindow, Route, close};
-use super::{gh, gh_path, log_path, resolve_path, screenshots};
+use super::{gh, gh_path, log_path, screenshots};
 
 /// Finds out, off the main thread, whether `gh` is ready, and redraws the
 /// window to say which way Report will go.
@@ -23,7 +23,7 @@ pub(super) fn check_route(cx: &mut Context<ReportIssueWindow>) {
         .detach();
         return;
     };
-    let ready = cx.background_spawn(async move { gh::ready(&resolve_path(path)) });
+    let ready = cx.background_spawn(async move { gh::ready(&path.resolve()) });
     cx.spawn(async move |this, cx| {
         let route = if ready.await {
             Route::Gh
@@ -88,7 +88,7 @@ impl ReportIssueWindow {
         let has_shots = !shots.is_empty();
         let body = issue_body(&description, &shots, log.as_ref(), &diagnostics);
         let filed = cx.background_spawn(async move {
-            gh::create_labeled(&resolve_path(path), &subject, &body, kind.github_label())
+            gh::create_labeled(&path.resolve(), &subject, &body, kind.github_label())
         });
         cx.spawn_in(window, async move |_, cx| {
             let filed = filed.await;
