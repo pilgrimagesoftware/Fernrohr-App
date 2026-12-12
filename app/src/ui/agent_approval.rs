@@ -32,6 +32,13 @@ pub(crate) struct Question {
     id: u64,
 }
 
+impl Question {
+    /// Which question it is, for [`settle`] once the call has its answer.
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+}
+
 /// The question whose dialog is open now, if any.
 #[derive(Default)]
 struct OpenQuestion(Option<u64>);
@@ -43,19 +50,65 @@ impl Global for OpenQuestion {}
 /// the app running quiet in the menu bar (#236) - one is reopened to ask in,
 /// so an agent can bring the app back, and the question is asked once it is
 /// open. `None` only when even that fails.
+///
+/// Raises a desktop notification for it (`desktop-notifications`) when the
+/// user was in another application - sampled first, before anything reopens
+/// or raises a window, since that makes Fernrohr the active application.
 pub(crate) fn open(
     request: ApprovalRequest,
     reply: oneshot::Sender<Answer>,
     cx: &mut App,
 ) -> Task<Option<Question>> {
+    let was_active = crate::notify::app_is_active(cx);
     let ensured = crate::util::shell::ensure_main_window(cx);
     cx.spawn(async move |cx| {
         ensured.await;
         cx.update(|cx| {
             let window = asking_window(cx)?;
-            open_in(window, request, reply, cx)
+            let prompt = notification(&request, window);
+            let question = open_in(window, request, reply, cx)?;
+            crate::notify::raise(
+                crate::notify::AttentionKey::AgentRequest(question.id),
+                prompt,
+                was_active,
+                cx,
+            );
+            Some(question)
         })
     })
+}
+
+/// The request's notification: what is asked and where, never the agent's
+/// self-reported client name, which it chooses itself and which can show on
+/// a locked screen. A click focuses the window asking.
+fn notification(request: &ApprovalRequest, window: AnyWindowHandle) -> crate::notify::Prompt {
+    let body = match request.asking {
+        Asking::Connect { .. } => format!("An agent is asking to connect {}.", request.context),
+        Asking::Action { .. } => format!(
+            "An agent is asking to run {} in {}.",
+            request.tool, request.context
+        ),
+        Asking::ReplaceLayout => "An agent is asking to replace the front window's layout.".into(),
+        Asking::ShowInWindow => {
+            format!(
+                "An agent is asking to show {} in a window.",
+                request.context
+            )
+        }
+    };
+    crate::notify::Prompt {
+        title: "Fernrohr needs your approval".into(),
+        body,
+        target: crate::notify::FocusTarget {
+            window: Some(window),
+            context: (!request.context.is_empty()).then(|| request.context.clone()),
+        },
+    }
+}
+
+/// The question `id` has its answer, or is gone: withdraws its notification.
+pub(crate) fn settle(id: u64, cx: &mut App) {
+    crate::notify::resolve(&crate::notify::AttentionKey::AgentRequest(id), cx);
 }
 
 /// [`open`], in `window`.
@@ -109,8 +162,10 @@ fn open_in(
     Some(Question { window, id })
 }
 
-/// Closes `question`'s dialog if it is still the one open, unanswered.
+/// Closes `question`'s dialog if it is still the one open, unanswered, and
+/// withdraws its notification either way.
 pub(crate) fn withdraw(question: Question, cx: &mut App) {
+    settle(question.id, cx);
     if !cx
         .try_global::<OpenQuestion>()
         .is_some_and(|open| open.0 == Some(question.id))

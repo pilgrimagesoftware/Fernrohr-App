@@ -2,7 +2,8 @@
 //! single-instance window with a tab per section across the top ([`tabs`]):
 //! Keyboard Shortcuts ([`shortcuts`], with the Shortcut Timeout above the
 //! list), Appearance ([`appearance`]: Text Size and the theme), Panels, Layouts,
-//! Agent Access and Tools ([`tools`]: the `helm` path). Later settings join the tabs rather than each opening a
+//! Agent Access, Notifications ([`notifications`]: the desktop notifications
+//! switch) and Tools ([`tools`]: the `helm` path). Later settings join the tabs rather than each opening a
 //! window of its own. Each section groups its controls in titled cards, with
 //! hints in the data font ([`card`]).
 //!
@@ -22,6 +23,7 @@ mod agent_access;
 mod appearance;
 mod card;
 mod layouts;
+mod notifications;
 mod panels;
 mod recorder;
 mod rows;
@@ -44,6 +46,7 @@ actions!(
         ShowPanels,
         ShowLayouts,
         ShowAgentAccess,
+        ShowNotifications,
         ShowTools,
         OpenAgentAccess
     ]
@@ -66,6 +69,8 @@ pub enum Section {
     /// How to register Fernrohr with an agent harness over MCP
     /// (`agent-mcp`), each command copyable.
     AgentAccess,
+    /// Whether desktop notifications are posted (`desktop-notifications`).
+    Notifications,
     /// External programs Fernrohr runs: the `helm` Helm actions use.
     Tools,
 }
@@ -78,6 +83,7 @@ impl Section {
             Section::Panels => "Panels",
             Section::Layouts => "Layouts",
             Section::AgentAccess => "Agent Access",
+            Section::Notifications => "Notifications",
             Section::Tools => "Tools",
         }
     }
@@ -90,6 +96,7 @@ impl Section {
             Section::Panels => "settings-section-panels",
             Section::Layouts => "settings-section-layouts",
             Section::AgentAccess => "settings-section-agent-access",
+            Section::Notifications => "settings-section-notifications",
             Section::Tools => "settings-section-tools",
         }
     }
@@ -102,6 +109,7 @@ impl Section {
             Section::Panels => "settings-section-panels-label",
             Section::Layouts => "settings-section-layouts-label",
             Section::AgentAccess => "settings-section-agent-access-label",
+            Section::Notifications => "settings-section-notifications-label",
             Section::Tools => "settings-section-tools-label",
         }
     }
@@ -147,6 +155,12 @@ pub fn register_commands(registry: &mut CommandRegistry) {
             "Settings: Show Agent Access",
             "",
             Box::new(ShowAgentAccess),
+        ),
+        (
+            "settings.show_notifications",
+            "Settings: Show Notifications",
+            "",
+            Box::new(ShowNotifications),
         ),
         (
             "settings.show_tools",
@@ -279,6 +293,8 @@ pub struct SettingsWindow {
     layouts_focus: FocusHandle,
     /// The Agent access section's, likewise.
     agent_access_focus: FocusHandle,
+    /// The Notifications section's, likewise.
+    notifications_focus: FocusHandle,
     /// The saved layouts the Layouts section shows, read off the main thread
     /// (`layouts::LayoutsCache`) - never by rendering.
     layouts: layouts::LayoutsCache,
@@ -302,6 +318,7 @@ impl SettingsWindow {
             panels_focus: cx.focus_handle(),
             layouts_focus: cx.focus_handle(),
             agent_access_focus: cx.focus_handle(),
+            notifications_focus: cx.focus_handle(),
             layouts: layouts::LayoutsCache::default(),
         }
     }
@@ -322,6 +339,7 @@ impl SettingsWindow {
                 self.reload_layouts(cx);
             }
             Section::AgentAccess => window.focus(&self.agent_access_focus, cx),
+            Section::Notifications => window.focus(&self.notifications_focus, cx),
             // Straight into the one field, ready to type a path.
             Section::Tools => {
                 let focus = self.tools.read(cx).field_focus(cx);
@@ -395,6 +413,12 @@ impl Render for SettingsWindow {
                 .track_focus(&self.agent_access_focus)
                 .child(agent_access::section(window, cx))
                 .into_any_element(),
+            Section::Notifications => div()
+                .flex_1()
+                .min_w_0()
+                .track_focus(&self.notifications_focus)
+                .child(notifications::section(cx))
+                .into_any_element(),
             Section::Tools => div()
                 .flex_1()
                 .min_w_0()
@@ -417,6 +441,9 @@ impl Render for SettingsWindow {
             }))
             .on_action(cx.listener(|this, _: &ShowAgentAccess, window, cx| {
                 this.show(Section::AgentAccess, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ShowNotifications, window, cx| {
+                this.show(Section::Notifications, window, cx)
             }))
             .on_action(
                 cx.listener(|this, _: &ShowTools, window, cx| {

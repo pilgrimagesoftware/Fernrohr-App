@@ -2095,6 +2095,7 @@ version = "0.22.0"
 dependencies = [
  "ashpd 0.14.3",
  "base64 0.23.1",
+ "block2 0.6.2",
  "dirs 7.0.0",
  "flate2",
  "futures-util",
@@ -2115,6 +2116,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "objc2-user-notifications",
  "parking_lot 0.13.0",
  "percent-encoding",
  "rcgen",

@@ -49,6 +49,7 @@ This list matches the commands registered in `app/src/command.rs`.
 | Open MCP Settings… | — | Global | — | `settings.open_agent_access` |
 | Keep the MCP Server Running in the Background (macOS) | — | Global | — | `settings.mcp_keep_in_background` |
 | Stop the MCP Server When the Last Window Closes (macOS) | — | Global | — | `settings.mcp_stop_with_last_window` |
+| Toggle Desktop Notifications | — | Global | — | `notifications.toggle` |
 | Fernrohr Documentation | — | Global | Help | `help.documentation` |
 | Report Issue | <kbd>⌘⇧/</kbd> | Global | Help | `help.report_issue` |
 | Copy MCP Setup Command | — | Global | — | `mcp.copy_setup_command` |
@@ -393,6 +394,7 @@ Pods, Deployments, StatefulSets, DaemonSets and Services, in their lists and det
 | Settings: Show Panels | — | `SettingsWindow` | — | `settings.show_panels` |
 | Settings: Show Layouts | — | `SettingsWindow` | — | `settings.show_layouts` |
 | Settings: Show Agent Access | — | `SettingsWindow` | — | `settings.show_agent_access` |
+| Settings: Show Notifications | — | `SettingsWindow` | — | `settings.show_notifications` |
 | Settings: Show Tools | — | `SettingsWindow` | — | `settings.show_tools` |
 | Settings: Next Tab | <kbd>⌃Tab</kbd> | `SettingsWindow` | — | `settings.next_tab` |
 | Settings: Previous Tab | <kbd>⌃⇧Tab</kbd> | `SettingsWindow` | — | `settings.previous_tab` |

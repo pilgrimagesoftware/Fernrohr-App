@@ -11,6 +11,7 @@ use gpui_kit::{Action, App, Entity, KeyContext, TestAppContext, VisualTestContex
 
 mod agent_access;
 mod layout;
+mod notifications;
 mod saved_layouts;
 mod tools;
 

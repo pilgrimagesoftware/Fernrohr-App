@@ -197,7 +197,9 @@ window lists the old name as a stale binding, and you can remove it there.
 When a context bound to a manual tunnel connects, Fernrohr holds the connection and asks you to
 bring the path up, then waits for your answer with no timeout. It asks in four places:
 
-- a desktop notification;
+- a desktop notification, if you are in another app and notifications are on (see
+  [Desktop notifications]({{ '/latest/settings/' | relative_url }}#desktop-notifications)). It is
+  removed once you answer;
 - the waiting context's capsule in the status bar, drawn in the attention color, with **Proceed**
   and **Cancel** in its menu above Disconnect;
 - the cluster picker's status line while it is connecting that context;

@@ -21,6 +21,9 @@ pub struct UiConfig {
     /// Whether the MCP server keeps serving once the last window closes and
     /// the app runs on in the menu bar (quiet mode, #236; macOS).
     pub background_mcp: BackgroundMcp,
+    /// Whether Fernrohr posts desktop notifications when a context needs the
+    /// user while another application is active (`desktop-notifications`).
+    pub desktop_notifications: DesktopNotifications,
     /// The `helm` binary Helm release actions run (`helm-releases` D8), when
     /// it isn't the one on the login shell's PATH. Absent means look it up.
     pub helm_path: Option<String>,
@@ -36,6 +39,7 @@ impl Default for UiConfig {
             shortcut_timeout_secs: ShortcutTimeout::DEFAULT,
             logs_panels: LogsPanels::default(),
             background_mcp: BackgroundMcp::default(),
+            desktop_notifications: DesktopNotifications::default(),
             helm_path: None,
         }
     }
@@ -198,6 +202,28 @@ impl LogsPanels {
     }
 }
 
+/// Whether desktop notifications are posted (`desktop-notifications`).
+/// Stored as `desktop_notifications = "on"` or `"off"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DesktopNotifications {
+    /// Posted while Fernrohr isn't the active application.
+    #[default]
+    On,
+    /// Never posted; the in-app prompts are unchanged.
+    Off,
+}
+
+impl DesktopNotifications {
+    /// The other value - what Toggle Desktop Notifications sets.
+    pub fn toggled(self) -> Self {
+        match self {
+            DesktopNotifications::On => DesktopNotifications::Off,
+            DesktopNotifications::Off => DesktopNotifications::On,
+        }
+    }
+}
+
 /// What the MCP server does when the last window closes (quiet mode, #236).
 /// Stored as `background_mcp = "keep_running"` or `"stop_with_last_window"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -290,168 +316,4 @@ impl PodEventsWindow {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn round_trips_through_toml() {
-        let config = UiConfig {
-            theme: Theme::Dark,
-            text_size: TextSize::from(120),
-            resource_side: ResourceSide::Right,
-            pod_events_window: PodEventsWindow::Hours6,
-            shortcut_timeout_secs: ShortcutTimeout::from(7),
-            logs_panels: LogsPanels::Reuse,
-            background_mcp: BackgroundMcp::StopWithLastWindow,
-            helm_path: Some("/opt/helm/bin/helm".into()),
-        };
-        let text = toml::to_string(&config).unwrap();
-        let parsed: UiConfig = toml::from_str(&text).unwrap();
-        assert_eq!(parsed, config);
-    }
-
-    /// #236: stored by name, and a file from before it keeps the MCP server
-    /// running in the background.
-    #[test]
-    fn background_mcp_is_stored_by_name_and_defaults_to_keep_running() {
-        let parsed: UiConfig =
-            toml::from_str("background_mcp = \"stop_with_last_window\"").unwrap();
-        assert_eq!(parsed.background_mcp, BackgroundMcp::StopWithLastWindow);
-        let old: UiConfig = toml::from_str("theme = \"dark\"").unwrap();
-        assert_eq!(old.background_mcp, BackgroundMcp::KeepRunning);
-    }
-
-    /// `logs-panel-instancing`: stored by name, and a file from before it
-    /// existed opens each pod's logs in its own panel.
-    #[test]
-    fn logs_panels_is_stored_by_name_and_defaults_to_per_pod() {
-        let parsed: UiConfig = toml::from_str("theme = \"dark\"\n").unwrap();
-        assert_eq!(parsed.logs_panels, LogsPanels::PerPod);
-        let reuse = UiConfig {
-            logs_panels: LogsPanels::Reuse,
-            ..UiConfig::default()
-        };
-        assert!(
-            toml::to_string(&reuse)
-                .unwrap()
-                .contains("logs_panels = \"reuse\"")
-        );
-        let per_pod: UiConfig = toml::from_str("logs_panels = \"per_pod\"\n").unwrap();
-        assert_eq!(per_pod.logs_panels, LogsPanels::PerPod);
-        assert_eq!(LogsPanels::PerPod.flipped(), LogsPanels::Reuse);
-        assert_eq!(LogsPanels::Reuse.flipped(), LogsPanels::PerPod);
-    }
-
-    #[test]
-    fn tolerates_unknown_fields() {
-        let parsed: UiConfig = toml::from_str("theme = \"light\"\nfuture_field = 42\n").unwrap();
-        assert_eq!(parsed.theme, Theme::Light);
-    }
-
-    #[test]
-    fn a_file_without_a_text_size_loads_the_default() {
-        let parsed: UiConfig = toml::from_str("theme = \"dark\"\n").unwrap();
-        assert_eq!(parsed.text_size, TextSize::DEFAULT);
-    }
-
-    #[test]
-    fn the_resource_side_is_stored_by_name_and_defaults_to_left() {
-        let parsed: UiConfig = toml::from_str("resource_side = \"right\"\n").unwrap();
-        assert_eq!(parsed.resource_side, ResourceSide::Right);
-        let parsed: UiConfig = toml::from_str("theme = \"dark\"\n").unwrap();
-        assert_eq!(parsed.resource_side, ResourceSide::Left);
-    }
-
-    #[test]
-    fn the_pod_events_window_is_stored_by_name_and_defaults_to_an_hour() {
-        let parsed: UiConfig = toml::from_str("pod_events_window = \"6h\"\n").unwrap();
-        assert_eq!(parsed.pod_events_window, PodEventsWindow::Hours6);
-        let parsed: UiConfig = toml::from_str("theme = \"dark\"\n").unwrap();
-        assert_eq!(parsed.pod_events_window, PodEventsWindow::Hour1);
-        let text = toml::to_string(&UiConfig {
-            pod_events_window: PodEventsWindow::All,
-            ..UiConfig::default()
-        })
-        .unwrap();
-        assert!(text.contains("pod_events_window = \"all\""), "{text}");
-    }
-
-    #[test]
-    fn text_size_is_stored_as_a_bare_percentage() {
-        let config = UiConfig {
-            theme: Theme::System,
-            text_size: TextSize::from(130),
-            ..UiConfig::default()
-        };
-        let text = toml::to_string(&config).unwrap();
-        assert!(text.contains("text_size = 130"), "{text}");
-    }
-
-    #[test]
-    fn an_off_step_or_out_of_range_size_loads_as_the_nearest_step() {
-        for (stored, loaded) in [(115, 110), (104, 100), (87, 85), (0, 85), (400, 150)] {
-            let parsed: UiConfig = toml::from_str(&format!("text_size = {stored}\n")).unwrap();
-            assert_eq!(parsed.text_size.percent(), loaded, "stored {stored}");
-        }
-    }
-
-    #[test]
-    fn increase_and_decrease_walk_every_step_and_stop_at_the_bounds() {
-        let mut size = TextSize::MIN;
-        let mut seen = vec![size.percent()];
-        while size != TextSize::MAX {
-            size = size.increase();
-            seen.push(size.percent());
-        }
-        assert_eq!(seen, TextSize::STEPS);
-        assert_eq!(TextSize::MAX.increase(), TextSize::MAX);
-        assert_eq!(TextSize::MIN.decrease(), TextSize::MIN);
-        assert_eq!(TextSize::DEFAULT.decrease().percent(), 90);
-        assert_eq!(TextSize::DEFAULT.increase().percent(), 110);
-    }
-
-    #[test]
-    fn the_default_is_100_percent_and_a_factor_of_one() {
-        assert_eq!(TextSize::default().percent(), 100);
-        assert_eq!(TextSize::DEFAULT.factor(), 1.0);
-        assert_eq!(TextSize::MAX.factor(), 1.5);
-    }
-
-    #[test]
-    fn the_shortcut_timeout_defaults_to_three_and_is_a_bare_number() {
-        let parsed: UiConfig = toml::from_str("theme = \"dark\"\n").unwrap();
-        assert_eq!(parsed.shortcut_timeout_secs, ShortcutTimeout::DEFAULT);
-        assert_eq!(parsed.shortcut_timeout_secs.secs(), 3);
-        let config = UiConfig {
-            shortcut_timeout_secs: ShortcutTimeout::from(6),
-            ..UiConfig::default()
-        };
-        assert!(
-            toml::to_string(&config)
-                .unwrap()
-                .contains("shortcut_timeout_secs = 6\n")
-        );
-    }
-
-    /// Spec: "Out-of-range value in the file" - clamped, the rest kept.
-    #[test]
-    fn an_out_of_range_shortcut_timeout_clamps_and_keeps_the_rest() {
-        for (written, loads) in [("30", 10), ("300", 10), ("0", 1), ("-4", 1)] {
-            let parsed: UiConfig = toml::from_str(&format!(
-                "theme = \"dark\"\ntext_size = 120\nshortcut_timeout_secs = {written}\n"
-            ))
-            .unwrap();
-            assert_eq!(parsed.shortcut_timeout_secs.secs(), loads, "{written}");
-            assert_eq!(parsed.theme, Theme::Dark, "{written} keeps the theme");
-            assert_eq!(parsed.text_size, TextSize::from(120));
-        }
-    }
-
-    #[test]
-    fn the_shortcut_timeout_steps_by_a_second_within_its_range() {
-        assert_eq!(ShortcutTimeout::DEFAULT.increase().secs(), 4);
-        assert_eq!(ShortcutTimeout::DEFAULT.decrease().secs(), 2);
-        assert_eq!(ShortcutTimeout::MAX.increase(), ShortcutTimeout::MAX);
-        assert_eq!(ShortcutTimeout::MIN.decrease(), ShortcutTimeout::MIN);
-    }
-}
+mod tests;
