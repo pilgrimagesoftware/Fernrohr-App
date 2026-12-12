@@ -295,7 +295,9 @@ async fn a_context_from_the_status_menu_opens_a_window_connected_to_it(cx: &mut 
 }
 
 /// Decision (4): an agent's action needing approval with no window open
-/// reopens the window that closed last, and asks there.
+/// opens a window where the last one was, and asks there - without that
+/// window's contexts, so cancelling leaves nothing reconnected (security
+/// review 2026-12-11 S1).
 #[gpui_kit::test]
 async fn an_approval_with_no_window_reopens_one_to_ask_in(cx: &mut TestAppContext) {
     use crate::mcp::approval::{ApprovalRequest, Asking};
@@ -327,7 +329,15 @@ async fn an_approval_with_no_window_reopens_one_to_ask_in(cx: &mut TestAppContex
     cx.run_until_parked();
     let windows = main_windows(cx);
     assert_eq!(windows.len(), 1, "in a reopened main window");
-    assert_eq!(contexts_of(windows[0], cx), ["demo"]);
+    assert!(
+        contexts_of(windows[0], cx).is_empty(),
+        "the closed window's contexts aren't restored for an agent"
+    );
+    assert_eq!(
+        cx.update(|cx| ClusterRegistry::window_holder_count(cx, "demo")),
+        0,
+        "no window holds the context the user closed"
+    );
     let asking = cx.update(|cx| {
         windows[0]
             .update(cx, |_, window, cx| window.has_active_dialog(cx))

@@ -93,9 +93,11 @@ disconnects every cluster only your windows held. A connection an agent holds st
 tunnel, so the agent's reads keep working without reconnecting or asking again. Any other context
 reads as not connected until a window or an agent connects it.
 
-An agent request that needs a window brings one back: the window you closed last reopens, Fernrohr
-comes to the front, and the request shows there. That covers approvals for actions and connections,
-opening a panel, and loading a layout.
+An agent request that needs a window brings one back: a window opens where you closed the last one,
+Fernrohr comes to the front, and the request shows there. That covers approvals for actions and
+connections, opening a panel, and loading a layout. The window doesn't bring back the contexts you
+closed, so nothing reconnects unless you approve it, and cancelling an approval leaves every context
+as it was. To get your last window back with its contexts, click the Dock icon instead.
 
 **Keep the MCP server running in the background**, in Settings > Agent Access, is on by default.
 Turn it off and the MCP server stops when the last window closes, then starts again with the next

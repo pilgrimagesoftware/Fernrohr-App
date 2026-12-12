@@ -101,3 +101,16 @@ fn report_is_disabled_until_both_fields_are_non_whitespace() {
     assert!(!fields_filled("a subject", "   "));
     assert!(fields_filled("a subject", "a description"));
 }
+
+/// Security review 2026-12-11 S3: a tail that couldn't be scrubbed isn't
+/// attached, not even by path.
+#[test]
+fn an_unscrubbed_log_adds_no_logs_section() {
+    let body = issue_body(
+        "Broken.",
+        &[],
+        Some(&LogSection::Unscrubbed),
+        &diagnostics(),
+    );
+    assert!(!body.contains("### Logs"), "{body}");
+}

@@ -173,7 +173,9 @@ pub(super) fn leave(cx: &mut App) {
 
 /// Opens the main window that closed last - launch's restore of it - or a
 /// default window when none has, and brings the app forward with it focused.
-/// For the Dock icon, the status menu and an agent that needs a window.
+/// For the Dock icon and the status menu: the user's own actions. An agent
+/// that needs a window gets [`ensure_main_window`]'s, which restores no
+/// contexts.
 #[must_use = "dropping the task cancels the window"]
 pub fn reopen(cx: &mut App) -> Task<Result<AnyWindowHandle>> {
     let layout = take_last_closed(cx).unwrap_or_default();
@@ -211,11 +213,19 @@ pub(super) fn context_window_layout(
     context: &str,
     last_closed: Option<WindowLayout>,
 ) -> WindowLayout {
-    let geometry = last_closed.unwrap_or_default();
     WindowLayout {
         contexts: vec![context.to_string()],
+        ..geometry_layout(last_closed)
+    }
+}
+
+/// `last_closed`'s size, position and Resource panel width with no contexts
+/// or panels, or the default window.
+pub(super) fn geometry_layout(last_closed: Option<WindowLayout>) -> WindowLayout {
+    WindowLayout {
+        contexts: Vec::new(),
         panels: Vec::new(),
-        ..geometry
+        ..last_closed.unwrap_or_default()
     }
 }
 
@@ -232,10 +242,16 @@ fn take_last_closed(cx: &mut App) -> Option<WindowLayout> {
     last.and_then(|id| closed.remove(&id))
 }
 
-/// A main window if one is open, otherwise one [`reopen`]ed - for an agent's
+/// A main window if one is open, otherwise a new one - for an agent's
 /// request that needs a window to show itself in (`mcp-connect-and-focus`).
 /// Resolves to whether one is open. Requests made while one is reopening share
 /// it rather than each opening a window.
+///
+/// The new window takes the last-closed window's place and size, but none
+/// of its contexts: the user closed that window to end their access, and
+/// restoring its contexts would reconnect them and give every agent a
+/// window's hold on them without asking (security review 2026-12-11 S1).
+/// Whatever the agent wants shown still goes through approval.
 pub fn ensure_main_window(cx: &mut App) -> Task<bool> {
     let any_main = cx
         .windows()
@@ -247,7 +263,9 @@ pub fn ensure_main_window(cx: &mut App) -> Task<bool> {
     let pending = match cx.try_global::<Reopening>().and_then(|r| r.0.clone()) {
         Some(pending) => pending,
         None => {
-            let request = reopen(cx);
+            let layout = geometry_layout(take_last_closed(cx));
+            let request = open_window(cx, layout);
+            let request = forward_once_open(request, cx);
             let pending = cx
                 .spawn(async move |cx| {
                     let opened = request
@@ -265,7 +283,7 @@ pub fn ensure_main_window(cx: &mut App) -> Task<bool> {
     cx.spawn(async move |_| pending.await)
 }
 
-/// The main window [`ensure_main_window`] is reopening, if it is.
+/// The main window [`ensure_main_window`] is opening, if it is.
 struct Reopening(Option<Shared<Task<bool>>>);
 
 impl Global for Reopening {}

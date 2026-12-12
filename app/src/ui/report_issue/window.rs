@@ -184,7 +184,17 @@ impl ReportIssueWindow {
         let read = cx.background_spawn(async move {
             match app_log::read_tail(&path) {
                 Ok(tail) => {
-                    let scrubbed = super::scrub::Names::read().scrub(&tail);
+                    let names = match super::scrub::Names::read() {
+                        Ok(names) => names,
+                        Err(error) => {
+                            log::warn!(
+                                "the kubeconfig couldn't be read to scrub the log, so the report \
+                                 won't attach it: {error}"
+                            );
+                            return (LogSection::Unscrubbed, None);
+                        }
+                    };
+                    let scrubbed = names.scrub(&tail);
                     let copy = super::scrub::save_copy(&scrubbed)
                         .inspect_err(|error| log::warn!("couldn't save the scrubbed log: {error}"))
                         .ok();
