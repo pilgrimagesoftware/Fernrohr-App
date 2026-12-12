@@ -69,7 +69,7 @@ fn main() {
     // The Dock icon clicked with no window open brings one back - the one that
     // closed last, as launch restores it.
     app.on_reopen(|cx| {
-        util::shell::reopen(cx);
+        util::shell::reopen(cx).detach_and_log_err(cx);
     });
     app.run(|cx: &mut App| {
         gpui_kit::init(cx);
@@ -89,6 +89,7 @@ fn main() {
         helm_cli::init(ui_config.helm_path.clone(), ui_path.clone(), cx);
         ui::logs_panels::init(ui_config.logs_panels, ui_path.clone(), cx);
         ui::background_mcp::init(ui_config.background_mcp, ui_path.clone(), cx);
+        ui::desktop_notifications::init(ui_config.desktop_notifications, ui_path.clone(), cx);
         ui::text_size::init(ui_config.text_size, ui_path, cx);
         ui::namespace_sets::store::NamespaceSets::init(
             util::paths::preference_dir().join("namespace-sets.toml"),

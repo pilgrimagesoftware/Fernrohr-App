@@ -99,19 +99,68 @@ pub(crate) struct PidFile {
 
 impl PidFile {
     /// Writes `pid` to a fresh pidfile in [`pid_dir`], creating the directory if
-    /// needed. Named by pid, so two forwards never collide.
+    /// needed. Named by this app's pid and `pid`, so two forwards never collide.
     pub(crate) fn write(pid: u32) -> std::io::Result<Self> {
-        let dir = pid_dir();
-        fs::create_dir_all(&dir)?;
-        let path = dir.join(format!("{pid}.pid"));
-        fs::write(&path, pid.to_string())?;
-        Ok(Self {
-            path,
-            pid,
-            slot: None,
-        })
+        write_in(&pid_dir(), pid)
     }
+}
 
+/// Writes `pid`'s pidfile in `dir`: [`file_name`], holding the pid and then
+/// [`start_line`].
+fn write_in(dir: &Path, pid: u32) -> std::io::Result<PidFile> {
+    fs::create_dir_all(dir)?;
+    let path = dir.join(file_name(pid));
+    fs::write(&path, format!("{pid}\n{}", start_line(pid)))?;
+    Ok(PidFile {
+        path,
+        pid,
+        slot: None,
+    })
+}
+
+/// A pidfile's name: this app's pid, then the forward's. The writer's pid
+/// lets a second running instance leave this one's pidfiles alone
+/// ([`sweep_files`]).
+fn file_name(pid: u32) -> String {
+    format!("{}-{pid}.pid", std::process::id())
+}
+
+/// The pid of the app that wrote the pidfile at `path`; `None` for one named
+/// by the forward's pid alone, as before writers were recorded.
+fn writer_of(path: &Path) -> Option<u32> {
+    let stem = path.file_stem()?.to_str()?;
+    stem.split_once('-')?.0.parse().ok()
+}
+
+/// The line recording when `pid` started, from the kernel
+/// (`util::process_facts`), so a sweep can tell the forward from a later
+/// process that reused its pid; empty where that can't be read.
+fn start_line(pid: u32) -> String {
+    process_facts::read(pid).map_or_else(String::new, |facts| format!("started={}", facts.started))
+}
+
+/// The start time a pidfile records, if it does.
+fn recorded_start(text: &str) -> Option<u64> {
+    text.lines()
+        .find_map(|line| line.trim().strip_prefix("started="))
+        .and_then(|started| started.parse().ok())
+}
+
+/// Whether `pid` is still the process the pidfile at `path` was written for:
+/// its start time matches the recorded one. A pidfile without one (written
+/// before they were recorded) can't say, and passes as it always did.
+fn same_process(path: &Path, pid: u32) -> bool {
+    let Some(recorded) = fs::read_to_string(path)
+        .ok()
+        .as_deref()
+        .and_then(recorded_start)
+    else {
+        return true;
+    };
+    process_facts::read(pid).is_some_and(|facts| facts.started == recorded)
+}
+
+impl PidFile {
     /// Records this file's pid in `slot` for as long as the file lives.
     pub(crate) fn owned_by(mut self, slot: &PidSlot) -> Self {
         slot.set(self.pid);
@@ -197,6 +246,12 @@ fn sweep_files<T>(
         if path.extension().is_none_or(|ext| ext != "pid") {
             continue;
         }
+        // Another running instance's forward: its own quit or Drop removes it.
+        if writer_of(&path).is_some_and(|writer| {
+            writer != std::process::id() && crate::util::private_files::process_alive(writer)
+        }) {
+            continue;
+        }
         let recorded = read(&path);
         if recorded
             .as_ref()
@@ -205,7 +260,7 @@ fn sweep_files<T>(
             continue;
         }
         if let Some((pid, recorded)) = recorded {
-            if process_group_alive(pid) && should_kill(pid, &recorded) {
+            if process_group_alive(pid) && same_process(&path, pid) && should_kill(pid, &recorded) {
                 kill_process_group(pid);
             }
             swept += 1;
@@ -216,7 +271,13 @@ fn sweep_files<T>(
 }
 
 fn read_pid(path: &Path) -> Option<u32> {
-    fs::read_to_string(path).ok()?.trim().parse().ok()
+    fs::read_to_string(path)
+        .ok()?
+        .lines()
+        .next()?
+        .trim()
+        .parse()
+        .ok()
 }
 
 /// True when `pid` is still running as a direct child of pid 1 - i.e. whatever
@@ -327,5 +388,7 @@ mod command;
 mod slot;
 pub(crate) use slot::PidSlot;
 
+#[cfg(all(test, unix))]
+mod instance_tests;
 #[cfg(all(test, unix))]
 mod tests;

@@ -18,8 +18,8 @@ actions!(manual_tunnel, [ProceedManualTunnel, CancelManualTunnel]);
 /// The registered commands' ids and default keys.
 pub(crate) const PROCEED_COMMAND_ID: &str = "tunnel.manual.proceed";
 pub(crate) const CANCEL_COMMAND_ID: &str = "tunnel.manual.cancel";
-const PROCEED_KEY: &str = "secondary-alt-p";
-const CANCEL_KEY: &str = "secondary-alt-c";
+pub(super) const PROCEED_KEY: &str = "secondary-alt-p";
+pub(super) const CANCEL_KEY: &str = "secondary-alt-c";
 
 /// Registers Proceed with Manual Tunnel and Cancel Manual Tunnel, available
 /// everywhere and listed with the tunnel commands in the menu.
@@ -49,12 +49,17 @@ pub fn register_commands(registry: &mut CommandRegistry) {
     }
 }
 
-/// The app-wide handlers, and the desktop notification each new prompt posts.
-/// Called once at startup, after `ManualConfirmations::init`.
+/// The app-wide handlers, and the desktop notification each new prompt
+/// raises, withdrawn once nothing waits on its tunnel. Called once at startup,
+/// after `ManualConfirmations::init`.
 pub fn register_handler(cx: &mut App) {
     if let Some(confirmations) = ManualConfirmations::entity(cx) {
         cx.subscribe(&confirmations, |_, prompted: &Prompted, cx| {
             announce(prompted, cx)
+        })
+        .detach();
+        cx.observe(&confirmations, |confirmations, cx| {
+            settle(&confirmations, cx)
         })
         .detach();
     }
@@ -91,19 +96,43 @@ fn answer(decision: Decision, cx: &mut App) {
     });
 }
 
-/// Posts the one desktop notification a new prompt gets (design.md D6): the tunnel,
-/// its instruction, and who is waiting. Activating it brings Fernrohr forward with
-/// the window to answer in. The status bar and the picker carry the same prompt, so
-/// a notification the platform refuses loses nothing.
+/// Raises the one desktop notification a new prompt gets (`desktop-notifications`):
+/// the tunnel, its instruction, and who is waiting. Activating it brings Fernrohr
+/// forward with the window to answer in. The status bar and the picker carry the
+/// same prompt, so a notification the platform refuses loses nothing.
 fn announce(prompted: &Prompted, cx: &mut App) {
+    // Nothing here brings a window forward, so the sample is as it was.
+    let was_active = crate::notify::app_is_active(cx);
     let (title, body) = notification_text(prompted);
-    let window = asking_window(cx);
-    crate::notify::post(
+    let prompt = crate::notify::Prompt {
         title,
         body,
-        move |cx| match window {
-            Some(window) => crate::notify::focus(window)(cx),
-            None => cx.activate(true),
+        target: crate::notify::FocusTarget {
+            window: asking_window(cx),
+            context: prompted.contexts.first().cloned(),
+        },
+    };
+    crate::notify::raise(
+        crate::notify::AttentionKey::ManualConfirmation(prompted.tunnel_id.clone()),
+        prompt,
+        was_active,
+        cx,
+    );
+}
+
+/// Resolves the notification of every tunnel no longer waiting: confirmed,
+/// cancelled, or withdrawn by its forward.
+fn settle(confirmations: &Entity<ManualConfirmations>, cx: &mut App) {
+    let waiting: Vec<String> = confirmations
+        .read(cx)
+        .pending()
+        .iter()
+        .map(|entry| entry.tunnel_id.clone())
+        .collect();
+    crate::notify::resolve_where(
+        |key| match key {
+            crate::notify::AttentionKey::ManualConfirmation(tunnel) => !waiting.contains(tunnel),
+            _ => false,
         },
         cx,
     );

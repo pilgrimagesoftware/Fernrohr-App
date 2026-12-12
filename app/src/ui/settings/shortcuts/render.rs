@@ -7,6 +7,7 @@ use super::{
 };
 use crate::command::CommandRegistry;
 use crate::keymap;
+use crate::ui::key_hint_row::literal_key;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -156,7 +157,7 @@ impl ShortcutsSection {
                     .child(
                         Button::new(SharedString::from(format!("shortcut-apply-{id}")))
                             .label("Apply")
-                            .child(prompt_key("enter"))
+                            .child(literal_key(APPLY_KEY))
                             .xsmall()
                             .on_click(move |_event, _window, cx| {
                                 let _ = apply.update(cx, |this, cx| this.confirm(cx));
@@ -165,7 +166,7 @@ impl ShortcutsSection {
                     .child(
                         Button::new(SharedString::from(format!("shortcut-cancel-{id}")))
                             .label("Cancel")
-                            .child(prompt_key("escape"))
+                            .child(literal_key(CANCEL_KEY))
                             .xsmall()
                             .ghost()
                             .on_click(move |_event, _window, cx| {
@@ -223,9 +224,8 @@ impl ShortcutsSection {
 /// The key that answers the conflict prompt - Enter applies, Escape cancels.
 /// The recorder takes them straight from the keystroke, not from a binding,
 /// so the hint is the literal key, in the hint rows' `Kbd` style.
-fn prompt_key(key: &str) -> Kbd {
-    Kbd::new(crate::util::keystroke::parse(key).expect("valid keystroke"))
-}
+pub(super) const APPLY_KEY: &str = "enter";
+pub(super) const CANCEL_KEY: &str = "escape";
 
 fn keys_element(keys: &str) -> impl IntoElement {
     div()

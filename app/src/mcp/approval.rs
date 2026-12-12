@@ -228,19 +228,22 @@ impl Approver for UiApprover {
         async move {
             let (reply, answer) = oneshot::channel();
             let shown = foreground
-                .run(move |cx| crate::ui::agent_approval::open(request, reply, cx))
+                .run_task(move |cx| crate::ui::agent_approval::open(request, reply, cx))
                 .await?;
             let Some(question) = shown else {
                 return Err(ToolError::UiUnavailable);
             };
+            let id = question.id();
             let mut withdraw = Withdraw {
-                foreground,
+                foreground: foreground.clone(),
                 question: Some(question),
             };
             // A reply dropped unanswered - its dialog closed some other way -
             // is a denial.
             let answer = answer.await.unwrap_or(Answer::Deny);
             withdraw.question = None;
+            // Answered or dropped, its notification goes (`desktop-notifications`).
+            foreground.post(move |cx| crate::ui::agent_approval::settle(id, cx));
             Ok(answer)
         }
         .boxed()

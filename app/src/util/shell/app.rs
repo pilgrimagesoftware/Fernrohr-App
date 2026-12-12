@@ -184,6 +184,7 @@ pub fn register_commands(registry: &mut CommandRegistry) {
     crate::ui::shortcut_timeout::register_commands(registry);
     crate::ui::logs_panels::register_commands(registry);
     crate::ui::background_mcp::register_commands(registry);
+    crate::ui::desktop_notifications::register_commands(registry);
     crate::ui::help::register_commands(registry);
     crate::ui::report_issue::register_commands(registry);
     crate::ui::confirm_dialog::register_commands(registry);
@@ -226,6 +227,7 @@ pub fn init(cx: &mut App, workspace_path: PathBuf, keymap_path: &Path) {
     crate::ui::shortcut_timeout::register_handlers(cx);
     crate::ui::logs_panels::register_handlers(cx);
     crate::ui::background_mcp::register_handlers(cx);
+    crate::ui::desktop_notifications::register_handlers(cx);
     crate::ui::theme::register_handlers(cx);
     crate::ui::help::register_handler(cx);
     crate::ui::report_issue::register_handler(cx);
@@ -239,7 +241,7 @@ pub fn init(cx: &mut App, workspace_path: PathBuf, keymap_path: &Path) {
         },
     );
     cx.on_action(|_: &NewWindow, cx: &mut App| {
-        open_window(cx, WindowLayout::default());
+        open_window(cx, WindowLayout::default()).detach_and_log_err(cx);
     });
     // `window-context-bar` design.md decision 2: closing a window releases every
     // hold it took, wherever it took them - the registry already knows which

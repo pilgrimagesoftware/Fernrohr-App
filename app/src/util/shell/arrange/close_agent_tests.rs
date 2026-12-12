@@ -120,3 +120,22 @@ fn the_question_names_what_an_agent_keeps() {
         without.plain()
     );
 }
+
+/// Security review 2026-12-11 S4: a hold left lingering by an ended session
+/// - "Allow until this client exits" - keeps demo connected too, so the close
+/// still asks, and ending the agent's hold releases it.
+#[gpui_kit::test]
+async fn a_lingering_hold_still_asks_and_can_be_ended(cx: &mut TestAppContext) {
+    let mut h = harness(cx, None);
+    let agent = h.share_with_an_agent();
+    let lingering = h.vcx.update(|_, cx| {
+        ClusterRegistry::linger_agent(cx, agent, std::time::Duration::from_secs(900))
+    });
+    assert_eq!(lingering.len(), 1, "the ended session's hold lingers");
+
+    h.press_close();
+    h.press("secondary-enter");
+    assert!(h.vcx.windows().is_empty(), "the window closed");
+    let holders = h.vcx.cx.update(|cx| ClusterRegistry::holders(cx, "demo"));
+    assert!(holders.is_empty(), "nothing holds demo: {holders:?}");
+}

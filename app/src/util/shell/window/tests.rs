@@ -78,7 +78,7 @@ async fn open_window_restores_every_context_even_one_with_no_panels(cx: &mut Tes
         panels: vec![pods_panel_descriptor("kind-dev")],
         ..Default::default()
     };
-    cx.update(|cx| open_window(cx, layout));
+    cx.update(|cx| open_window(cx, layout).detach());
     cx.run_until_parked();
 
     let windows = cx.update(|cx| cx.windows());
@@ -339,7 +339,7 @@ async fn a_saved_window_with_contexts_but_no_panels_restores_its_workspace(
         contexts: vec!["kind-dev".to_string()],
         ..Default::default()
     };
-    cx.update(|cx| open_window(cx, layout));
+    cx.update(|cx| open_window(cx, layout).detach());
     cx.run_until_parked();
 
     let restored = cx

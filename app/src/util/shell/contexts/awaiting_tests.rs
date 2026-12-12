@@ -271,8 +271,7 @@ async fn disconnect_on_a_waiting_capsule_closes_only_its_context(cx: &mut TestAp
     keys(&mut h, "down down down");
     keys(&mut h, "enter");
     assert!(dialog_open(&mut h), "Disconnect asks first");
-    // Tab past Cancel to Disconnect, then Space.
-    keys(&mut h, "tab tab");
+    // It opens with focus on Disconnect, a recoverable confirmation: Space.
     let space = crate::util::keystroke::parse("space").expect("valid");
     h.vcx.simulate_event(gpui_kit::KeyDownEvent {
         keystroke: space.clone(),

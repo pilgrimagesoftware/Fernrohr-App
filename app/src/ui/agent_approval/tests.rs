@@ -89,6 +89,34 @@ fn press(vcx: &mut VisualTestContext, keys: &str) {
     vcx.run_until_parked();
 }
 
+/// Lets go of `key`: test keystrokes are presses only.
+fn release(vcx: &mut VisualTestContext, key: &'static str) {
+    let Ok(keystroke) = gpui_kit::Keystroke::parse(key) else {
+        panic!("{key:?} is a key");
+    };
+    vcx.simulate_event(gpui_kit::KeyUpEvent { keystroke });
+    vcx.run_until_parked();
+}
+
+/// Presses `key` as auto-repeat does: held.
+fn repeat(vcx: &mut VisualTestContext, key: &'static str) {
+    let Ok(keystroke) = gpui_kit::Keystroke::parse(key) else {
+        panic!("{key:?} is a key");
+    };
+    vcx.simulate_event(gpui_kit::KeyDownEvent {
+        keystroke,
+        is_held: true,
+        prefer_character_input: false,
+    });
+    vcx.run_until_parked();
+}
+
+/// Presses and lets go of `key`: Space presses a focused button on release.
+fn tap(vcx: &mut VisualTestContext, key: &'static str) {
+    press(vcx, key);
+    release(vcx, key);
+}
+
 #[gpui_kit::test]
 async fn enter_denies_an_irreversible_action(cx: &mut TestAppContext) {
     let (mut vcx, mut answer, _) = asked(cx, request(true));
@@ -141,8 +169,8 @@ async fn enter_allows_a_recoverable_action(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn a_new_question_ignores_confirm_keys_until_armed(cx: &mut TestAppContext) {
     let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
-    press(&mut vcx, "enter");
-    press(&mut vcx, "space");
+    tap(&mut vcx, "enter");
+    tap(&mut vcx, "space");
     assert!(dialog_open(&mut vcx), "still asking");
     assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "unanswered");
 
@@ -150,6 +178,109 @@ async fn a_new_question_ignores_confirm_keys_until_armed(cx: &mut TestAppContext
     press(&mut vcx, "enter");
     assert!(!dialog_open(&mut vcx));
     assert_eq!(answer.try_recv(), Ok(Answer::Allow));
+}
+
+/// S7: a confirm key pressed before the question armed has to be let go
+/// before any confirm key answers it, so one held down - auto-repeating
+/// from before the dialog appeared - never does.
+#[gpui_kit::test]
+async fn a_key_held_from_before_arming_never_answers(cx: &mut TestAppContext) {
+    let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
+    press(&mut vcx, "space");
+    vcx.executor().advance_clock(APPROVAL_ARMING_DELAY * 4);
+    // Auto-repeat: more presses, no release.
+    repeat(&mut vcx, "space");
+    tap(&mut vcx, "enter");
+    assert!(dialog_open(&mut vcx), "still asking");
+    assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
+
+    // Its release presses the focused Allow, which doesn't answer.
+    release(&mut vcx, "space");
+    assert!(dialog_open(&mut vcx), "the held key's release");
+    assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
+    tap(&mut vcx, "space");
+    assert!(!dialog_open(&mut vcx));
+    assert_eq!(
+        answer.try_recv(),
+        Ok(Answer::Allow),
+        "a fresh press answers"
+    );
+}
+
+/// Review of App#527, N1: only the held key's own release lets go of it.
+/// With Enter auto-repeating from before arming, tapping another key doesn't
+/// let the next repeat answer.
+#[gpui_kit::test]
+async fn tapping_another_key_doesnt_release_a_held_one(cx: &mut TestAppContext) {
+    let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
+    press(&mut vcx, "enter");
+    vcx.executor().advance_clock(APPROVAL_ARMING_DELAY * 4);
+    for other in ["a", "space"] {
+        tap(&mut vcx, other);
+        repeat(&mut vcx, "enter");
+        assert!(dialog_open(&mut vcx), "still asking after tapping {other}");
+        assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "{other}");
+    }
+
+    release(&mut vcx, "enter");
+    press(&mut vcx, "enter");
+    assert!(!dialog_open(&mut vcx));
+    assert_eq!(
+        answer.try_recv(),
+        Ok(Answer::Allow),
+        "a fresh Enter answers"
+    );
+}
+
+/// S7: a question untouched until it armed answers its first confirm key -
+/// the key-up rule costs a user who waits nothing.
+#[gpui_kit::test]
+async fn the_first_key_after_arming_answers(cx: &mut TestAppContext) {
+    let (mut vcx, mut answer, _) = asked(cx, request(false));
+    tap(&mut vcx, "space");
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow));
+}
+
+/// S7: arming counts from when the window is active, not from when the
+/// question opened: time spent behind another app doesn't count.
+#[gpui_kit::test]
+async fn arming_counts_from_the_window_being_active(cx: &mut TestAppContext) {
+    let confirm = crate::ui::confirm_dialog::confirm_id(super::ID_PREFIX);
+    let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
+    vcx.deactivate_window();
+    crate::ui::confirm_dialog::deliver_first_frame(&mut vcx);
+    vcx.executor().advance_clock(APPROVAL_ARMING_DELAY * 4);
+    click(&mut vcx, &confirm);
+    assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "inactive");
+
+    vcx.update(|window, _| window.activate_window());
+    crate::ui::confirm_dialog::deliver_first_frame(&mut vcx);
+    click(&mut vcx, &confirm);
+    assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "just active");
+
+    vcx.executor().advance_clock(APPROVAL_ARMING_DELAY);
+    click(&mut vcx, &confirm);
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow), "active for the delay");
+}
+
+/// App#520: a press outside the question - meant for the window behind -
+/// neither closes nor denies it.
+#[gpui_kit::test]
+async fn a_press_outside_the_question_does_nothing(cx: &mut TestAppContext) {
+    let (mut vcx, mut answer, _) = asked(cx, request(false));
+    // The bottom-left corner: the backdrop, below the band at the top it
+    // leaves to the title bar.
+    let corner = vcx.update(|window, cx| {
+        window.render_frame(cx);
+        gpui_kit::point(
+            gpui_kit::px(4.),
+            window.viewport_size().height - gpui_kit::px(4.),
+        )
+    });
+    vcx.simulate_click(corner, gpui_kit::Modifiers::none());
+    vcx.run_until_parked();
+    assert!(dialog_open(&mut vcx), "still asking");
+    assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
 }
 
 /// S1: the irreversible shortcut and the alternate's key wait to arm too.
@@ -168,27 +299,30 @@ async fn a_new_questions_shortcuts_wait_to_arm(cx: &mut TestAppContext) {
     assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
 }
 
-/// S1: Escape and a click answer at once - only keys that could be typed
-/// through wait.
+/// S1: Escape and Cancel answer at once. S7: a click on Allow waits to arm
+/// like the keys - one aimed at the window behind can land on it.
 #[gpui_kit::test]
-async fn escape_and_clicks_answer_a_new_question_at_once(cx: &mut TestAppContext) {
+async fn cancels_answer_a_new_question_at_once_and_allow_waits(cx: &mut TestAppContext) {
+    use crate::ui::confirm_dialog::{cancel_id, confirm_id};
     let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
     press(&mut vcx, "escape");
-    assert_eq!(answer.try_recv(), Ok(Answer::Deny));
+    assert_eq!(answer.try_recv(), Ok(Answer::Deny), "Escape");
 
     let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
-    let id: &'static str = Box::leak(
-        crate::ui::confirm_dialog::confirm_id(super::ID_PREFIX)
-            .to_string()
-            .into_boxed_str(),
+    click(&mut vcx, &cancel_id(super::ID_PREFIX));
+    assert_eq!(answer.try_recv(), Ok(Answer::Deny), "Cancel");
+
+    let (mut vcx, mut answer, _) = asked_unarmed(cx, request(false));
+    click(&mut vcx, &confirm_id(super::ID_PREFIX));
+    assert!(dialog_open(&mut vcx));
+    assert_eq!(
+        answer.try_recv(),
+        Err(TryRecvError::Empty),
+        "Allow, unarmed"
     );
-    let at = vcx.update(|window, cx| {
-        window.render_frame(cx);
-        window.find(id).bounds().center()
-    });
-    vcx.simulate_click(at, gpui_kit::Modifiers::none());
-    vcx.run_until_parked();
-    assert_eq!(answer.try_recv(), Ok(Answer::Allow));
+    vcx.executor().advance_clock(APPROVAL_ARMING_DELAY);
+    click(&mut vcx, &confirm_id(super::ID_PREFIX));
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow), "Allow, armed");
 }
 
 #[gpui_kit::test]
@@ -336,9 +470,10 @@ fn click(vcx: &mut VisualTestContext, id: &str) {
     vcx.run_until_parked();
 }
 
-/// The three buttons stay inside the dialog: one drawn past its edge is a
-/// press on the backdrop, which denies (App#491's Linux CI, where wider text
-/// pushed "Allow until this client exits" off the default-width dialog).
+/// The three buttons stay inside the dialog: one drawn past its edge can't
+/// be pressed - the press lands on the backdrop, which ignores it (App#520) -
+/// as App#491's Linux CI found when wider text pushed "Allow until this
+/// client exits" off the default-width dialog.
 #[gpui_kit::test]
 async fn every_button_lies_inside_the_dialog(cx: &mut TestAppContext) {
     use crate::ui::confirm_dialog::{alternate_id, cancel_id, confirm_id};
@@ -361,4 +496,81 @@ async fn every_button_lies_inside_the_dialog(cx: &mut TestAppContext) {
             );
         }
     });
+}
+
+/// The app with its shell up and no window open, as in quiet mode, with "is
+/// Fernrohr active" following window activation and a recording backend.
+fn quiet_app(cx: &mut TestAppContext) -> std::sync::Arc<crate::notify::testing::Recorder> {
+    cx.executor().allow_parking();
+    let workspace = crate::util::test_paths::temp_path("approval-workspace");
+    let keymap = crate::util::test_paths::temp_path("approval-keymap");
+    cx.update(|cx| {
+        crate::util::test_ui::init(cx);
+        crate::runtime::init(cx);
+        crate::util::shell::init(cx, workspace, &keymap);
+    });
+    let recorder = cx.update(crate::notify::testing::record);
+    cx.update(crate::notify::set_test_active_follows_windows);
+    recorder
+}
+
+fn posted(cx: &mut TestAppContext, recorder: &crate::notify::testing::Recorder) -> Vec<String> {
+    cx.update(|cx| crate::notify::test_flush(cx));
+    cx.run_until_parked();
+    recorder
+        .posted()
+        .into_iter()
+        .map(|note| note.body)
+        .collect()
+}
+
+/// `desktop-notifications` B1: Fernrohr in the background when an agent
+/// asks, the request notifies - even though reopening a window to ask in
+/// makes Fernrohr active before the notification is raised.
+#[gpui_kit::test]
+async fn a_request_while_in_the_background_notifies(cx: &mut TestAppContext) {
+    let recorder = quiet_app(cx);
+    assert!(!cx.update(|cx| crate::notify::app_is_active(cx)));
+
+    let (reply, _answer) = oneshot::channel();
+    let question = cx.update(|cx| {
+        super::open(
+            ApprovalRequest::connect("cluster-a", None, false),
+            reply,
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    let question = question.await.expect("a window reopened to ask in");
+    assert!(
+        cx.update(|cx| crate::notify::app_is_active(cx)),
+        "asking made Fernrohr active, so a later sample would have posted nothing"
+    );
+
+    assert_eq!(
+        posted(cx, &recorder),
+        ["An agent is asking to connect cluster-a."],
+        "the context and request, never the client's name"
+    );
+    cx.update(|cx| withdraw(question, cx));
+    posted(cx, &recorder);
+    assert_eq!(recorder.withdrawn(), recorder.posted_ids());
+}
+
+/// With Fernrohr in front, the dialog is the only signal.
+#[gpui_kit::test]
+async fn a_request_while_in_front_posts_nothing(cx: &mut TestAppContext) {
+    let recorder = quiet_app(cx);
+    let (reply, _answer) = oneshot::channel();
+    let first = cx.update(|cx| super::open(request(false), reply, cx));
+    cx.run_until_parked();
+    let first = first.await.expect("asked");
+    cx.update(|cx| super::settle(first.id(), cx));
+    let posted_before = posted(cx, &recorder).len();
+
+    let (reply, _answer) = oneshot::channel();
+    let second = cx.update(|cx| super::open(request(false), reply, cx));
+    cx.run_until_parked();
+    second.await.expect("asked in the open window");
+    assert_eq!(posted(cx, &recorder).len(), posted_before, "nothing new");
 }

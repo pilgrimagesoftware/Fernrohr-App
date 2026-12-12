@@ -3,6 +3,12 @@
 
 use std::time::Duration;
 
+mod mcp;
+mod tunnel;
+
+pub(crate) use mcp::*;
+pub(crate) use tunnel::*;
+
 /// The product name, as every window title and the About window spell it.
 /// Not `env!("CARGO_PKG_NAME")`, which is the lowercase crate name `fernrohr`
 /// (`window-title-and-menu` design.md Risks).
@@ -24,47 +30,6 @@ pub(crate) const DOCS_URL: &str = "https://pilgrimagesoftware.github.io/Fernrohr
 #[cfg(target_os = "macos")]
 pub(crate) const BUNDLE_IDENTIFIER: &str = "com.pilgrimagesoftware.fernrohr";
 
-/// `SshTransport::connect` readiness probe: how long to keep retrying a local TCP
-/// dial to the forwarded port before giving up and reporting a timeout.
-pub(crate) const SSH_READINESS_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// `SshTransport::connect` readiness probe: delay between failed dial attempts.
-pub(crate) const SSH_READINESS_POLL_INTERVAL: Duration = Duration::from_millis(50);
-
-/// Security pass 2, S10: how long `ssh` must keep running after the local port
-/// first answers before the forward counts as up. `ssh` binds the port only
-/// after it authenticates and exits at once if that bind fails
-/// (`ExitOnForwardFailure`), so an answer from a process that took the port
-/// first is followed by ssh's exit - caught here when auth was quick, and by
-/// the next health check when it wasn't.
-pub(crate) const SSH_READINESS_SETTLE: Duration = Duration::from_millis(500);
-
-/// A command tunnel's default startup timeout: how long its command has to start
-/// listening on the local port. Vendor CLIs that open an IAP session can take a while.
-pub(crate) const COMMAND_TUNNEL_STARTUP_TIMEOUT_SECS: u64 = 30;
-/// How often a starting command tunnel's local port is dialled to see if it's ready.
-pub(crate) const COMMAND_TUNNEL_POLL_INTERVAL: Duration = Duration::from_millis(250);
-/// How long a stopping command tunnel's process group has between `SIGTERM` and
-/// `SIGKILL`.
-pub(crate) const COMMAND_TUNNEL_STOP_GRACE: Duration = Duration::from_secs(3);
-/// `manual-confirmation-tunnels` D5: how long a manual tunnel's reachability
-/// shortcut waits for the API server to accept a TCP connection before it asks the
-/// user instead.
-pub(crate) const MANUAL_TUNNEL_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
-/// How long a starting command tunnel's command must print nothing more after what
-/// looks like a credentials or yes/no prompt, left without a newline as prompts are,
-/// before it's taken as waiting for input (#423).
-pub(crate) const COMMAND_TUNNEL_PROMPT_QUIET: Duration = Duration::from_secs(1);
-/// The same, for prompt-like text that did end its line. Real prompts rarely do, and
-/// a tool that prints a question, takes its default since no one can answer, then
-/// works quietly a while (generating a key, say) mustn't be stopped for it.
-pub(crate) const COMMAND_TUNNEL_PROMPT_LINE_QUIET: Duration = Duration::from_secs(5);
-/// How many transient startup failures in a row (the command exiting, its port
-/// still held) a command tunnel retries before its first ready, before giving up
-/// and reporting the last one. Retries are spaced by the supervisor's backoff.
-pub(crate) const COMMAND_TUNNEL_STARTUP_ATTEMPTS: u32 = 3;
-/// How many of a command tunnel's most recent output lines a failure reason carries.
-pub(crate) const COMMAND_TUNNEL_OUTPUT_LINES: usize = 50;
 /// How long a Helm release action's `helm` run may take before its process
 /// group is killed and the run reported failed (`helm-releases` D8).
 pub(crate) const HELM_ACTION_TIMEOUT: Duration = Duration::from_secs(600);
@@ -125,11 +90,6 @@ pub(crate) const OIDC_EXPIRY_MARGIN: Duration = Duration::from_secs(60);
 /// How long one request to an OIDC issuer may take, connecting included
 /// (#188): discovery, then the token refresh.
 pub(crate) const OIDC_ISSUER_TIMEOUT: Duration = Duration::from_secs(15);
-
-/// `keyring` service name for tunnel secrets (`account` is the tunnel id). A distinct
-/// service from `keychain.rs`'s smoke-test constant so a spike credential never
-/// collides with a real tunnel's stored key.
-pub(crate) const TUNNEL_KEYCHAIN_SERVICE: &str = "com.pilgrimagesoftware.fernrohr.tunnels";
 
 /// `connection-status-bar` design.md decision 2: a paused connection's status bar item
 /// escalates from its reason's usual color to danger once it has been paused this long.
@@ -330,117 +290,21 @@ pub(crate) const SAVED_LAYOUT_SCHEMA_VERSION: u32 = 1;
 /// detail view with the node's pod count.
 pub(crate) const NODE_PODS_REGION_HEIGHT: gpui_kit::Pixels = gpui_kit::px(320.);
 
-/// `agent-mcp`: the largest frame the app's MCP endpoint reads from the
-/// `fernrohr mcp` adapter - a handshake or one tool call's arguments. Typed tool
-/// inputs are names and small values, so this is generous, and it stops a
-/// client from making the app buffer an arbitrary body.
-pub(crate) const MCP_MAX_REQUEST_BYTES: usize = 1024 * 1024;
+/// How long quitting waits for desktop notifications still up to be withdrawn
+/// (`desktop-notifications` D1) before it goes on without them.
+pub(crate) const NOTIFY_QUIT_FLUSH: Duration = Duration::from_millis(500);
 
-/// `agent-mcp`: the largest reply the endpoint sends - a tool list, or one tool
-/// result after its own truncation. A result past this is replaced by a
-/// too-large error rather than sent (design.md Risks: large responses).
-pub(crate) const MCP_MAX_REPLY_BYTES: usize = 8 * 1024 * 1024;
+/// How long the notification worker waits for macOS's answer to the first
+/// request for permission to post (`desktop-notifications` D4): a stored
+/// answer comes back at once, while a user reading the permission prompt
+/// mustn't hold up the posts and withdrawals queued behind it.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // read only by the macOS backend
+pub(crate) const NOTIFY_AUTHORIZATION_WAIT: Duration = Duration::from_secs(1);
 
-/// `agent-mcp`: how long a new endpoint connection has to complete its
-/// handshake, and then to send its request, before the app drops it, so a
-/// client that connects and says nothing doesn't hold a connection slot.
-pub(crate) const MCP_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// `agent-mcp`: how many endpoint connections are served at once. Each tool
-/// call is its own connection, and a call awaiting user approval holds one,
-/// so this bounds the work a misbehaving client can queue up.
-pub(crate) const MCP_MAX_CONNECTIONS: usize = 16;
-
-/// `mcp-connections`: how many MCP sessions (one per running `fernrohr mcp`,
-/// so one per MCP client) the app keeps open at once. A session holds its
-/// socket for the client's whole life, so sessions get their own budget rather
-/// than taking request slots.
-pub(crate) const MCP_MAX_SESSIONS: usize = 8;
-
-/// Security pass 2, S12: how many of [`MCP_MAX_SESSIONS`] one launching client
-/// may hold, so one local process can't take them all and lock other clients
-/// out. Sessions whose launcher is unknown share this budget.
-pub(crate) const MCP_MAX_SESSIONS_PER_CLIENT: usize = 4;
-
-/// `mcp-connections` design decision 3: how long an ended MCP session's
-/// connections stay open, ownerless, before they're released. Only delays the
-/// disconnect - nothing can claim them meanwhile (Security 2), unless the
-/// session's client still runs ([`MCP_CLIENT_IDLE_LINGER`]).
-pub(crate) const MCP_SESSION_GRACE: Duration = Duration::from_secs(30);
-
-/// App#490: how long an ended MCP session's connections stay open while the
-/// process that launched its adapter still runs, for that client's next
-/// session to take back. A client behind a gateway that starts an adapter per
-/// request ends a session after every call, so this is how long it may sit
-/// idle between calls before a context it connected closes.
-pub(crate) const MCP_CLIENT_IDLE_LINGER: Duration = Duration::from_secs(15 * 60);
-
-/// `agent-mcp`: how many objects `list_resources` returns in one page when
-/// the client doesn't say, and the most it may ask for - a page, not a whole
-/// cluster, so one call can't pull every object of a big kind at once.
-pub(crate) const MCP_LIST_DEFAULT_LIMIT: u32 = 100;
-pub(crate) const MCP_LIST_MAX_LIMIT: u32 = 500;
-
-/// `agent-mcp`: the most a read tool puts in one result - a page of objects
-/// or a pod's logs. Well under [`MCP_MAX_REPLY_BYTES`]; a list page past it
-/// is cut short and says so, a single object past it is refused.
-pub(crate) const MCP_RESULT_BUDGET_BYTES: usize = 1024 * 1024;
-
-/// `agent-mcp`: `get_pod_logs`' line window - how many of the newest lines it
-/// asks for when the client doesn't say, and the most it may ask for.
-pub(crate) const MCP_LOG_DEFAULT_TAIL_LINES: i64 = 200;
-pub(crate) const MCP_LOG_MAX_TAIL_LINES: i64 = 5000;
-
-/// `agent-mcp`: how many bytes of logs `get_pod_logs` returns when the client
-/// doesn't say. At most [`MCP_RESULT_BUDGET_BYTES`].
-pub(crate) const MCP_LOG_DEFAULT_BYTES: usize = 256 * 1024;
-
-/// `agent-mcp`: the most log bytes read from the cluster for one call, before
-/// the newest are kept: the line window can hold very long lines, and the app
-/// must not buffer them without bound.
-pub(crate) const MCP_LOG_READ_CAP: usize = 8 * 1024 * 1024;
-
-/// `agent-mcp`: how long an action tool waits for the user to allow or deny
-/// it in the app before it gives up, sending nothing. Long enough to switch to
-/// the app and read the dialog; short enough that an agent left waiting hears
-/// back.
-pub(crate) const MCP_APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
-
-/// `agent-mcp`'s `connect_context`: how long it waits for an approved
-/// connection to settle before reporting it as still connecting
-/// (`mcp-connect-and-focus` D3). The connection carries on after.
-pub(crate) const MCP_CONNECT_SETTLE: Duration = Duration::from_secs(20);
-
-/// How often `connect_context` looks at a connection while it settles.
-pub(crate) const MCP_CONNECT_POLL: Duration = Duration::from_millis(100);
-
-/// `fernrohr mcp`: how often the adapter checks whether the process that
-/// launched it has exited, so it stops with a client that died without closing
-/// its stdin (`cli-help-and-shutdown` D3).
-pub(crate) const MCP_PARENT_POLL: Duration = Duration::from_secs(1);
-
-/// `key-hint-rows` D1: the most lines a panel's key-hint row wraps onto before
-/// it collapses to its essential hints and an overflow control.
-pub(crate) const MAX_HINT_LINES: usize = 3;
-
-/// `agent-mcp`: the most Pods one `delete_pods` call may name (design.md).
-pub(crate) const MCP_DELETE_PODS_MAX: usize = 10;
-
-/// Security pass 2, S1: how long an agent's approval dialog ignores its
-/// confirm keys after it opens. It takes focus when it appears, so an Enter
-/// or Space the user was already typing elsewhere would otherwise answer it.
-/// Long enough to outlast a keystroke in flight, short enough not to be felt.
-pub(crate) const APPROVAL_ARMING_DELAY: Duration = Duration::from_millis(500);
-
-/// Security pass 2, S6: the largest value `set_configmap_value` sets. The
-/// approval dialog shows a new value whole, so the user approves all of it;
-/// past this it couldn't be read there, so it is refused rather than cut.
-pub(crate) const MCP_CONFIGMAP_VALUE_MAX_BYTES: usize = 16 * 1024;
-
-/// `agent-mcp`: how many foreground jobs - tool work that needs GPUI state -
-/// may wait for the main thread at once before the tool handlers queueing
-/// them wait too.
-pub(crate) const MCP_FOREGROUND_QUEUE: usize = 32;
+/// How long a credential refresh after a 401 may run before Fernrohr posts
+/// that the context needs the user to sign in (`desktop-notifications` D6): an
+/// exec plugin waiting for a browser sign-in blocks rather than failing.
+pub(crate) const REAUTH_NOTIFY_AFTER: Duration = Duration::from_secs(10);
 
 /// `app-logging`: name of the application log file inside the per-user log directory.
 pub(crate) const LOG_FILE_NAME: &str = "fernrohr.log";

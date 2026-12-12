@@ -1,4 +1,67 @@
 
+## 0.23.0 - 2026-12-12
+
+### <!-- 0 -->🚀 Features
+- Answer a manual tunnel from the Connections window
+- Desktop notifications for prompts that need the user
+
+
+### <!-- 1 -->🐛 Bug Fixes
+- Give the AppImage launcher mode 0755
+- Pass the release tag to upload scripts through env
+- Don't restore closed contexts when an agent needs a window
+- Move serde off the yanked 1.0.229 pin to 1.0.230
+- Count an ended agent's lingering hold when closing a window
+- Catch secrets in compact JSON, URLs, PEM and spaced forms
+- Don't attach a log the kubeconfig names weren't scrubbed from
+- Scrub more identifying names; parse jump hops like ssh
+- Pidfiles name their writer and the forward's start time
+- Ready an ssh forward on ssh's own listening report
+- Redact a due value whole, not up to its first delimiter
+- Start focus where each confirmation tier wants it
+- Check approval before reopening a window for an agent
+- Keep a stray click from answering or dismissing a request
+- Only a held key's own release lets go of an approval's hold
+- Delete scrubbed log copies nothing needs
+- Don't block on the permission prompt; cancel stale reauth timers
+
+
+### <!-- 10 -->💼 Other
+- Bump rmcp from 3.12.0 to 3.12.1
+- Bump serde_json from 1.0.154 to 1.0.157
+- Bump rustls from 0.23.46 to 0.23.48
+- Bump rcgen from 0.14.10 to 0.14.12
+- Pin gpui-terminal to the v0.5.0 tag
+
+
+### <!-- 2 -->🚜 Refactor
+- Use literal_key for fallback keys and has_global in forget_agent_context
+- Split consts.rs and mcp/server.rs under 500 lines
+- Test the scrub read path and type the gh lookup
+- One case-insensitive Query for every list filter
+
+
+### <!-- 3 -->📚 Documentation
+- Document desktop notifications
+
+
+### <!-- 4 -->⚡ Performance
+- Build each drawn row's text once
+
+
+### <!-- 6 -->🧪 Testing
+- Install the aws-lc-rs provider in the TLS test stubs
+- Reap the killed forward before checking its group is gone
+- Cover the manual-tunnel hints; tidy review nits
+- Cover withdrawal on quit and a later deactivation
+
+
+### <!-- 7 -->⚙️ Miscellaneous Tasks
+- Move the Homebrew job into a dispatchable workflow
+- Scope the tap token to contents: write
+
+
+
 ## 0.22.0 - 2026-12-04
 
 ### <!-- 0 -->🚀 Features

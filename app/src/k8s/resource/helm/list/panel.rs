@@ -165,14 +165,11 @@ impl HelmReleasesPanel {
     /// [`Self::scoped_rows`] through the search: a case-insensitive substring
     /// of the name, namespace, chart or status.
     pub(super) fn visible_rows(&self, cx: &App) -> Vec<HelmRow> {
-        let query = self.search.query(cx);
+        let query = list_search::Query::new(&self.search.query(cx));
         self.scoped_rows(cx)
             .into_iter()
             .filter(|row| {
-                list_search::matches(
-                    [&row.name, &row.namespace, &row.chart_text(), &row.status],
-                    &query,
-                )
+                query.matches_any([&row.name, &row.namespace, &row.chart_text(), &row.status])
             })
             .collect()
     }

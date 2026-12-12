@@ -158,8 +158,8 @@ async fn closing_a_window_while_others_stay_open_forgets_it(cx: &mut TestAppCont
         crate::util::test_ui::init(cx);
         crate::runtime::init(cx);
         init(cx, path.clone(), &keymap_path);
-        open_window(cx, WindowLayout::default());
-        open_window(cx, WindowLayout::default());
+        open_window(cx, WindowLayout::default()).detach();
+        open_window(cx, WindowLayout::default()).detach();
     });
     cx.run_until_parked();
 
@@ -467,6 +467,7 @@ async fn a_live_windows_layout_names_its_display(cx: &mut TestAppContext) {
         init(cx, path.clone(), &keymap_path);
         open_window(cx, WindowLayout::default())
     });
+    let handle = handle.await.expect("the window opens");
     cx.run_until_parked();
     let layout = handle
         .update(cx, |_, window, cx| super::layout_from_window(window, cx))
@@ -511,6 +512,7 @@ async fn open_window_brings_an_off_screen_layout_onto_the_main_display(cx: &mut 
             },
         )
     });
+    let handle = handle.await.expect("the window opens");
     cx.run_until_parked();
 
     let bounds = handle.update(cx, |_, window, _| window.bounds()).unwrap();

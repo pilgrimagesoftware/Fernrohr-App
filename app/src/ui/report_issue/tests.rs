@@ -13,6 +13,7 @@ use crate::command::CommandRegistry;
 
 mod keyboard;
 mod layout;
+mod log_copies;
 mod prefill;
 mod route;
 mod window_tests;

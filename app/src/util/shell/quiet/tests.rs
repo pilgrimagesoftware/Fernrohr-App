@@ -85,6 +85,7 @@ fn quiet_app_with(
             },
         )
     });
+    let handle = crate::util::test_ui::opened(handle, cx).expect("the window opens");
     cx.run_until_parked();
     handle
 }
@@ -188,6 +189,45 @@ async fn an_agent_held_context_outlives_the_last_window(cx: &mut TestAppContext)
     );
 }
 
+/// Review of App#521: with no window open, an agent asking to show a context
+/// only it holds gets `NeedsApproval`, and nothing reopens - the window that
+/// closed last would come back holding the context, and its hold must not
+/// stand in for the user's approval.
+#[gpui_kit::test]
+async fn an_agent_only_context_is_not_shown_by_reopening_a_window(cx: &mut TestAppContext) {
+    use crate::util::shell::{NavigateError, open_panel};
+    let window = quiet_app(BackgroundMcp::KeepRunning, cx);
+    let agent = AgentId::next();
+    cx.update(|cx| {
+        crate::k8s::cluster::session::LiveAgents::open(cx, agent, None);
+        ClusterRegistry::hold(cx, "demo", agent);
+    });
+    close(window, cx);
+    assert!(main_windows(cx).is_empty(), "quiet");
+
+    let result = cx
+        .update(|cx| {
+            open_panel(
+                "demo".into(),
+                crate::ui::nav::NavTarget::pods(),
+                Vec::new(),
+                false,
+                cx,
+            )
+        })
+        .await
+        .map(|_| ());
+    cx.run_until_parked();
+
+    assert_eq!(result, Err(NavigateError::NeedsApproval));
+    assert!(main_windows(cx).is_empty(), "nothing reopened");
+    assert_eq!(
+        cx.update(|cx| ClusterRegistry::holders(cx, "demo")),
+        [Holder::Agent(agent)],
+        "only the agent holds it"
+    );
+}
+
 #[gpui_kit::test]
 async fn with_the_setting_off_the_mcp_server_stops_and_starts_again(cx: &mut TestAppContext) {
     let window = quiet_app(BackgroundMcp::StopWithLastWindow, cx);
@@ -199,7 +239,7 @@ async fn with_the_setting_off_the_mcp_server_stops_and_starts_again(cx: &mut Tes
     );
 
     cx.update(|cx| {
-        reopen(cx);
+        reopen(cx).detach();
     });
     cx.run_until_parked();
     assert_eq!(
@@ -215,7 +255,7 @@ async fn reopening_restores_the_window_that_closed_last(cx: &mut TestAppContext)
     let window = quiet_app(BackgroundMcp::KeepRunning, cx);
     close(window, cx);
 
-    let reopened = cx.update(reopen);
+    let reopened = cx.update(reopen).await.expect("a window reopens");
     cx.run_until_parked();
     assert_eq!(main_windows(cx).len(), 1, "one main window");
     assert_eq!(contexts_of(reopened, cx), ["demo"], "connected as it was");
@@ -232,7 +272,7 @@ async fn reopening_restores_the_window_that_closed_last(cx: &mut TestAppContext)
     // With nothing remembered, reopening opens a default window.
     close(reopened, cx);
     cx.update(|cx| cx.global_mut::<ClosedWindowLayouts>().0.clear());
-    let fresh = cx.update(reopen);
+    let fresh = cx.update(reopen).await.expect("a window reopens");
     cx.run_until_parked();
     assert!(contexts_of(fresh, cx).is_empty(), "the cluster picker");
 }
@@ -255,7 +295,9 @@ async fn a_context_from_the_status_menu_opens_a_window_connected_to_it(cx: &mut 
 }
 
 /// Decision (4): an agent's action needing approval with no window open
-/// reopens the window that closed last, and asks there.
+/// opens a window where the last one was, and asks there - without that
+/// window's contexts, so cancelling leaves nothing reconnected (security
+/// review 2026-12-11 S1).
 #[gpui_kit::test]
 async fn an_approval_with_no_window_reopens_one_to_ask_in(cx: &mut TestAppContext) {
     use crate::mcp::approval::{ApprovalRequest, Asking};
@@ -282,11 +324,20 @@ async fn an_approval_with_no_window_reopens_one_to_ask_in(cx: &mut TestAppContex
             cx,
         )
     });
+    let question = question.await;
     assert!(question.is_some(), "the question is asked");
     cx.run_until_parked();
     let windows = main_windows(cx);
     assert_eq!(windows.len(), 1, "in a reopened main window");
-    assert_eq!(contexts_of(windows[0], cx), ["demo"]);
+    assert!(
+        contexts_of(windows[0], cx).is_empty(),
+        "the closed window's contexts aren't restored for an agent"
+    );
+    assert_eq!(
+        cx.update(|cx| ClusterRegistry::window_holder_count(cx, "demo")),
+        0,
+        "no window holds the context the user closed"
+    );
     let asking = cx.update(|cx| {
         windows[0]
             .update(cx, |_, window, cx| window.has_active_dialog(cx))

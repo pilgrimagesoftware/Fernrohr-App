@@ -21,12 +21,13 @@ pub(super) const PREVIOUS_TAB_KEY: &str = "ctrl-shift-tab";
 
 impl Section {
     /// Every section, in tab order.
-    pub(crate) const ALL: [Section; 6] = [
+    pub(crate) const ALL: [Section; 7] = [
         Section::KeyboardShortcuts,
         Section::Appearance,
         Section::Panels,
         Section::Layouts,
         Section::AgentAccess,
+        Section::Notifications,
         Section::Tools,
     ];
 
@@ -38,6 +39,7 @@ impl Section {
             Section::Panels => IconName::PanelsTopLeft,
             Section::Layouts => IconName::LayoutDashboard,
             Section::AgentAccess => IconName::Bot,
+            Section::Notifications => IconName::BellRing,
             Section::Tools => IconName::Wrench,
         }
     }

@@ -10,7 +10,19 @@ name: Package
 on:
   push:
     branches: [develop]
+  # With a tag, repackages an existing release and replaces its packages and
+  # SHA256SUMS - for a release whose packaging failed. Run it from develop so
+  # the fixed workflow builds the tagged code.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the packages to. Empty to only keep them as an artifact."
+        type: string
+        default: ""
+      ref:
+        description: "Git ref to build. Defaults to the branch the run starts from."
+        type: string
+        default: ""
   workflow_call:
     inputs:
       tag:
@@ -104,6 +116,25 @@ jobs:
         with:
           tool: cargo-generate-rpm
 
+      # cargo-packager 0.11.8 downloads the AppImage's AppRun launcher into its
+      # tool cache with mode 0764 and copies it into the AppDir, where the umask
+      # leaves 0744: not executable for anyone but the packaging user. The
+      # appimagetool inside linuxdeploy-plugin-appimage's `continuous` build
+      # (rebuilt 2026-12-01, appimagetool build 370) refuses that AppDir; the
+      # build before it packaged it silently. cargo-packager only downloads a
+      # tool that isn't in the cache yet, so seeding the launcher from the same
+      # URL with mode 0755 makes the copy 0755 too.
+      - name: Seed the AppImage launcher
+        if: startsWith(matrix.name, 'Linux')
+        run: |
+          set -euo pipefail
+          arch=$(uname -m)
+          cache="$HOME/.cache/.cargo-packager/AppImage"
+          mkdir -p "$cache"
+          curl -fsSL --retry 3 -o "$cache/AppRun-$arch" \
+            "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-$arch"
+          chmod 0755 "$cache/AppRun-$arch"
+
       # cargo-packager resolves `[package.metadata.packager]` from the manifest
       # in the current directory, not from a workspace root with `--packages`.
       - name: Package
@@ -165,6 +196,23 @@ jobs:
           trap 'hdiutil detach "$mnt" -quiet || true' EXIT
           codesign --verify --deep --strict --verbose=2 "$mnt/Fernrohr.app"
           codesign -dv "$mnt/Fernrohr.app"
+
+      # Reads the launcher's mode back out of the built AppImage, so a launcher
+      # other users can't run fails here even if appimagetool stops checking.
+      - name: Check AppImage launcher
+        if: startsWith(matrix.name, 'Linux')
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          images=(target/${{ matrix.target }}/release/*.AppImage)
+          [ ${#images[@]} -eq 1 ] || { echo "::error::expected one AppImage, found ${#images[@]}"; exit 1; }
+          image=$(realpath "${images[0]}")
+          work=$(mktemp -d)
+          (cd "$work" && "$image" --appimage-extract AppRun >/dev/null)
+          mode=$(stat -c '%a' "$work/squashfs-root/AppRun")
+          echo "AppRun mode: $mode"
+          rm -rf "$work"
+          [ "$mode" = 755 ] || { echo "::error::AppRun has mode $mode, not 755"; exit 1; }
 
       # cargo-packager writes `Depends` but has no `Recommends`, so the Secret
       # Service providers are added to the built deb's control file here, and the
@@ -250,9 +298,12 @@ jobs:
         if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          # Through the environment, not interpolated into the script: a
+          # dispatch input is free text.
+          TAG: ${{ inputs.tag }}
         run: |
           shopt -s nullglob
-          gh release upload "${{ inputs.tag }}" \
+          gh release upload "$TAG" \
             target/${{ matrix.target }}/release/*.dmg \
             target/${{ matrix.target }}/release/*.AppImage \
             target/${{ matrix.target }}/release/*.deb \
@@ -306,6 +357,7 @@ jobs:
         if: inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
-          gh release upload "${{ inputs.tag }}" packages/SHA256SUMS \
-            --repo "${{ github.repository }}" --clobber
+          gh release upload "$TAG" packages/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --clobber

@@ -11,11 +11,11 @@ This page covers the settings you can change, the notifications Fernrohr sends, 
 
 Choose **Settings…** from the App menu, run it from the command palette, or press <kbd>⌘,</kbd>. There is only one Settings window. Opening it again brings the open one to the front.
 
-Tabs across the top of the window show the sections: Keyboard Shortcuts, Appearance, Panels, Layouts, Agent Access and Tools, each with its icon. Click a tab, or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd>. <kbd>⌃Tab</kbd> and <kbd>⌃⇧Tab</kbd> (**Settings: Next Tab** and **Settings: Previous Tab**) step through the tabs from anywhere in the window. Showing a section moves focus into it, so the next <kbd>Tab</kbd> reaches its first control. In a narrow window the tabs scroll sideways.
+Tabs across the top of the window show the sections: Keyboard Shortcuts, Appearance, Panels, Layouts, Agent Access, Notifications and Tools, each with its icon. Click a tab, or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd>. <kbd>⌃Tab</kbd> and <kbd>⌃⇧Tab</kbd> (**Settings: Next Tab** and **Settings: Previous Tab**) step through the tabs from anywhere in the window. Showing a section moves focus into it, so the next <kbd>Tab</kbd> reaches its first control. In a narrow window the tabs scroll sideways.
 
-Each section groups its controls in titled cards, with a short hint under a setting where it helps. While the Settings window has focus, the palette also offers **Settings: Show Keyboard Shortcuts**, **Settings: Show Appearance**, **Settings: Show Panels**, **Settings: Show Layouts**, **Settings: Show Agent Access** and **Settings: Show Tools**. They have no default keys.
+Each section groups its controls in titled cards, with a short hint under a setting where it helps. While the Settings window has focus, the palette also offers **Settings: Show Keyboard Shortcuts**, **Settings: Show Appearance**, **Settings: Show Panels**, **Settings: Show Layouts**, **Settings: Show Agent Access**, **Settings: Show Notifications** and **Settings: Show Tools**. They have no default keys.
 
-This page covers Appearance and Tools. For Layouts, see {{ '/latest/windows-panels/' | relative_url }}. For Agent Access, see {{ '/latest/agents/' | relative_url }}. For Keyboard Shortcuts, see {{ '/latest/reference/keybindings/' | relative_url }}.
+This page covers Appearance, Notifications and Tools. For Layouts, see {{ '/latest/windows-panels/' | relative_url }}. For Agent Access, see {{ '/latest/agents/' | relative_url }}. For Keyboard Shortcuts, see {{ '/latest/reference/keybindings/' | relative_url }}.
 
 ## Text size
 
@@ -82,15 +82,45 @@ If a hand edit leaves a file that isn't valid TOML, Fernrohr starts with the def
 On macOS, `background_mcp` is `"keep_running"` (the default) or `"stop_with_last_window"`. It is the
 **Keep the MCP server running in the background** setting in Agent Access.
 
+`desktop_notifications` is `"on"` (the default) or `"off"`, the **Show desktop notifications when
+Fernrohr needs you** setting in Notifications.
+
 Window state and saved layouts are not meant for hand-editing. They live in Fernrohr's state directory, `~/Library/Application Support/com.pilgrimagesoftware.fernrohr/` on macOS and `~/.local/share/fernrohr/` on Linux.
 
 ## Desktop notifications
 
-Fernrohr can post a notification through your operating system's notification center, on macOS and on Linux desktops that have a notification service. It does this when something needs you while you are working in another app. For example, a tunnel waiting for you to bring its network path up and choose Proceed posts one. See {{ '/latest/tunnels-forwards/' | relative_url }}.
+While you are working in another app, Fernrohr posts a notification through your operating system's
+notification center when something needs you:
 
-There is no setting in Fernrohr to turn notifications on or off. Allow or deny them for Fernrohr in your operating system's notification settings. A notification never stands alone. The same condition stays visible in the app until it is resolved, so if notifications are denied or unavailable, nothing is lost and no error dialog appears.
+- an agent asks to connect a context, run an action, show a context in a window, or replace a
+  window's layout, and waits for your approval (see [Agents]({{ '/latest/agents/' | relative_url }}));
+- a context waits for you to confirm its manual tunnel, such as connecting a VPN (see
+  [Confirm a manual tunnel]({{ '/latest/tunnels-forwards/' | relative_url }}#confirm-a-manual-tunnel));
+- a context needs you to sign in again: after its credentials expired, refreshing them failed, or
+  is still running after 10 seconds, as when the sign-in is waiting in your browser.
 
-Where the platform reports a click, clicking a notification brings Fernrohr to the front with the related window focused.
+Each item posts one notification, however many contexts wait on it. When you answer it, or it
+times out or goes away, the notification is removed. Nothing is posted while Fernrohr is the active
+app, because the prompt is already in front of you. A notification shows what is asked and for
+which context, never the name an agent gives itself.
+
+Click a notification to bring Fernrohr to the front with the window that needs you focused. If that
+window has closed since, Fernrohr focuses another window with the same context. If no window is
+open, Fernrohr comes to the front without reopening one. A notification for something already
+answered only brings Fernrohr to the front.
+
+To turn notifications off, open the Notifications section of Settings and clear **Show desktop
+notifications when Fernrohr needs you** (<kbd>Tab</kbd> to it, then <kbd>Space</kbd>), or run
+**Toggle Desktop Notifications** from the palette. It has no default key. Turning them off removes
+the notifications already shown. Turning them back on posts nothing for items already waiting.
+
+A notification never stands alone. The same condition stays visible in the app until it is
+resolved: the request dialog, the tunnel's prompt, or the context's status in the status bar. If
+your operating system denies or doesn't offer notifications, nothing is lost and no error dialog
+appears. The first notification asks your permission on macOS.
+
+> On macOS, a development build run with `cargo run` has no app bundle. It may show no
+> notifications, and clicking one doesn't focus a particular window.
 
 ## About Fernrohr
 
@@ -118,10 +148,12 @@ Report Issue again brings it to the front with your text as it was.
 3. For a bug, you can check **Attach the application log**. It's off until you turn it on, because
    the report is a public GitHub issue. Once it's checked, the window shows the log's last 200 lines
    as they will be posted: credentials are removed, and your kubeconfig's context, cluster and user
-   names, API server hosts and tunnel hosts are replaced with placeholders such as `context-1` and
-   `host-2`, the same placeholder for the same name throughout. The report carries exactly that text
-   in a collapsed section. Paths and other names aren't changed, so read it before you report, and
-   uncheck it if it holds something private.
+   names, API server, proxy and OIDC issuer hosts, and your tunnels' names and hosts are replaced
+   with placeholders such as `context-1` and `host-2`, the same placeholder for the same name
+   throughout. Your home folder becomes `~` and your login name `user`. The report carries exactly
+   that text in a collapsed section. Other names aren't changed, so read it before you report, and
+   uncheck it if it holds something private. If your kubeconfig exists but can't be read, its names
+   can't be removed, so the window says so and the report goes without the log.
 4. To include screenshots, choose **Add Screenshots…** (<kbd>⇧⌘A</kbd>) and pick up to five PNG,
    JPEG or GIF files. Remove one with the × beside its name.
 5. Choose **Report** or press <kbd>⌘↵</kbd>.

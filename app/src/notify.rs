@@ -1,23 +1,32 @@
-//! Desktop notifications (`desktop-notifications`, manual-confirmation-tunnels
-//! design D6): [`post`] puts a title and body in the operating system's
-//! notification center and runs `on_activate` on the main thread if the user
-//! clicks it, where the platform reports that.
+//! Desktop notifications (`desktop-notifications`): one notification per item
+//! that needs the user, posted only while Fernrohr isn't the active
+//! application, withdrawn once the item is resolved, and a click that focuses
+//! what needs the user.
 //!
-//! Posting happens on a blocking Tokio task, so neither the UI thread nor any
-//! connection waits on the notification service. A failure - no service on a
-//! Linux session, notifications denied, an unbundled macOS build - is logged
-//! at `warn` and otherwise ignored: every notification has an in-app
-//! counterpart that carries the same condition, so it is never the only
-//! signal.
+//! Sources - an agent's request, a manual tunnel awaiting confirmation, a
+//! context whose sign-in expired - report through [`raise`] and [`resolve`]
+//! ([`attention`], design D1). Each one samples [`app_is_active`] before it
+//! brings anything forward, and passes the sample in (D2).
 //!
-//! Who posts is a [`Backend`]: the platform's ([`system`], through
-//! `notify-rust`), or a fake in tests.
+//! Backends post and withdraw off the main thread, in order, on one worker
+//! ([`queue`]); a failure is logged at `warn` and otherwise ignored, since
+//! every item also has an in-app prompt. Clicks come back over a channel and
+//! are routed on the main thread ([`clicks`], D3). The platform's backend is
+//! [`macos`]'s `UNUserNotificationCenter` on a bundled macOS build, else
+//! [`system`]'s `notify-rust` (D4, D5).
 
+mod active;
+mod attention;
+mod clicks;
+#[cfg(target_os = "macos")]
+mod macos;
+mod queue;
 mod system;
 
-use gpui_kit::{AnyWindowHandle, App, Global};
-use std::sync::Arc;
-use tokio::sync::oneshot;
+pub(crate) use active::app_is_active;
+pub(crate) use attention::{
+    AttentionKey, FocusTarget, Prompt, raise, resolve, resolve_where, withdraw_delivered,
+};
 
 /// One notification's text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,81 +35,29 @@ pub(crate) struct Note {
     pub(crate) body: String,
 }
 
-/// A notification a [`Backend`] showed.
-pub(crate) enum Posted {
-    /// Shown, on a platform that doesn't report what the user did with it.
-    // Only the macOS backend returns it (D-Bus reports activation, and no
-    // Windows backend shows anything), so elsewhere it is built in tests alone.
-    #[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
-    Shown,
-    /// Shown; the function blocks until the user acts on it, and says whether
-    /// they activated it (rather than dismissing it, or it expiring).
-    // Only the D-Bus backend reports activation (`system`'s doc comment says
-    // why macOS doesn't), so elsewhere it is built in tests alone.
-    #[cfg_attr(not(any(test, all(unix, not(target_os = "macos")))), allow(dead_code))]
-    Watching(Box<dyn FnOnce() -> bool + Send>),
-}
+/// Where a backend reports a click: the clicked notification's identifier.
+/// Sending never blocks, so a platform callback on any thread may use it.
+pub(crate) type Clicks = tokio::sync::mpsc::UnboundedSender<String>;
 
-/// Shows notifications. Called on a blocking thread, so it may block.
+/// Shows and withdraws notifications. Called on the notification worker
+/// ([`queue`]), one call at a time and in order, so it may block briefly, but
+/// must not wait for the user: a backend that reports clicks by waiting does
+/// it on a thread of its own.
 pub(crate) trait Backend: Send + Sync {
-    fn post(&self, note: &Note) -> Result<Posted, String>;
+    /// Shows `note` under `id`, reporting a click on it by sending `id` on
+    /// `clicks`.
+    fn post(&self, id: &str, note: &Note, clicks: &Clicks) -> Result<(), String>;
+
+    /// Removes `id`'s notification, shown or not yet shown. Best effort.
+    fn withdraw(&self, id: &str);
 }
 
-/// The backend [`post`] uses in place of the platform's, when one is set.
-struct ActiveBackend(Arc<dyn Backend>);
-
-impl Global for ActiveBackend {}
-
-/// Posts a notification with `title` and `body`, and runs `on_activate` on
-/// the main thread if the user activates it. Returns at once.
-pub(crate) fn post(
-    title: impl Into<String>,
-    body: impl Into<String>,
-    on_activate: impl FnOnce(&mut App) + 'static,
-    cx: &mut App,
-) {
-    let note = Note {
-        title: title.into(),
-        body: body.into(),
-    };
-    let backend = cx
-        .try_global::<ActiveBackend>()
-        .map(|active| active.0.clone())
-        .unwrap_or_else(system::backend);
-    let (activated, on_activation) = oneshot::channel::<()>();
-    crate::runtime::handle(cx).spawn_blocking(move || match backend.post(&note) {
-        Ok(Posted::Shown) => {}
-        Ok(Posted::Watching(wait)) => {
-            if wait() {
-                let _ = activated.send(());
-            }
-        }
-        Err(error) => log::warn!(
-            target: "fernrohr::notify",
-            "the notification {:?} wasn't shown: {error}",
-            note.title
-        ),
-    });
-    // Ends when the posting task does: activated, or dropped without it.
-    cx.spawn(async move |cx| {
-        if on_activation.await.is_ok() {
-            cx.update(on_activate);
-        }
-    })
-    .detach();
-}
-
-/// An `on_activate` for [`post`]: brings Fernrohr to the front with `window`
-/// focused, if it is still open.
-pub(crate) fn focus(window: AnyWindowHandle) -> impl FnOnce(&mut App) {
-    move |cx| crate::util::shell::focus_window(window, cx)
-}
-
-/// Test-only: makes `backend` the one [`post`] uses.
 #[cfg(test)]
-pub(crate) fn set_backend(backend: Arc<dyn Backend>, cx: &mut App) {
-    cx.set_global(ActiveBackend(backend));
-}
+pub(crate) use active::{set_test_active, set_test_active_follows_windows};
+#[cfg(test)]
+pub(crate) use attention::{set_backend, test_flush};
 
+#[cfg(test)]
+pub(crate) mod testing;
 #[cfg(test)]
 mod tests;

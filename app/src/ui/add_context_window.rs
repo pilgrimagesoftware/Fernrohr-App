@@ -45,13 +45,14 @@ const ADD_CONTEXT_WINDOW_SIZE: Size<Pixels> = Size {
 const ADD_CONTEXT_WINDOW_TITLE: &str = "Add a Context";
 
 /// Opens an Add Context window for `main_window`, the workspace in `opener`,
-/// offering every context but `exclude`. `None` if the platform refused the window.
+/// offering every context but `exclude`. The window opens on a later
+/// main-thread turn; the task resolves to it, or fails if the platform refused it.
 pub(crate) fn open(
     opener: AnyWindowHandle,
     main_window: WeakEntity<MainWindow>,
     exclude: &[String],
     cx: &mut App,
-) -> Option<AnyWindowHandle> {
+) -> Task<Result<(AnyWindowHandle, Entity<AddContextWindow>)>> {
     let options = WindowOptions {
         app_id: Some(crate::consts::APP_ID.into()),
         titlebar: Some(TitlebarOptions {
@@ -67,16 +68,10 @@ pub(crate) fn open(
         ..Default::default()
     };
     let exclude = exclude.to_vec();
-    match gpui_kit::open_window(options, cx, move |window, cx| {
+    gpui_kit::open_window(options, cx, move |window, cx| {
         crate::ui::theme::watch_window(window, cx);
         cx.new(|cx| AddContextWindow::new(opener, main_window, &exclude, window, cx))
-    }) {
-        Ok((window, _)) => Some(window),
-        Err(error) => {
-            eprintln!("failed to open the Add Context window: {error}");
-            None
-        }
-    }
+    })
 }
 
 pub(crate) struct AddContextWindow {

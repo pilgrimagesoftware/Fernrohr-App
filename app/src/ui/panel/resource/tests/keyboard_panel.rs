@@ -328,3 +328,10 @@ async fn filtering_by_helm_reaches_helm_releases(cx: &mut TestAppContext) {
     vcx.run_until_parked();
     assert_eq!(opened.borrow().as_slice(), [NavTarget::HelmReleases]);
 }
+
+#[test]
+fn the_hint_rows_literal_keys_parse() {
+    for literal in super::super::keyboard::LITERAL_KEYS {
+        let _ = crate::ui::key_hint_row::literal_key(literal);
+    }
+}

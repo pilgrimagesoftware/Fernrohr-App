@@ -2,7 +2,8 @@
 //! single-instance window with a tab per section across the top ([`tabs`]):
 //! Keyboard Shortcuts ([`shortcuts`], with the Shortcut Timeout above the
 //! list), Appearance ([`appearance`]: Text Size and the theme), Panels, Layouts,
-//! Agent Access and Tools ([`tools`]: the `helm` path). Later settings join the tabs rather than each opening a
+//! Agent Access, Notifications ([`notifications`]: the desktop notifications
+//! switch) and Tools ([`tools`]: the `helm` path). Later settings join the tabs rather than each opening a
 //! window of its own. Each section groups its controls in titled cards, with
 //! hints in the data font ([`card`]).
 //!
@@ -14,6 +15,7 @@
 
 use crate::command::{Command, CommandRegistry, MenuSlot};
 use crate::consts::{SETTINGS_WINDOW_MIN_SIZE, SETTINGS_WINDOW_SIZE};
+use crate::util::single_window;
 use gpui_kit::component::{ActiveTheme as _, Root};
 use gpui_kit::*;
 
@@ -21,6 +23,7 @@ mod agent_access;
 mod appearance;
 mod card;
 mod layouts;
+mod notifications;
 mod panels;
 mod recorder;
 mod rows;
@@ -43,6 +46,7 @@ actions!(
         ShowPanels,
         ShowLayouts,
         ShowAgentAccess,
+        ShowNotifications,
         ShowTools,
         OpenAgentAccess
     ]
@@ -65,6 +69,8 @@ pub enum Section {
     /// How to register Fernrohr with an agent harness over MCP
     /// (`agent-mcp`), each command copyable.
     AgentAccess,
+    /// Whether desktop notifications are posted (`desktop-notifications`).
+    Notifications,
     /// External programs Fernrohr runs: the `helm` Helm actions use.
     Tools,
 }
@@ -77,6 +83,7 @@ impl Section {
             Section::Panels => "Panels",
             Section::Layouts => "Layouts",
             Section::AgentAccess => "Agent Access",
+            Section::Notifications => "Notifications",
             Section::Tools => "Tools",
         }
     }
@@ -89,6 +96,7 @@ impl Section {
             Section::Panels => "settings-section-panels",
             Section::Layouts => "settings-section-layouts",
             Section::AgentAccess => "settings-section-agent-access",
+            Section::Notifications => "settings-section-notifications",
             Section::Tools => "settings-section-tools",
         }
     }
@@ -101,6 +109,7 @@ impl Section {
             Section::Panels => "settings-section-panels-label",
             Section::Layouts => "settings-section-layouts-label",
             Section::AgentAccess => "settings-section-agent-access-label",
+            Section::Notifications => "settings-section-notifications-label",
             Section::Tools => "settings-section-tools-label",
         }
     }
@@ -148,6 +157,12 @@ pub fn register_commands(registry: &mut CommandRegistry) {
             Box::new(ShowAgentAccess),
         ),
         (
+            "settings.show_notifications",
+            "Settings: Show Notifications",
+            "",
+            Box::new(ShowNotifications),
+        ),
+        (
             "settings.show_tools",
             "Settings: Show Tools",
             "",
@@ -192,15 +207,7 @@ pub fn init(cx: &mut App) {
 /// Opens Settings (or brings it forward) showing `section` - for a command
 /// elsewhere that sends the user to one.
 pub(crate) fn open_at(section: Section, cx: &mut App) {
-    open_or_focus(cx);
-    // After `open_or_focus`, which may itself defer bringing the window up.
-    cx.defer(move |cx| {
-        let Some(handle) = cx
-            .try_global::<SettingsWindowHandle>()
-            .and_then(|handle| handle.0)
-        else {
-            return;
-        };
+    open_then(cx, move |handle, cx| {
         let _ = handle.update(cx, |root, window, cx| {
             if let Ok(view) = root.view().clone().downcast::<SettingsWindow>() {
                 view.update(cx, |this, cx| this.show(section, window, cx));
@@ -209,28 +216,27 @@ pub(crate) fn open_at(section: Section, cx: &mut App) {
     });
 }
 
-/// The one Settings window, if open.
-struct SettingsWindowHandle(Option<WindowHandle<Root>>);
+/// The Settings kind of [`single_window`].
+struct SettingsKind;
 
-impl Global for SettingsWindowHandle {}
-
-/// Opens the Settings window, or brings the open one to the front - the
-/// Tunnels window's single-instance pattern.
+/// Opens the Settings window, or brings the open one to the front.
 pub fn open_or_focus(cx: &mut App) {
-    if let Some(handle) = cx
-        .try_global::<SettingsWindowHandle>()
-        .and_then(|handle| handle.0)
-        && cx.windows().contains(&handle.into())
-    {
+    open_then(cx, |_, _| {});
+}
+
+/// [`open_or_focus`], then `then` with the window once it is up.
+fn open_then(cx: &mut App, then: impl FnOnce(WindowHandle<Root>, &mut App) + 'static) {
+    if let Some(handle) = single_window::handle::<SettingsKind>(cx) {
         // Deferred: `cmd-,` pressed in the Settings window itself runs while that
-        // window is mid-update, where updating it again would fail - and falling
-        // through would open a second one.
+        // window is mid-update, where updating it again would fail.
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, _| window.activate_window());
+            then(handle, cx);
         });
         return;
     }
-    let Ok((window, _)) = gpui_kit::open_window(
+    single_window::open::<SettingsKind, _>(
+        "settings",
         WindowOptions {
             app_id: Some(crate::consts::APP_ID.into()),
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -241,7 +247,6 @@ pub fn open_or_focus(cx: &mut App) {
             window_min_size: Some(SETTINGS_WINDOW_MIN_SIZE),
             ..Default::default()
         },
-        cx,
         |window, cx| {
             crate::ui::theme::watch_window(window, cx);
             let view = cx.new(|cx| SettingsWindow::new(window, cx));
@@ -249,20 +254,9 @@ pub fn open_or_focus(cx: &mut App) {
             window.focus(&focus, cx);
             view
         },
-    )
-    .inspect_err(|error| log::warn!("couldn't open the settings window: {error}")) else {
-        return;
-    };
-    let handle = window
-        .downcast::<Root>()
-        .expect("gpui_kit::open_window roots every window in a Root");
-    let _ = handle.update(cx, |_, window, cx| {
-        window.on_window_should_close(cx, |_, cx| {
-            cx.set_global(SettingsWindowHandle(None));
-            true
-        });
-    });
-    cx.set_global(SettingsWindowHandle(Some(handle)));
+        then,
+        cx,
+    );
 }
 
 /// Test-only: the section the open Settings window shows, if one is open.
@@ -284,7 +278,7 @@ pub(crate) fn test_shown_section(cx: &mut App) -> Option<Section> {
 /// Test-only: the open Settings window, if any.
 #[cfg(test)]
 fn test_window(cx: &App) -> Option<WindowHandle<Root>> {
-    cx.try_global::<SettingsWindowHandle>()?.0
+    single_window::handle::<SettingsKind>(cx)
 }
 
 pub struct SettingsWindow {
@@ -299,6 +293,8 @@ pub struct SettingsWindow {
     layouts_focus: FocusHandle,
     /// The Agent access section's, likewise.
     agent_access_focus: FocusHandle,
+    /// The Notifications section's, likewise.
+    notifications_focus: FocusHandle,
     /// The saved layouts the Layouts section shows, read off the main thread
     /// (`layouts::LayoutsCache`) - never by rendering.
     layouts: layouts::LayoutsCache,
@@ -322,6 +318,7 @@ impl SettingsWindow {
             panels_focus: cx.focus_handle(),
             layouts_focus: cx.focus_handle(),
             agent_access_focus: cx.focus_handle(),
+            notifications_focus: cx.focus_handle(),
             layouts: layouts::LayoutsCache::default(),
         }
     }
@@ -342,6 +339,7 @@ impl SettingsWindow {
                 self.reload_layouts(cx);
             }
             Section::AgentAccess => window.focus(&self.agent_access_focus, cx),
+            Section::Notifications => window.focus(&self.notifications_focus, cx),
             // Straight into the one field, ready to type a path.
             Section::Tools => {
                 let focus = self.tools.read(cx).field_focus(cx);
@@ -415,6 +413,12 @@ impl Render for SettingsWindow {
                 .track_focus(&self.agent_access_focus)
                 .child(agent_access::section(window, cx))
                 .into_any_element(),
+            Section::Notifications => div()
+                .flex_1()
+                .min_w_0()
+                .track_focus(&self.notifications_focus)
+                .child(notifications::section(cx))
+                .into_any_element(),
             Section::Tools => div()
                 .flex_1()
                 .min_w_0()
@@ -437,6 +441,9 @@ impl Render for SettingsWindow {
             }))
             .on_action(cx.listener(|this, _: &ShowAgentAccess, window, cx| {
                 this.show(Section::AgentAccess, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ShowNotifications, window, cx| {
+                this.show(Section::Notifications, window, cx)
             }))
             .on_action(
                 cx.listener(|this, _: &ShowTools, window, cx| {

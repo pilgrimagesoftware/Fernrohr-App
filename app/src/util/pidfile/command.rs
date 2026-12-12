@@ -20,8 +20,11 @@ pub(super) fn write(pid: u32, program: &str) -> std::io::Result<PidFile> {
 
 pub(super) fn write_in(dir: &Path, pid: u32, program: &str) -> std::io::Result<PidFile> {
     fs::create_dir_all(dir)?;
-    let path = dir.join(format!("{pid}.pid"));
-    fs::write(&path, format!("{pid}\n{}", basename(program)))?;
+    let path = dir.join(file_name(pid));
+    fs::write(
+        &path,
+        format!("{pid}\n{}\n{}", basename(program), start_line(pid)),
+    )?;
     Ok(PidFile {
         path,
         pid,

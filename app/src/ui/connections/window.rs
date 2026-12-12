@@ -17,23 +17,27 @@ use crate::k8s::cluster::connection::ClusterConnection;
 use crate::k8s::cluster::session::ClusterRegistry;
 use crate::ui::step_index::step_index;
 use crate::ui::tunnels::TunnelsRevision;
+use crate::util::single_window;
 use gpui_kit::component::Root;
 use gpui_kit::*;
 
-/// The one Connections window, if open.
-struct ConnectionsWindowHandle(Option<WindowHandle<Root>>);
-
-impl Global for ConnectionsWindowHandle {}
+/// The Connections kind of [`single_window`].
+struct ConnectionsKind;
 
 /// Opens the Connections window, or brings the open one forward, with its list
 /// focused. Reached from `connections.open` (palette, Window menu, status menu,
 /// key) and from `connect_context` after an agent's approved connection.
-pub(crate) fn open_or_focus(cx: &mut App) -> Option<WindowHandle<Root>> {
-    if let Some(handle) = cx
-        .try_global::<ConnectionsWindowHandle>()
-        .and_then(|handle| handle.0)
-        && cx.windows().contains(&handle.into())
-    {
+pub(crate) fn open_or_focus(cx: &mut App) {
+    open_or_focus_then(cx, |_, _| {});
+}
+
+/// [`open_or_focus`], then `then` with the window once it is up: at once for
+/// an open window, after it opens otherwise.
+pub(crate) fn open_or_focus_then(
+    cx: &mut App,
+    then: impl FnOnce(WindowHandle<Root>, &mut App) + 'static,
+) {
+    if let Some(handle) = single_window::handle::<ConnectionsKind>(cx) {
         let _ = handle.update(cx, |root, window, cx| {
             window.activate_window();
             if let Ok(view) = root.view().clone().downcast::<ConnectionsWindow>() {
@@ -41,7 +45,8 @@ pub(crate) fn open_or_focus(cx: &mut App) -> Option<WindowHandle<Root>> {
                 window.focus(&focus, cx);
             }
         });
-        return Some(handle);
+        then(handle, cx);
+        return;
     }
     let options = WindowOptions {
         app_id: Some(crate::consts::APP_ID.into()),
@@ -57,23 +62,19 @@ pub(crate) fn open_or_focus(cx: &mut App) -> Option<WindowHandle<Root>> {
         window_min_size: Some(crate::consts::CONNECTIONS_WINDOW_MIN_SIZE),
         ..Default::default()
     };
-    let (window, _) = gpui_kit::open_window(options, cx, |window, cx| {
-        crate::ui::theme::watch_window(window, cx);
-        let view = cx.new(ConnectionsWindow::new);
-        let focus = view.read(cx).focus_handle.clone();
-        window.focus(&focus, cx);
-        view
-    })
-    .ok()?;
-    let handle = window.downcast::<Root>()?;
-    let _ = handle.update(cx, |_, window, cx| {
-        window.on_window_should_close(cx, |_, cx| {
-            cx.set_global(ConnectionsWindowHandle(None));
-            true
-        });
-    });
-    cx.set_global(ConnectionsWindowHandle(Some(handle)));
-    Some(handle)
+    single_window::open::<ConnectionsKind, _>(
+        "Connections",
+        options,
+        |window, cx| {
+            crate::ui::theme::watch_window(window, cx);
+            let view = cx.new(ConnectionsWindow::new);
+            let focus = view.read(cx).focus_handle.clone();
+            window.focus(&focus, cx);
+            view
+        },
+        then,
+        cx,
+    );
 }
 
 /// Selects `context`'s row in the open Connections window, if it has one.
@@ -85,9 +86,7 @@ pub(crate) fn select_context(context: &str, cx: &mut App) {
 
 /// The open window's view.
 fn view(cx: &mut App) -> Option<Entity<ConnectionsWindow>> {
-    let handle = cx
-        .try_global::<ConnectionsWindowHandle>()
-        .and_then(|handle| handle.0)?;
+    let handle = single_window::handle::<ConnectionsKind>(cx)?;
     handle
         .update(cx, |root, _, _| {
             root.view().clone().downcast::<ConnectionsWindow>().ok()
@@ -105,8 +104,7 @@ pub(super) fn test_view(cx: &mut App) -> Option<Entity<ConnectionsWindow>> {
 /// Test-only: the open window.
 #[cfg(test)]
 pub(super) fn test_handle(cx: &App) -> Option<WindowHandle<Root>> {
-    cx.try_global::<ConnectionsWindowHandle>()
-        .and_then(|handle| handle.0)
+    single_window::handle::<ConnectionsKind>(cx)
 }
 
 pub(super) struct ConnectionsWindow {
@@ -123,13 +121,18 @@ pub(super) struct ConnectionsWindow {
 
 impl ConnectionsWindow {
     fn new(cx: &mut Context<Self>) -> Self {
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.observe_global::<ClusterRegistry>(|this, cx| this.sync(cx)),
             cx.observe_global::<TunnelsRevision>(|this, cx| {
                 this.load_tunnels();
                 cx.notify();
             }),
         ];
+        // A tunnel starting or stopping waiting shows or hides a row's Proceed
+        // and Cancel.
+        if let Some(confirmations) = crate::tunnel::manual::ManualConfirmations::entity(cx) {
+            subscriptions.push(cx.observe(&confirmations, |_, _, cx| cx.notify()));
+        }
         let mut this = Self {
             tunnels: TunnelNames::default(),
             selected: None,

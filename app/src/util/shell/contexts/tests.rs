@@ -332,7 +332,8 @@ async fn a_restored_multi_context_window_is_titled_from_its_first_frame(cx: &mut
         ],
         ..Default::default()
     };
-    cx.update(|cx| open_window(cx, layout));
+    cx.update(|cx| open_window(cx, layout).detach());
+    cx.run_until_parked();
     let window = cx.update(|cx| cx.windows()[0]);
     let first_frame = VisualTestContext::from_window(window, cx).window_title();
     assert_eq!(first_frame.as_deref(), Some("2 clusters - Fernrohr"));

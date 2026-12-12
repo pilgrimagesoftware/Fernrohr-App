@@ -24,7 +24,7 @@ fn app(cx: &mut TestAppContext, setup: AgentSetup) -> VisualTestContext {
         crate::runtime::init(cx);
         crate::util::shell::init(cx, workspace, &keymap);
         set_setup(setup, cx);
-        open_window(cx, WindowLayout::default());
+        open_window(cx, WindowLayout::default()).detach();
     });
     cx.run_until_parked();
     let window = cx.update(|cx| cx.windows()[0]);
