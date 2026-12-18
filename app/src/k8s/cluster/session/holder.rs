@@ -8,6 +8,7 @@
 
 use gpui_kit::WindowId;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 /// An agent's in-app handle: unique for the app's lifetime and never reused, so a
 /// hold can't pass from an ended agent to a new one. Carries no secret. Ordered by
@@ -44,6 +45,15 @@ impl LingerId {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Self(NEXT.fetch_add(1, Ordering::Relaxed))
     }
+}
+
+/// Where a lingering hold came from, for the Connections window (Fernrohr-App#543):
+/// the name the ended session's MCP client reported - a label for the user, never
+/// an identity - and how long the hold keeps the connection open after it ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lingered {
+    pub name: Option<String>,
+    pub grace: Duration,
 }
 
 /// One holder of a context's connection.
