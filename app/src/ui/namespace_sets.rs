@@ -2,12 +2,15 @@
 //! namespaces, kept in `namespace-sets.toml` ([`store`]), and the commands
 //! that make, edit, delete and apply them.
 //!
-//! Applying a set re-scopes the focused namespaced list to exactly the set's
-//! namespaces, or - Apply to Context - every namespaced list in the focused
-//! panel's context and that context's default, through the window's
-//! `warp_context`, which Warp All to Namespace uses too. A panel keeps the
-//! namespaces it was given, not a reference to the set, so editing or deleting
-//! a set never moves a panel.
+//! Applying a set switches the focused namespaced list to it, or - Apply to
+//! Context - every namespaced list in the focused panel's context and that
+//! context's default, through the window's `warp_context`, which Warp All to
+//! Namespace uses too. A panel switched to a set holds a reference to it - the
+//! set's id - and follows it (`namespace-set-reference`): editing the set
+//! re-scopes the panel, renaming it renames the panel's indicator, and deleting
+//! it leaves the panel on the set's last namespaces as a static list. Choosing
+//! namespaces by hand in the panel's picker detaches it. Creating a set from
+//! the focused list switches that list to the new set.
 //!
 //! The commands are global - sets aren't tied to one panel type - so each has
 //! a modifier key, and those that need a namespaced panel in focus say so when

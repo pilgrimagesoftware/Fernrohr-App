@@ -26,17 +26,23 @@ impl MainWindow {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.warp_context(&action.context_name, vec![action.namespace.clone()], cx);
+        self.warp_context(
+            &action.context_name,
+            vec![action.namespace.clone()],
+            None,
+            cx,
+        );
     }
 
     /// Scopes every namespaced list in this window that uses `context_name` to
-    /// `namespaces` (empty for all), and makes that the context's default for lists
-    /// opened afterwards. Cluster-scoped lists, detail panels and logs keep their
+    /// `namespaces` (empty for all), following `set` if given - or as a static
+    /// list - and makes that the context's default for lists opened afterwards. Cluster-scoped lists, detail panels and logs keep their
     /// scope; so do other contexts' panels. Returns how many panels it moved.
     pub(crate) fn warp_context(
         &mut self,
         context_name: &str,
         namespaces: Vec<String>,
+        set: Option<crate::config::namespaces::SetId>,
         cx: &mut Context<Self>,
     ) -> usize {
         let WindowMode::Workspace {
@@ -61,16 +67,16 @@ impl MainWindow {
             else {
                 continue;
             };
-            if opened.set_namespaces(namespaces.clone(), cx) {
+            if opened.set_namespaces(namespaces.clone(), set, cx) {
                 moved.push(id);
             }
         }
         // The panels report the change too; recording it here as well covers a
         // restored panel this window never subscribed to.
         for id in &moved {
-            self.rescope(*id, namespaces.clone(), cx);
+            self.rescope(*id, namespaces.clone(), set, cx);
         }
-        NamespaceDefaults::set(cx, context_name, namespaces);
+        NamespaceDefaults::set(cx, context_name, namespaces, set);
         cx.notify();
         moved.len()
     }

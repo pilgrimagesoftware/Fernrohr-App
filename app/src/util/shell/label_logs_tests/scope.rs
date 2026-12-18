@@ -61,9 +61,11 @@ async fn the_namespace_scope_decides_which_pods_stream(cx: &mut TestAppContext) 
         NamespaceSets::set_for_test(
             NamespaceSetsConfig {
                 sets: vec![NamespaceSetConfig {
+                    id: crate::config::namespaces::SetId::UNASSIGNED,
                     name: "shop+blog".into(),
                     namespaces: vec!["blog".into(), "shop".into()],
                 }],
+                ..Default::default()
             },
             cx,
         );

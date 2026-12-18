@@ -3,7 +3,9 @@
 //! namespaces"), each namespace checked while it's in the set.
 //!
 //! Creating starts from the focused list's namespaces and saves on Create (or
-//! Enter in the name field); dismissing it makes nothing. Editing saves each
+//! Enter in the name field), then switches that list to the new set
+//! (`namespace-set-reference`), through the caller's `on_created`; dismissing
+//! it makes nothing. Editing saves each
 //! namespace added or removed at once, and Save applies a rename. The list is
 //! the connected cluster's namespaces plus any the set holds that the cluster
 //! doesn't have, marked as absent, so a set made on another cluster can still
@@ -12,7 +14,7 @@
 
 use super::store::NamespaceSets;
 use super::{CREATE_KEY, CreateNamespaceSet, EDIT_KEY, EditNamespaceSet};
-use crate::config::namespaces::SetError;
+use crate::config::namespaces::{SetError, SetId};
 use crate::k8s::cluster::namespaces::NamespaceList;
 use crate::ui::namespace_filter::{NamespaceFilter, host_callbacks};
 use gpui_kit::component::ActiveTheme as _;
@@ -39,19 +41,23 @@ pub const SAVE_ID: &str = "namespace-set-save";
 /// The debug selector of the refusal line.
 pub const ERROR_SELECTOR: &str = "namespace-set-error";
 
+/// Run with a new set's id once it's saved.
+pub type OnCreated = std::rc::Rc<dyn Fn(SetId, &mut App)>;
+
 /// Opens the editor in `mode` over `cluster`'s namespaces. A new set starts
-/// with `seed`.
+/// with `seed`, and `on_created` hears its id once it's saved.
 pub fn open(
     mode: EditorMode,
     seed: Vec<String>,
     cluster: Entity<NamespaceList>,
+    on_created: OnCreated,
     window: &mut Window,
     cx: &mut App,
 ) {
     if !matches!(window.root::<Root>(), Some(Some(_))) {
         return;
     }
-    let editor = cx.new(|cx| SetEditor::new(mode.clone(), seed, cluster, window, cx));
+    let editor = cx.new(|cx| SetEditor::new(mode.clone(), seed, cluster, on_created, window, cx));
     let name_input = editor.read(cx).name_input.clone();
     let (title, action, fallback): (&str, &dyn Action, &str) = match mode {
         EditorMode::Create => ("Create Namespace Set", &CreateNamespaceSet, CREATE_KEY),
@@ -85,6 +91,7 @@ pub struct SetEditor {
     /// A new set's namespaces; an edited set's live in the store.
     members: Vec<String>,
     error: Option<SharedString>,
+    on_created: OnCreated,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -93,6 +100,7 @@ impl SetEditor {
         mode: EditorMode,
         seed: Vec<String>,
         cluster: Entity<NamespaceList>,
+        on_created: OnCreated,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -128,6 +136,7 @@ impl SetEditor {
             cluster,
             members,
             error: None,
+            on_created,
             _subscriptions: subscriptions,
         }
     }
@@ -145,7 +154,8 @@ impl SetEditor {
 
     /// A toggle in the list: `next` is the set's namespaces after it. An
     /// edited set saves it at once.
-    fn pick(&mut self, next: Vec<String>, cx: &mut Context<Self>) {
+    /// The editor lists no groups, so a toggle never names one.
+    fn pick(&mut self, next: Vec<String>, _set: Option<SetId>, cx: &mut Context<Self>) {
         self.error = None;
         match &self.mode {
             EditorMode::Create => self.members = next,
@@ -177,7 +187,9 @@ impl SetEditor {
         let result: Result<(), SetError> = match &self.mode {
             EditorMode::Create => {
                 let members = self.members.clone();
-                NamespaceSets::update(cx, |sets| sets.create(&name, members))
+                NamespaceSets::update(cx, |sets| sets.create(&name, members)).map(|id| {
+                    (self.on_created)(id, cx);
+                })
             }
             EditorMode::Edit { name: current } => {
                 let current = current.clone();

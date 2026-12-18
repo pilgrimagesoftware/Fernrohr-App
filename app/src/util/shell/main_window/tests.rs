@@ -189,7 +189,12 @@ async fn a_narrowed_namespace_rekeys_the_open_panel(cx: &mut TestAppContext) {
             };
             assert!(before.namespaces.is_empty(), "it starts on all namespaces");
 
-            main_window.rescope(id, vec!["staging".to_string(), "default".to_string()], cx);
+            main_window.rescope(
+                id,
+                vec!["staging".to_string(), "default".to_string()],
+                None,
+                cx,
+            );
 
             let after = match &main_window.mode {
                 WindowMode::Workspace { open_panels, .. } => open_panels[0].key.clone(),

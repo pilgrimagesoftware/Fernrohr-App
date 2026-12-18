@@ -213,7 +213,7 @@ async fn instances_keep_their_own_scope(cx: &mut TestAppContext) {
     let open_now = instances(window, &mut vcx, &target);
     window
         .update(&mut vcx, |main, _window, cx| {
-            main.rescope(open_now[1].1, vec!["team-b".into()], cx)
+            main.rescope(open_now[1].1, vec!["team-b".into()], None, cx)
         })
         .unwrap();
     let scopes: Vec<Vec<String>> = instances(window, &mut vcx, &target)
