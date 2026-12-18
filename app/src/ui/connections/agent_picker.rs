@@ -5,9 +5,10 @@
 //! Enter or Space presses the focused one, and Escape (or Cancel) ends nothing.
 //!
 //! Agents are named as they report themselves - a label, never an identity -
-//! and each button acts on its own [`AgentId`], never on the name.
+//! and each button acts on its own [`EndTarget`], never on the name. A hold
+//! kept while an ended session's client runs (App#534) is offered here too.
 
-use crate::k8s::cluster::session::{AgentId, ClusterRegistry};
+use super::rows::EndTarget;
 use crate::ui::confirm_dialog::{cancel_key, confirm_key, focus_first_stop_in};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::Button;
@@ -27,7 +28,7 @@ pub(super) fn agent_button_id(index: usize) -> SharedString {
 /// Opens the picker over `context`'s agents, each with its label.
 pub(super) fn open(
     context: String,
-    agents: Vec<(AgentId, String)>,
+    agents: Vec<(EndTarget, String)>,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -41,7 +42,7 @@ pub(super) fn open(
             div()
                 .on_action(move |_: &Confirm, window, cx| {
                     window.close_dialog(cx);
-                    ClusterRegistry::release(cx, &on_enter, agent);
+                    agent.end(&on_enter, cx);
                 })
                 .child(
                     Button::new(agent_button_id(index))
@@ -49,7 +50,7 @@ pub(super) fn open(
                         .child(confirm_key(window))
                         .on_click(move |_event, window, cx| {
                             window.close_dialog(cx);
-                            ClusterRegistry::release(cx, &on_click, agent);
+                            agent.end(&on_click, cx);
                         }),
                 )
         });

@@ -9,6 +9,7 @@
 mod agents;
 mod buttons;
 mod commands;
+mod ended;
 mod keys;
 mod list;
 mod manual_tunnel;

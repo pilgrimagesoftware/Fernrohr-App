@@ -123,7 +123,7 @@ Connects a kubeconfig context for the agent that asks, after you approve it in t
 |---|---|---|---|
 | `context` | string | required | The kubeconfig context to connect. |
 
-After approval it waits up to 20 seconds for the connection to settle. Returns `context`, `state`, `already_open`, and `reason` when the connection failed. A connection you approved also returns `scope`: `session` or `client`, the choice you made. When you allowed it for this session only and the client starts a session per request, a `note` says the connection ends when this call returns and asks the agent to have you connect it again with **Allow until this client exits**. `state` is one of:
+After approval it waits up to 20 seconds for the connection to settle. Returns `context`, `state`, `already_open`, and `reason` when the connection failed. A connection you approved also returns `scope`: `session` or `client`, the choice you made. When you allowed it for this session only and the client has started more than one session, a `note` says the client may start a session per request. If it does, the connection ends when this call returns, and the agent should have you connect it again with **Allow until this client exits**. `state` is one of:
 
 - `connected`
 - `waiting_for_tunnel`
@@ -133,7 +133,7 @@ After approval it waits up to 20 seconds for the connection to settle. Returns `
 
 A denied, timed-out or abandoned request connects nothing.
 
-A connection allowed for a session closes about 30 seconds after that session ends, unless a window holds it too. One allowed until the client exits stays open between that client's requests for up to 15 minutes without one, while the client keeps running. A restarted agent asks for approval again.
+A connection allowed for a session closes about 30 seconds after that session ends, unless a window holds it too. One allowed until the client exits stays open, with no time limit, while the client keeps running, and closes about 30 seconds after it exits or when you end it in the Connections window. A restarted agent asks for approval again.
 
 ## Tools that act after approval
 

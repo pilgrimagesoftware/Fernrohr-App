@@ -150,10 +150,10 @@ enum GhPath {
 }
 
 impl GhPath {
-    /// The `PATH` itself. Blocking for [`Self::LoginShell`] the first time.
+    /// The `PATH` itself. Blocking for [`Self::LoginShell`] until a lookup succeeds.
     fn resolve(self) -> String {
         match self {
-            Self::LoginShell => crate::util::login_env::login_path().to_string(),
+            Self::LoginShell => crate::util::login_env::login_path(),
             Self::At(path) => path,
         }
     }

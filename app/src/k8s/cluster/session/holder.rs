@@ -8,6 +8,7 @@
 
 use gpui_kit::WindowId;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 /// An agent's in-app handle: unique for the app's lifetime and never reused, so a
 /// hold can't pass from an ended agent to a new one. Carries no secret. Ordered by
@@ -28,9 +29,12 @@ impl AgentId {
     }
 }
 
-/// An ended agent session's hold, kept only until its grace period ends
-/// (`mcp-connections` design decision 3). Unique and never reused; only a later
-/// session launched by the same running client can take it back (App#490).
+/// An ended agent session's hold, kept until its grace period ends
+/// (`mcp-connections` design decision 3), or while its client runs when the
+/// user allowed it until the client exits (App#534). Unique and never reused;
+/// only a later session launched by the same running client can take it back
+/// (App#490). Ordered by when the hold began, so ended holders list in the
+/// order their sessions ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LingerId(u64);
 
@@ -44,6 +48,26 @@ impl LingerId {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Self(NEXT.fetch_add(1, Ordering::Relaxed))
     }
+}
+
+/// Where a lingering hold came from, for the Connections window (Fernrohr-App#543):
+/// the name the ended session's MCP client reported - a label for the user, never
+/// an identity - and how long the hold keeps the connection open after it ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lingered {
+    pub name: Option<String>,
+    pub until: LingerUntil,
+}
+
+/// How long a lingering hold keeps its connection open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LingerUntil {
+    /// For the grace period, then it is released.
+    Grace(Duration),
+    /// While the client that launched the ended session runs, with no time
+    /// limit (App#534): the user allowed it until that client exits. Once the
+    /// client exits it becomes [`Self::Grace`].
+    ClientExits,
 }
 
 /// One holder of a context's connection.
