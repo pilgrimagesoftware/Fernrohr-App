@@ -45,6 +45,11 @@ pub struct LiveAgents {
     agents: HashMap<AgentId, Agent>,
     /// Client-scoped holds lingering for a client still running.
     reclaimable: HashMap<LingerId, Kept>,
+    /// Clients that outlived one of their sessions (App#534): a gateway that
+    /// starts a session per request. One entry per client process the app has
+    /// seen do so, and the start time keeps a reused pid out of it, so it
+    /// stays as small as the number of such clients run since launch.
+    outlived_a_session: HashSet<ClientProcess>,
 }
 
 impl Global for LiveAgents {}
@@ -105,12 +110,19 @@ impl LiveAgents {
         } else {
             None
         };
-        let (client, for_client) = match ended {
-            Some(Agent {
-                client: Some(client),
-                for_client,
-                ..
-            }) if reclaimable && !for_client.is_empty() && client.is_running() => {
+        // Asked once: whether the client outlived this session decides both
+        // what it may take back and whether it starts sessions per request.
+        let running = ended
+            .as_ref()
+            .and_then(|agent| agent.client)
+            .filter(|client| reclaimable && client.is_running());
+        if let Some(client) = running {
+            cx.default_global::<Self>()
+                .outlived_a_session
+                .insert(client);
+        }
+        let (client, for_client) = match (running, ended) {
+            (Some(client), Some(Agent { for_client, .. })) if !for_client.is_empty() => {
                 (Some(client), for_client)
             }
             _ => (None, HashSet::new()),
@@ -157,6 +169,25 @@ impl LiveAgents {
         cx.try_global::<Self>()
             .and_then(|live| live.agents.get(&agent))
             .and_then(|agent| agent.client)
+    }
+
+    /// Whether live `agent`'s client starts a session per request (App#534):
+    /// another of its sessions ended while it kept running, or one runs beside
+    /// this one. Then a hold allowed for this session alone ends with the call
+    /// that asked for it, and no later request can use it. `false` for a
+    /// client the kernel didn't name.
+    pub fn starts_session_per_request(cx: &App, agent: AgentId) -> bool {
+        let Some(live) = cx.try_global::<Self>() else {
+            return false;
+        };
+        let Some(client) = live.agents.get(&agent).and_then(|agent| agent.client) else {
+            return false;
+        };
+        live.outlived_a_session.contains(&client)
+            || live
+                .agents
+                .iter()
+                .any(|(other, sibling)| *other != agent && sibling.client == Some(client))
     }
 
     /// Marks live `agent`'s hold on `context` as allowed until its client
@@ -269,3 +300,6 @@ impl LiveAgents {
             .and_then(|live| live.name.clone())
     }
 }
+
+#[cfg(test)]
+mod tests;
