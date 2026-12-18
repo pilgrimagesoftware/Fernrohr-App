@@ -72,7 +72,7 @@ A command tunnel has these settings:
 | Setting | Meaning |
 | --- | --- |
 | Command | The command line. You can paste it over several lines with trailing backslashes. |
-| Mode | **Proxy** (the default) or **Forward**. |
+| Mode | **Proxy** (the default) or **Forward**, a pair of radio buttons. Click one, or <kbd>Tab</kbd> to them and use the arrow keys. |
 | Local port | Optional fixed port, 1 to 65535. |
 | Startup timeout | Seconds to wait for the local port to accept connections. 30 by default. |
 

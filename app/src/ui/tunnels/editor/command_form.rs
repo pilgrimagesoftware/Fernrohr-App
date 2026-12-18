@@ -2,12 +2,17 @@
 //! mode switches, reading the command form's fields into a [`CommandTunnelConfig`],
 //! testing it, and drawing it.
 //!
-//! The switches are buttons, so they are tab stops that Space or Enter press, like
-//! the rest of the pane. Tab leaves the multi-line command rather than indenting it. Switching kind only changes which form shows and which kind
-//! Save writes; both forms keep what was typed.
+//! The kind switch is buttons, tab stops that Space or Enter press, like the rest of
+//! the pane. The mode is a radio group (#541): one tab stop, the arrow keys move
+//! and check, Space checks. Tab leaves the multi-line command rather than indenting
+//! it, and the command is set in the code font, as a terminal would show it.
+//! Switching kind only changes which form shows and which kind Save writes; both
+//! forms keep what was typed.
 
 use super::*;
+use crate::ui::typography::TypeRole as _;
 use gpui_kit::component::input::{IndentInline, OutdentInline};
+use gpui_kit::component::radio::{Radio, RadioGroup};
 
 /// One line on what each mode means, under the mode switch.
 fn mode_help(mode: CommandTunnelMode) -> &'static str {
@@ -26,6 +31,17 @@ fn mode_help(mode: CommandTunnelMode) -> &'static str {
 const PLAIN_TEXT_HINT: &str = "Stored in plain text in tunnels.toml, so leave credentials to the \
      tool's own login. Runs without a shell (no pipes or $VARS); {port} becomes the local port. \
      Run it once in a terminal first, so it never stops to ask anything.";
+
+/// The mode radio group's id, and its radios' ids, in [`MODES`] order.
+const MODE_GROUP_ID: &str = "tunnel-mode";
+const MODE_PROXY_ID: &str = "tunnel-mode-proxy";
+const MODE_FORWARD_ID: &str = "tunnel-mode-forward";
+
+/// The modes in the radio group's order, each with its radio's id and label.
+const MODES: [(CommandTunnelMode, &str, &str); 2] = [
+    (CommandTunnelMode::Proxy, MODE_PROXY_ID, "Proxy"),
+    (CommandTunnelMode::Forward, MODE_FORWARD_ID, "Forward"),
+];
 
 /// The startup timeout field's debug selector, for tests to find where it draws.
 pub(in crate::ui::tunnels) const TIMEOUT_FIELD_SELECTOR: &str = "tunnel-timeout-field";
@@ -134,18 +150,19 @@ impl TunnelEditor {
                 .text_color(theme.muted_foreground)
                 .child(text)
         };
-        let mode_choice = |id: &'static str, text: &'static str, mode: CommandTunnelMode| {
-            let weak = cx.weak_entity();
-            let button = Button::new(id).label(text).small();
-            let button = if self.mode == mode {
-                button.primary()
-            } else {
-                button.outline()
-            };
-            button.on_click(move |_event, _window, cx| {
-                let _ = weak.update(cx, |editor, cx| editor.set_mode(mode, cx));
-            })
-        };
+        let weak = cx.weak_entity();
+        let modes = RadioGroup::horizontal(MODE_GROUP_ID)
+            .children(
+                MODES
+                    .iter()
+                    .map(|&(_, id, text)| Radio::new(id).label(text)),
+            )
+            .selected_index(MODES.iter().position(|&(mode, ..)| mode == self.mode))
+            .on_change(move |ix, _window, cx| {
+                if let Some(&(mode, ..)) = MODES.get(*ix) {
+                    let _ = weak.update(cx, |editor, cx| editor.set_mode(mode, cx));
+                }
+            });
         vec![
             div()
                 .flex()
@@ -165,7 +182,12 @@ impl TunnelEditor {
                             window.focus_prev(cx);
                             cx.stop_propagation();
                         })
-                        .child(Textarea::new(&self.command_line).w_full().h(px(88.))),
+                        .child(
+                            Textarea::new(&self.command_line)
+                                .w_full()
+                                .h(px(88.))
+                                .code_font(cx),
+                        ),
                 )
                 .children(error(
                     TunnelFieldError::EmptyCommand,
@@ -191,21 +213,7 @@ impl TunnelEditor {
                 .flex_col()
                 .gap_1()
                 .child(label("Mode"))
-                .child(
-                    div()
-                        .flex()
-                        .gap_1()
-                        .child(mode_choice(
-                            "tunnel-mode-proxy",
-                            "Proxy",
-                            CommandTunnelMode::Proxy,
-                        ))
-                        .child(mode_choice(
-                            "tunnel-mode-forward",
-                            "Forward",
-                            CommandTunnelMode::Forward,
-                        )),
-                )
+                .child(modes)
                 .child(
                     div()
                         .text_xs()
