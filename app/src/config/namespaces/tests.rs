@@ -139,9 +139,10 @@ fn sets_without_ids_get_them_in_file_order_and_stay_readable_by_older_builds() {
     let mut duplicated = sets.clone();
     duplicated.sets[1].id = SetId(2);
     assert!(duplicated.assign_ids());
+    // Past every id handed out so far (3), not just those held (2).
     assert_eq!(
         duplicated.sets[1].id,
-        SetId(3),
+        SetId(4),
         "the second holder of 2 moves"
     );
 

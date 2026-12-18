@@ -14,6 +14,14 @@ use crate::ui::nav::{self, OpenedPanel};
 use gpui_kit::component::dock::PanelId;
 use gpui_kit::*;
 
+/// One open panel the sets moved: where it is, and the scope it now has.
+struct Move {
+    id: PanelId,
+    panel: Option<OpenedPanel>,
+    namespaces: Vec<String>,
+    set: Option<SetId>,
+}
+
 impl MainWindow {
     /// Re-resolves every panel and context default following a set.
     pub(super) fn follow_namespace_sets(&mut self, cx: &mut Context<Self>) {
@@ -27,22 +35,33 @@ impl MainWindow {
             return;
         };
         let sets = NamespaceSets::get(cx);
-        let changes: Vec<(PanelId, Option<OpenedPanel>, Vec<String>, Option<SetId>)> = open_panels
+        let changes: Vec<Move> = open_panels
             .iter()
             .filter(|open| open.key.set.is_some())
             .filter_map(|open| {
                 let (namespaces, set) = resolve(open.key.set, &open.key.namespaces, sets);
                 let changed = namespaces != open.key.namespaces || set != open.key.set;
-                changed.then(|| (open.id, open.panel.clone(), namespaces, set))
+                changed.then(|| Move {
+                    id: open.id,
+                    panel: open.panel.clone(),
+                    namespaces,
+                    set,
+                })
             })
             .collect();
         if changes.is_empty() {
             return;
         }
         let dock_area = dock_area.clone();
-        for (id, opened, namespaces, set) in changes {
+        for Move {
+            id,
+            panel,
+            namespaces,
+            set,
+        } in changes
+        {
             // A restored panel has no typed handle here; the dock still has it.
-            let Some(opened) = opened.or_else(|| nav::opened_panel_for(dock_area.read(cx), id, cx))
+            let Some(opened) = panel.or_else(|| nav::opened_panel_for(dock_area.read(cx), id, cx))
             else {
                 continue;
             };
