@@ -19,10 +19,12 @@ use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, Windo
 use kube::core::GroupVersionKind;
 
 mod editor;
+mod follow;
 mod picker_groups;
+mod restore;
 mod switch;
 
-fn kind(kind: &str, plural: &str, namespaced: bool) -> DiscoveredKind {
+pub(super) fn kind(kind: &str, plural: &str, namespaced: bool) -> DiscoveredKind {
     DiscoveredKind {
         gvk: GroupVersionKind::gvk("", "v1", kind),
         plural: plural.into(),
@@ -76,7 +78,13 @@ pub(super) fn harness_with(
         }
         let cluster = cx.new(|_| NamespaceList::with_names(&CLUSTER));
         NamespaceRegistry::set_for_test(cx, "demo", cluster);
-        NamespaceSets::set_for_test(NamespaceSetsConfig { sets }, cx);
+        NamespaceSets::set_for_test(
+            NamespaceSetsConfig {
+                sets,
+                ..Default::default()
+            },
+            cx,
+        );
     });
     let mut built = None;
     let window = cx.add_window(|window, cx| {

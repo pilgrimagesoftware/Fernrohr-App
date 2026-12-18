@@ -90,32 +90,6 @@ impl PanelScope {
         }
     }
 
-    /// The same scope pointed at a different namespace - what the title bar's
-    /// namespace picker produces. A static list: a panel switched to a set and
-    /// then scoped by hand stops following it (`namespace-set-reference` D6).
-    pub fn scoped_to(&self, mut namespaces: Vec<String>) -> Self {
-        namespaces.sort_unstable();
-        namespaces.dedup();
-        Self {
-            namespaces,
-            set: None,
-            ..self.clone()
-        }
-    }
-
-    /// The same scope over `namespaces`, following `set` - or, with `None`, a
-    /// static list, as [`Self::scoped_to`] makes.
-    pub fn bound_to(
-        &self,
-        namespaces: Vec<String>,
-        set: Option<crate::config::namespaces::SetId>,
-    ) -> Self {
-        Self {
-            set,
-            ..self.scoped_to(namespaces)
-        }
-    }
-
     /// Whether the kind is scoped to a namespace, which is what decides if the
     /// title bar carries a namespace picker. `NavTarget::Logs` is a view onto a
     /// single pod rather than a kind, so it follows the pod's kind and is
@@ -488,6 +462,7 @@ pub enum ScopeEvent {
 mod error;
 mod header;
 mod saved;
+mod scoping;
 #[cfg(test)]
 pub use error::REPORT_ERROR_BUTTON;
 pub(crate) use error::escape_markdown;

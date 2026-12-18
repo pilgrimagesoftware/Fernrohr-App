@@ -16,7 +16,17 @@ use std::fmt;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NamespaceSetsConfig {
+    /// The largest id ever handed out, kept past a delete so a later set
+    /// never takes a deleted set's id - a layout saved while following that
+    /// set mustn't come back following a different one. Absent (0) in files
+    /// from before ids; older builds ignore it.
+    #[serde(skip_serializing_if = "is_unassigned")]
+    pub last_id: SetId,
     pub sets: Vec<NamespaceSetConfig>,
+}
+
+fn is_unassigned(id: &SetId) -> bool {
+    *id == SetId::UNASSIGNED
 }
 
 /// A set's identity: unique within `namespace-sets.toml`, kept through a
@@ -104,6 +114,7 @@ impl NamespaceSetsConfig {
             if set.id == SetId::UNASSIGNED || !seen.insert(set.id) {
                 set.id = next;
                 seen.insert(next);
+                self.last_id = next;
                 next = SetId(next.0 + 1);
                 changed = true;
             }
@@ -111,11 +122,11 @@ impl NamespaceSetsConfig {
         changed
     }
 
-    /// One past the largest id held: what a new set gets, so a deleted set's
-    /// id is reused only once every later set is gone too.
+    /// One past the largest id held or ever handed out: what a new set gets,
+    /// so no set ever takes a deleted set's id.
     fn next_id(&self) -> SetId {
-        let max = self.sets.iter().map(|set| set.id.0).max().unwrap_or(0);
-        SetId(max.saturating_add(1))
+        let held = self.sets.iter().map(|set| set.id.0).max().unwrap_or(0);
+        SetId(held.max(self.last_id.0).saturating_add(1))
     }
 
     /// Adds a set named `name` holding `namespaces`, after the others; its id.
@@ -126,6 +137,7 @@ impl NamespaceSetsConfig {
             return Err(SetError::NoNamespaces);
         }
         let id = self.next_id();
+        self.last_id = id;
         self.sets.push(NamespaceSetConfig {
             id,
             name,

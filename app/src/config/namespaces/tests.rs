@@ -103,10 +103,16 @@ fn a_rename_keeps_the_id_and_a_new_set_never_reuses_one() {
     let second = sets.create("payments", names(&["payments"])).unwrap();
     let third = sets.create("billing", names(&["billing"])).unwrap();
     assert!(first < second && second < third);
-    // Deleting an earlier set frees nothing a later create would take.
+    // Deleting a set frees nothing a later create would take - the newest
+    // one included.
     assert!(sets.remove_set("payments"));
+    assert!(sets.remove_set("billing"));
     let fourth = sets.create("audit", names(&["audit"])).unwrap();
-    assert!(fourth > third);
+    assert!(fourth > third, "{fourth:?} after {third:?}");
+
+    // And past a save and load.
+    let reloaded: NamespaceSetsConfig = toml::from_str(&toml::to_string(&sets).unwrap()).unwrap();
+    assert!(reloaded.last_id >= fourth);
     assert_eq!(
         sets.find_by_id(second),
         None,

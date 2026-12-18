@@ -28,6 +28,7 @@ fn with_groups(cx: &mut TestAppContext) -> (Harness, VisualTestContext) {
                         namespaces: vec!["payments".into(), "retired".into()],
                     },
                 ],
+                ..Default::default()
             },
             cx,
         );

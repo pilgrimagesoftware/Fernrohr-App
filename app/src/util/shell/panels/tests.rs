@@ -76,6 +76,36 @@ fn restored_panel_keys_preserve_kind_context_and_namespace() {
     assert_eq!(key.namespaces, vec!["kube-system"]);
 }
 
+/// `namespace-set-reference` 2.1: a panel following a set and a static panel
+/// over the same namespaces are different panels; the saved set id is read
+/// back into the key.
+#[test]
+fn a_panel_following_a_set_and_a_static_one_are_different_keys() {
+    use crate::config::namespaces::SetId;
+    use crate::ui::panel_title::PanelScope;
+    use gpui_kit::component::dock::{PanelInfo, PanelState};
+
+    let names = vec!["team-a".to_string(), "team-b".to_string()];
+    let base = PanelScope::new(NavTarget::pods(), "kind-dev".into());
+    let following = super::PanelKey::from(&base.bound_to(names.clone(), Some(SetId(4))));
+    let fixed = super::PanelKey::from(&base.scoped_to(names.clone()));
+    assert!(!following.same_resource(&fixed));
+    assert_ne!(following, fixed);
+    assert!(fixed.set.is_none(), "scoped by hand: static");
+
+    let state = PanelState {
+        panel_name: "Pods".to_string(),
+        children: Vec::new(),
+        info: PanelInfo::Panel(serde_json::json!({
+            "context_name": "kind-dev",
+            "namespaces": names,
+            "namespace_set": 4,
+        })),
+    };
+    let keys = super::restored_panel_keys(&state);
+    assert_eq!(keys[0].as_ref(), Some(&following));
+}
+
 /// `restore-no-panic`: a panel the window can't key still takes its slot, so the
 /// keys after it stay paired with their own panels.
 #[test]
