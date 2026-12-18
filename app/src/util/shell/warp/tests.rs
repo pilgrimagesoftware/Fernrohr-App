@@ -120,7 +120,9 @@ fn scope_of(h: &mut Harness, context: &str, target: &NavTarget) -> Vec<String> {
 }
 
 fn default_of(h: &mut Harness, context: &str) -> Option<Vec<String>> {
-    h.vcx.update(|_, cx| NamespaceDefaults::get(cx, context))
+    h.vcx
+        .update(|_, cx| NamespaceDefaults::get(cx, context))
+        .map(|(namespaces, _)| namespaces)
 }
 
 /// 2.2 and 1.2: Warp All moves every namespaced list in the context, leaves the
@@ -226,10 +228,14 @@ async fn the_default_is_saved_and_restored_with_the_workspace(cx: &mut TestAppCo
     );
 
     h.vcx.update(|_, cx| {
-        NamespaceDefaults::load(cx, Default::default());
+        NamespaceDefaults::load(cx, Default::default(), &Default::default());
         assert_eq!(NamespaceDefaults::get(cx, "demo"), None);
         let loaded: crate::config::workspace::WorkspaceConfig = crate::config::load(&path);
-        NamespaceDefaults::load(cx, loaded.namespace_defaults);
+        NamespaceDefaults::load(
+            cx,
+            loaded.namespace_defaults,
+            &loaded.namespace_default_sets,
+        );
     });
     assert_eq!(default_of(&mut h, "demo"), Some(vec!["team-a".to_string()]));
 }

@@ -15,6 +15,7 @@
 //! focus goes back where it was.
 
 use crate::command::Command;
+use crate::config::namespaces::SetId;
 use crate::ui::namespace_filter::{NamespaceFilter, host_callbacks};
 use crate::ui::namespace_sets::store::NamespaceSets;
 use crate::ui::panel_title::PanelScope;
@@ -31,7 +32,7 @@ actions!(namespace_picker, [PickNamespaces]);
 pub const PICK_NAMESPACES_KEY: &str = "n";
 
 /// What a pick does to the panel: re-scope it to the namespaces given.
-type OnScope = Rc<dyn Fn(Vec<String>, &mut App)>;
+type OnScope = Rc<dyn Fn(Vec<String>, Option<SetId>, &mut App)>;
 
 /// The Pick Namespaces command for the panel whose key context is `context`.
 /// Not in the menu bar: it acts on the focused panel, and the menu bar holds
@@ -60,13 +61,11 @@ pub fn label_for(namespaces: &[String]) -> String {
     }
 }
 
-/// What the button reads: the saved namespace set holding exactly
-/// `namespaces`, by name (`namespace-sets`), or else [`label_for`]. A panel
-/// keeps the namespaces it was switched to, not the set, so a set edited or
-/// deleted since reads as the count again.
-pub fn scope_label(namespaces: &[String], cx: &App) -> String {
-    NamespaceSets::get(cx)
-        .matching(namespaces)
+/// What the button reads: the name of the set the panel follows, as it's
+/// called now (`namespace-set-reference` D7), or else [`label_for`] - for a
+/// static list too, even one whose namespaces happen to match a saved set.
+pub fn scope_label(namespaces: &[String], set: Option<SetId>, cx: &App) -> String {
+    set.and_then(|id| NamespaceSets::get(cx).find_by_id(id))
         .map(|set| set.name.clone())
         .unwrap_or_else(|| label_for(namespaces))
 }
@@ -77,21 +76,24 @@ pub struct NamespacePicker {
     filter: NamespaceFilter,
     open: bool,
     current: Vec<String>,
+    /// The set the panel follows, which the button names.
+    current_set: Option<SetId>,
     namespaces: Vec<String>,
     on_scope: OnScope,
 }
 
 impl NamespacePicker {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        // The button names a matching set, so a set's edit is redrawn here.
+        // The button names the set the panel follows, so a rename redraws here.
         cx.observe_global::<NamespaceSets>(|_, cx| cx.notify())
             .detach();
         Self {
             filter: NamespaceFilter::new(window, cx),
             open: false,
             current: Vec::new(),
+            current_set: None,
             namespaces: Vec::new(),
-            on_scope: Rc::new(|_, _| {}),
+            on_scope: Rc::new(|_, _, _| {}),
         }
     }
 
@@ -114,10 +116,13 @@ impl NamespacePicker {
         cx.notify();
     }
 
-    fn pick(&mut self, next: Vec<String>, cx: &mut Context<Self>) {
+    /// `set` is the saved set picked whole, which the panel then follows;
+    /// any other pick leaves it a static list (`namespace-set-reference` D6).
+    fn pick(&mut self, next: Vec<String>, set: Option<SetId>, cx: &mut Context<Self>) {
         // Shown at once; the panel's next render hands the same scope back.
         self.current = next.clone();
-        (self.on_scope)(next, cx);
+        self.current_set = set;
+        (self.on_scope)(next, set, cx);
         cx.notify();
     }
 }
@@ -126,7 +131,7 @@ impl Render for NamespacePicker {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.weak_entity();
         let button = Button::new("panel-namespace")
-            .label(scope_label(&self.current, cx))
+            .label(scope_label(&self.current, self.current_set, cx))
             .icon(IconName::ChevronDown)
             .xsmall()
             .ghost()
@@ -172,7 +177,7 @@ impl NamespacePickerSlot {
         &mut self,
         scope: &PanelScope,
         namespaces: &[String],
-        on_pick: impl Fn(Vec<String>, &mut App) + 'static,
+        on_pick: impl Fn(Vec<String>, Option<SetId>, &mut App) + 'static,
         window: &mut Window,
         cx: &mut Context<V>,
     ) -> Option<AnyElement> {
@@ -185,6 +190,7 @@ impl NamespacePickerSlot {
             .clone();
         picker.update(cx, |picker, _| {
             picker.current = scope.namespaces.clone();
+            picker.current_set = scope.set;
             picker.namespaces = namespaces.to_vec();
             picker.on_scope = Rc::new(on_pick);
         });

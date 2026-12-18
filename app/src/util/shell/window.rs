@@ -62,6 +62,9 @@ pub(super) enum WindowMode {
         /// outside the dock - the Resource panel, the palette - joins this one's
         /// tab group, as it would have joined the focused group.
         last_focused_panel: Option<PanelId>,
+        /// Re-scopes the panels following a namespace set when the sets change
+        /// (`namespace-set-reference` D4); dropped with the workspace.
+        _follow_sets: Subscription,
     },
 }
 

@@ -7,35 +7,85 @@ use gpui_kit::*;
 
 impl OpenedPanel {
     /// Scopes the panel to `namespaces`, if it's a namespace-scoped list - a Pods,
-    /// object, events or placeholder list. A detail or logs panel names its own
-    /// object and keeps it. Whether it did.
-    pub fn set_namespaces(&self, namespaces: Vec<String>, cx: &mut App) -> bool {
+    /// object, events or placeholder list - following `set`, or as a static list
+    /// with `None` (`namespace-set-reference` D3). A detail or logs panel names
+    /// its own object and keeps it. Whether it did.
+    pub fn set_namespaces(
+        &self,
+        namespaces: Vec<String>,
+        set: Option<crate::config::namespaces::SetId>,
+        cx: &mut App,
+    ) -> bool {
+        use crate::ui::panel_title::ScopedPanel;
+        /// The panel's own setter - which leaves a static list - then the set.
+        /// One update, so the window's re-key, run once it ends, reads both.
+        fn bind<P: ScopedPanel + 'static>(
+            panel: &Entity<P>,
+            set: Option<crate::config::namespaces::SetId>,
+            cx: &mut App,
+            scope: impl FnOnce(&mut P, &mut Context<P>) -> bool,
+        ) -> bool {
+            panel.update(cx, |p, cx| {
+                let scoped = scope(p, cx);
+                if scoped {
+                    p.scope_mut().set = set;
+                }
+                scoped
+            })
+        }
         match self {
-            OpenedPanel::Pods(panel) => panel.update(cx, |p, cx| p.set_namespaces(namespaces, cx)),
-            OpenedPanel::ObjectList(panel) => {
-                panel.update(cx, |p, cx| p.set_namespaces(namespaces, cx))
-            }
-            OpenedPanel::Events(panel) => {
-                panel.update(cx, |p, cx| p.set_namespaces(namespaces, cx))
-            }
-            OpenedPanel::HelmReleases(panel) => {
-                panel.update(cx, |p, cx| p.set_namespaces(namespaces, cx))
-            }
-            OpenedPanel::Placeholder(panel) => {
-                panel.update(cx, |p, cx| p.set_namespaces(namespaces, cx))
-            }
+            OpenedPanel::Pods(panel) => bind(panel, set, cx, |p, cx| {
+                p.set_namespaces(namespaces, cx);
+                true
+            }),
+            OpenedPanel::ObjectList(panel) => bind(panel, set, cx, |p, cx| {
+                p.set_namespaces(namespaces, cx);
+                true
+            }),
+            OpenedPanel::Events(panel) => bind(panel, set, cx, |p, cx| {
+                p.set_namespaces(namespaces, cx);
+                true
+            }),
+            OpenedPanel::HelmReleases(panel) => bind(panel, set, cx, |p, cx| {
+                p.set_namespaces(namespaces, cx);
+                true
+            }),
+            OpenedPanel::Placeholder(panel) => bind(panel, set, cx, |p, cx| {
+                p.set_namespaces(namespaces, cx);
+                true
+            }),
             // Only a typed label panel's namespaces are its own to change.
             OpenedPanel::Logs(panel) => {
-                return panel.update(cx, |p, cx| p.set_namespaces(namespaces, cx));
+                bind(panel, set, cx, |p, cx| p.set_namespaces(namespaces, cx))
             }
             OpenedPanel::PodDetail(_)
             | OpenedPanel::ObjectDetail(_)
             | OpenedPanel::Exec(_)
-            | OpenedPanel::HelmRelease(_) => {
-                return false;
-            }
+            | OpenedPanel::HelmRelease(_) => false,
         }
-        true
+    }
+
+    /// The panel's own namespace scope as it stands: its namespaces and the set
+    /// it follows, if any. What the window trusts over its key, which a panel it
+    /// never subscribed to can leave stale.
+    pub fn namespace_scope(
+        &self,
+        cx: &App,
+    ) -> (Vec<String>, Option<crate::config::namespaces::SetId>) {
+        use crate::ui::panel_title::ScopedPanel as _;
+        let scope = match self {
+            OpenedPanel::Pods(panel) => panel.read(cx).scope(),
+            OpenedPanel::ObjectList(panel) => panel.read(cx).scope(),
+            OpenedPanel::Events(panel) => panel.read(cx).scope(),
+            OpenedPanel::HelmReleases(panel) => panel.read(cx).scope(),
+            OpenedPanel::HelmRelease(panel) => panel.read(cx).scope(),
+            OpenedPanel::Placeholder(panel) => panel.read(cx).scope(),
+            OpenedPanel::Logs(panel) => panel.read(cx).scope(),
+            OpenedPanel::PodDetail(panel) => panel.read(cx).scope(),
+            OpenedPanel::ObjectDetail(panel) => panel.read(cx).scope(),
+            OpenedPanel::Exec(panel) => panel.read(cx).scope(),
+        };
+        (scope.namespaces.clone(), scope.set)
     }
 
     /// Whether the panel's tab is pinned (`panel-tab-menu`).

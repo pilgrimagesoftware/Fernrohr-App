@@ -116,7 +116,7 @@ impl MainWindow {
             connection_count: contexts.len(),
             ..PanelScope::new(key.target.clone(), key.context_name.clone())
         }
-        .scoped_to(key.namespaces.clone());
+        .bound_to(key.namespaces.clone(), key.set);
         let scope = scope.as_instance(super::open::free_instance(open_panels, &scope));
         let (id, opened) = dock_area.update(cx, |area, cx| {
             let (id, opened) = nav::add_panel(area, &scope, None, window, cx);

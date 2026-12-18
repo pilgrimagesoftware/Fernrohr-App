@@ -372,9 +372,11 @@ impl Render for ObjectListPanel {
         let namespace_bar = self.namespace_picker.element(
             &self.scope,
             &namespaces,
-            move |namespaces, cx| {
+            move |namespaces, set, cx| {
                 let _ = this.update(cx, |this: &mut Self, cx| {
-                    this.set_namespaces(namespaces, cx)
+                    this.set_namespaces(namespaces, cx);
+                    // A set picked whole is followed; anything else left it static.
+                    this.scope.set = set;
                 });
             },
             window,

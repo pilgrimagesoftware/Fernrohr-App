@@ -1,7 +1,7 @@
 //! #311 through a workspace window: a group picked in a panel's namespace
 //! picker scopes that panel alone, as applying the set does, and survives a
-//! saved layout - the restored panel has the group's namespaces, which the
-//! picker names by the group again.
+//! saved layout - the restored panel follows the group, which the picker
+//! names (`namespace-set-reference`).
 
 use super::*;
 use crate::ui::namespace_picker::scope_label;
@@ -38,7 +38,14 @@ async fn a_group_picked_in_the_picker_scopes_the_panel_and_restores(cx: &mut Tes
         .find(|key| key.context_name == "demo" && key.target == NavTarget::pods())
         .expect("the Pods panel is saved");
     assert_eq!(restored.namespaces, ["team-a", "team-b"]);
-    let label = h.vcx.update(|_, cx| scope_label(&restored.namespaces, cx));
+    assert_eq!(
+        restored.set,
+        Some(id_of(&mut h, "team-workloads")),
+        "picked whole, so followed"
+    );
+    let label = h
+        .vcx
+        .update(|_, cx| scope_label(&restored.namespaces, restored.set, cx));
     assert_eq!(
         label, "team-workloads",
         "the restored picker names the group"

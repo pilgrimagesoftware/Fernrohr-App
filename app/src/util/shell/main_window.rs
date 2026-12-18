@@ -148,14 +148,47 @@ impl MainWindow {
             resource_side,
             resource_collapsed: false,
             last_focused_panel: None,
+            _follow_sets: cx.observe_global::<crate::ui::namespace_sets::store::NamespaceSets>(
+                |this: &mut MainWindow, cx| this.follow_namespace_sets(cx),
+            ),
         };
+        // A restored panel comes back following the set id it saved; bring it,
+        // and the context defaults, up to the sets as they stand now.
+        self.follow_namespace_sets(cx);
         // Entering a workspace doesn't go through `sync_context_children` (its
         // children are built here already synced), so it titles the window itself.
         window_title::apply(&self.mode, window);
-        if !restored {
+        if restored {
+            self.watch_restored_panels(window, cx);
+        } else {
             self.watch_scope_changes(first, window, cx);
         }
         cx.notify();
+    }
+
+    /// Subscribes to every restored panel's scope changes, as a panel this
+    /// window builds is subscribed when it's built. A restored panel exists
+    /// only in the dock, so it's found there by id; without this, a hand pick
+    /// in its namespace picker would leave the window's key on the old scope -
+    /// and on the set the panel no longer follows.
+    pub(super) fn watch_restored_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let WindowMode::Workspace {
+            open_panels,
+            dock_area,
+            ..
+        } = &self.mode
+        else {
+            return;
+        };
+        let area = dock_area.read(cx);
+        let restored: Vec<nav::OpenedPanel> = open_panels
+            .iter()
+            .filter(|open| open.panel.is_none())
+            .filter_map(|open| nav::opened_panel_for(area, open.id, cx))
+            .collect();
+        for opened in restored {
+            self.watch_scope_changes(opened, window, cx);
+        }
     }
 
     /// Re-files an open panel under the scope it now shows.
@@ -173,18 +206,25 @@ impl MainWindow {
         // `PanelId` rather than the entity: the subscription closure has to be
         // `'static`, and an id says everything `rescope` needs.
         let id = opened.panel_id();
+        // `set` is read from the panel as it now stands: a hand change left it
+        // static, and Apply Namespace Set bound it in the same update.
         let rekey = move |this: &mut MainWindow,
                           event: &panel_title::ScopeEvent,
+                          set: Option<crate::config::namespaces::SetId>,
                           cx: &mut Context<MainWindow>| {
             let panel_title::ScopeEvent::NamespacesChanged(namespaces) = event;
-            this.rescope(id, namespaces.clone(), cx);
+            this.rescope(id, namespaces.clone(), set, cx);
         };
         match opened {
             nav::OpenedPanel::Pods(panel) => {
                 cx.subscribe_in(
                     &panel,
                     window,
-                    move |this: &mut MainWindow, _panel, event, _window, cx| rekey(this, event, cx),
+                    move |this: &mut MainWindow, panel, event, _window, cx| {
+                        use panel_title::ScopedPanel as _;
+                        let set = panel.read(cx).scope().set;
+                        rekey(this, event, set, cx)
+                    },
                 )
                 .detach();
             }
@@ -192,7 +232,11 @@ impl MainWindow {
                 cx.subscribe_in(
                     &panel,
                     window,
-                    move |this: &mut MainWindow, _panel, event, _window, cx| rekey(this, event, cx),
+                    move |this: &mut MainWindow, panel, event, _window, cx| {
+                        use panel_title::ScopedPanel as _;
+                        let set = panel.read(cx).scope().set;
+                        rekey(this, event, set, cx)
+                    },
                 )
                 .detach();
             }
@@ -200,7 +244,11 @@ impl MainWindow {
                 cx.subscribe_in(
                     &panel,
                     window,
-                    move |this: &mut MainWindow, _panel, event, _window, cx| rekey(this, event, cx),
+                    move |this: &mut MainWindow, panel, event, _window, cx| {
+                        use panel_title::ScopedPanel as _;
+                        let set = panel.read(cx).scope().set;
+                        rekey(this, event, set, cx)
+                    },
                 )
                 .detach();
             }
@@ -208,7 +256,11 @@ impl MainWindow {
                 cx.subscribe_in(
                     &panel,
                     window,
-                    move |this: &mut MainWindow, _panel, event, _window, cx| rekey(this, event, cx),
+                    move |this: &mut MainWindow, panel, event, _window, cx| {
+                        use panel_title::ScopedPanel as _;
+                        let set = panel.read(cx).scope().set;
+                        rekey(this, event, set, cx)
+                    },
                 )
                 .detach();
             }
@@ -216,7 +268,11 @@ impl MainWindow {
                 cx.subscribe_in(
                     &panel,
                     window,
-                    move |this: &mut MainWindow, _panel, event, _window, cx| rekey(this, event, cx),
+                    move |this: &mut MainWindow, panel, event, _window, cx| {
+                        use panel_title::ScopedPanel as _;
+                        let set = panel.read(cx).scope().set;
+                        rekey(this, event, set, cx)
+                    },
                 )
                 .detach();
             }
@@ -224,7 +280,11 @@ impl MainWindow {
                 cx.subscribe_in(
                     &panel,
                     window,
-                    move |this: &mut MainWindow, _panel, event, _window, cx| rekey(this, event, cx),
+                    move |this: &mut MainWindow, panel, event, _window, cx| {
+                        use panel_title::ScopedPanel as _;
+                        let set = panel.read(cx).scope().set;
+                        rekey(this, event, set, cx)
+                    },
                 )
                 .detach();
             }
@@ -232,7 +292,11 @@ impl MainWindow {
                 cx.subscribe_in(
                     &panel,
                     window,
-                    move |this: &mut MainWindow, _panel, event, _window, cx| rekey(this, event, cx),
+                    move |this: &mut MainWindow, panel, event, _window, cx| {
+                        use panel_title::ScopedPanel as _;
+                        let set = panel.read(cx).scope().set;
+                        rekey(this, event, set, cx)
+                    },
                 )
                 .detach();
             }
@@ -245,13 +309,21 @@ impl MainWindow {
         }
     }
 
-    /// Moves the panel with `id` to a new namespace, whichever panel type it is.
-    pub(super) fn rescope(&mut self, id: PanelId, namespaces: Vec<String>, cx: &mut Context<Self>) {
+    /// Moves the panel with `id` to a new namespace scope - following `set`, or
+    /// static with `None` - whichever panel type it is.
+    pub(super) fn rescope(
+        &mut self,
+        id: PanelId,
+        namespaces: Vec<String>,
+        set: Option<crate::config::namespaces::SetId>,
+        cx: &mut Context<Self>,
+    ) {
         let WindowMode::Workspace { open_panels, .. } = &mut self.mode else {
             return;
         };
         if let Some(open) = open_panels.iter_mut().find(|open| open.id == id) {
             open.key.namespaces = namespaces;
+            open.key.set = set;
         }
         cx.notify();
     }
