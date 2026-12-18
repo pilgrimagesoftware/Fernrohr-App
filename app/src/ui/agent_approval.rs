@@ -8,7 +8,7 @@
 //! [`withdraw`] when the agent's call goes away first. One question is open at
 //! a time; the gate there sees to that.
 
-use crate::mcp::approval::{Answer, ApprovalRequest, Asking};
+use crate::mcp::approval::{Answer, ApprovalRequest, Asking, ConnectClient};
 use crate::ui::confirm_dialog::{self, Confirmation, Detail, Severity};
 use crate::ui::confirm_text::ConfirmText;
 use gpui_kit::component::WindowExt as _;
@@ -24,6 +24,14 @@ pub(crate) const ID_PREFIX: &str = "agent-approval";
 
 /// The second allow choice for a connection (App#490).
 pub(crate) const ALLOW_FOR_CLIENT: &str = "Allow until this client exits";
+
+/// What a connection's question says when its client starts a session per
+/// request (App#534): "for this session" would end with this one call, so the
+/// agent's next request would find the context disconnected.
+pub(crate) const PER_REQUEST_WARNING: &str = " This client starts a new session for every \
+     request, so allowed for this session the connection ends as soon as this call returns, and \
+     the agent's next request finds it disconnected. To let the agent keep using it, choose \
+     Allow until this client exits: every session it starts can then use it without asking.";
 
 /// An open question: where its dialog is, and which one it is.
 #[derive(Debug)]
@@ -135,7 +143,7 @@ fn open_in(
         }
     };
     let (allow, allow_for_client, deny) = (answer.clone(), answer.clone(), answer);
-    let offers_client = matches!(request.asking, Asking::Connect { for_client: true });
+    let offers_client = request.offers_client_scope();
     let confirmation = confirmation(&request);
     let details = details(&request);
     window
@@ -199,20 +207,23 @@ fn confirmation(request: &ApprovalRequest) -> Confirmation {
             .text(" in ")
             .name(&request.context)
             .text(". Nothing changes unless you allow it."),
-        Asking::Connect { for_client } => {
+        Asking::Connect { client } => {
             let text = ConfirmText::from("An agent connected to Fernrohr asks to connect ")
                 .name(&request.context)
                 .text(
                     ". Once connected, the agent can read this cluster. Nothing connects unless \
-                     you allow it. Allowed for this session, its next session asks again.",
+                     you allow it.",
                 );
-            if for_client {
-                text.text(
-                    " Allowed until this client exits, every session it starts can use it \
-                     without asking - for an MCP gateway that starts a session per request.",
-                )
-            } else {
-                text
+            match client {
+                ConnectClient::Unknown => {
+                    text.text(" Allowed for this session, its next session asks again.")
+                }
+                ConnectClient::Known => text.text(
+                    " Allowed for this session, its next session asks again. Allowed until \
+                     this client exits, every session it starts can use it without asking - \
+                     for an MCP gateway that starts a session per request.",
+                ),
+                ConnectClient::PerRequest => text.text(PER_REQUEST_WARNING),
             }
         }
         Asking::ReplaceLayout => ConfirmText::from(

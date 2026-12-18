@@ -55,9 +55,9 @@ pub(crate) enum Asking {
     /// Connecting a context (`connect_context`), which lets the agent read
     /// it. It changes nothing in the cluster and disconnecting undoes it, so
     /// it is the recoverable tier (`mcp-connect-and-focus` D2). Allowed for
-    /// the asking session by default; `for_client` offers allowing it until
-    /// the session's client exits too, when that client is known (App#490).
-    Connect { for_client: bool },
+    /// the asking session by default; allowing it until the session's client
+    /// exits is offered too when that client is known (App#490).
+    Connect { client: ConnectClient },
     /// Showing a context only the asking agent holds in a window
     /// (`open_panel`, `mcp-connections`: the user's decision on review of
     /// App#435). The window then holds it, so every other agent can use it
@@ -69,12 +69,43 @@ pub(crate) enum Asking {
     ReplaceLayout,
 }
 
+/// What the app knows about the client asking to connect, which decides the
+/// choices `connect_context`'s question offers and what it warns about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConnectClient {
+    /// The kernel didn't name the client: only "for this session" is offered.
+    Unknown,
+    /// A named client: "until this client exits" is offered too.
+    Known,
+    /// A named client that starts a session per request (App#534): "for this
+    /// session" ends with this very call, and the question says so.
+    PerRequest,
+}
+
+impl ConnectClient {
+    /// Whether "until this client exits" is offered.
+    pub(crate) fn offers_client_scope(self) -> bool {
+        match self {
+            Self::Unknown => false,
+            Self::Known | Self::PerRequest => true,
+        }
+    }
+}
+
 impl ApprovalRequest {
     /// Whether the dialog is the irreversible tier.
     pub(crate) fn irreversible(&self) -> bool {
         match self.asking {
             Asking::Action { irreversible } => irreversible,
             Asking::Connect { .. } | Asking::ShowInWindow | Asking::ReplaceLayout => false,
+        }
+    }
+
+    /// Whether the question offers allowing it until the client exits.
+    pub(crate) fn offers_client_scope(&self) -> bool {
+        match self.asking {
+            Asking::Connect { client } => client.offers_client_scope(),
+            Asking::Action { .. } | Asking::ShowInWindow | Asking::ReplaceLayout => false,
         }
     }
 
@@ -112,11 +143,11 @@ impl ApprovalRequest {
 
     /// The question `connect_context` asks before connecting `context`,
     /// naming the tunnel it is bound to and that tunnel's kind, if any.
-    /// `for_client` offers allowing it until the asking client exits.
+    /// `client` decides whether allowing it until the client exits is offered.
     pub(crate) fn connect(
         context: &str,
         tunnel: Option<(&str, TunnelKind)>,
-        for_client: bool,
+        client: ConnectClient,
     ) -> Self {
         let tunnel = match tunnel {
             Some((name, kind)) => format!("{name} ({})", tunnel_kind_name(kind)),
@@ -131,7 +162,7 @@ impl ApprovalRequest {
             kind: String::new(),
             targets: Vec::new(),
             parameters: vec![("Tunnel".into(), tunnel)],
-            asking: Asking::Connect { for_client },
+            asking: Asking::Connect { client },
         }
     }
 }
@@ -203,7 +234,7 @@ pub(in crate::mcp) async fn approve(
     request: ApprovalRequest,
 ) -> Result<Scope, ToolError> {
     let _turn = gate.turn.lock().await;
-    let offers_client = matches!(request.asking, Asking::Connect { for_client: true });
+    let offers_client = request.offers_client_scope();
     match tokio::time::timeout(gate.timeout, gate.approver.ask(request)).await {
         Ok(Ok(Answer::Allow)) => Ok(Scope::Session),
         // Only what was offered: an answer the dialog didn't offer is the
