@@ -11,6 +11,10 @@
 //! be ended like an agent's hold ([`EndTarget`]); one in its grace period goes
 //! by itself and has no End button. Disconnect closes the connection either way.
 //!
+//! A hold allowed until its client exits says so, with how long ago the user
+//! allowed it (security pass 2026-12-18, S1): that allowance has no time limit,
+//! so its age is what tells the user it has been open for days.
+//!
 //! A window is named as "Window", numbered when several hold the context, with
 //! the other contexts it shows - not by its title, which repeats the row's
 //! context name and the app's (App#543).
@@ -22,7 +26,7 @@ use crate::ui::picker_tunnel::TunnelChoice;
 use crate::ui::status_bar::{StatusBarView, StatusItem};
 use gpui_kit::App;
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// How many of a window's other contexts its label names before "and N more".
 const OTHER_CONTEXTS_NAMED: usize = 2;
@@ -43,6 +47,9 @@ pub(super) enum HolderLabel {
         name: Option<String>,
         /// Whether this agent's request opened the connection.
         connected_it: bool,
+        /// How long ago the user allowed this hold until the client exits;
+        /// `None` for a hold allowed for this session only.
+        held_for: Option<Duration>,
     },
     /// An ended MCP session's lingering hold: its client's self-reported
     /// `name`, and how long the hold keeps the connection open after the
@@ -51,6 +58,9 @@ pub(super) enum HolderLabel {
         hold: LingerId,
         name: Option<String>,
         until: LingerUntil,
+        /// How long ago the user allowed the hold kept while its client runs;
+        /// `None` in its grace period.
+        held_for: Option<Duration>,
     },
 }
 
@@ -99,13 +109,46 @@ impl HolderLabel {
     pub(super) fn text(&self) -> String {
         match self {
             HolderLabel::Window { number, others } => window_text(*number, others),
-            HolderLabel::Agent { name, .. } => client_text(name.as_deref()),
-            HolderLabel::Ended { name, until, .. } => format!(
-                "{}, session ended \u{00b7} {}",
+            HolderLabel::Agent { name, held_for, .. } => {
+                let mut text = client_text(name.as_deref());
+                if let Some(age) = held_for {
+                    text.push_str(" \u{00b7} allowed until the client exits");
+                    text.push_str(&held_for_text(*age));
+                }
+                text
+            }
+            HolderLabel::Ended {
+                name,
+                until,
+                held_for,
+                ..
+            } => format!(
+                "{}, session ended \u{00b7} {}{}",
                 client_text(name.as_deref()),
-                until_text(*until)
+                until_text(*until),
+                held_for.map(held_for_text).unwrap_or_default()
             ),
         }
+    }
+}
+
+/// " · held for 3 h 12 min": how long a client-scoped allowance has been open,
+/// rounded down, so it never reads longer than it is.
+fn held_for_text(age: Duration) -> String {
+    format!(" \u{00b7} held for {}", age_text(age))
+}
+
+/// An age in whole minutes, hours and minutes, or days and hours.
+pub(super) fn age_text(age: Duration) -> String {
+    let mins = age.as_secs() / 60;
+    let (days, hours, mins) = (mins / (24 * 60), mins / 60 % 24, mins % 60);
+    match (days, hours, mins) {
+        (0, 0, 0) => "under a minute".to_string(),
+        (0, 0, mins) => format!("{mins} min"),
+        (0, hours, 0) => format!("{hours} h"),
+        (0, hours, mins) => format!("{hours} h {mins} min"),
+        (days, 0, _) => format!("{days} d"),
+        (days, hours, _) => format!("{days} d {hours} h"),
     }
 }
 
@@ -179,6 +222,23 @@ impl ConnectionRow {
             .collect()
     }
 
+    /// Whether a holder shows how long its client-scoped allowance has been
+    /// held, which goes stale without a redraw.
+    pub(super) fn shows_age(&self) -> bool {
+        self.holders.iter().any(|holder| {
+            matches!(
+                holder,
+                HolderLabel::Agent {
+                    held_for: Some(_),
+                    ..
+                } | HolderLabel::Ended {
+                    held_for: Some(_),
+                    ..
+                }
+            )
+        })
+    }
+
     /// How the row names each window holding this context.
     pub(super) fn window_labels(&self) -> Vec<String> {
         self.holders
@@ -210,6 +270,9 @@ impl TunnelNames {
 /// Every context with an open connection and a holder, by name.
 pub(super) fn rows(cx: &App, tunnels: &TunnelNames) -> Vec<ConnectionRow> {
     let now = Instant::now();
+    let wall = SystemTime::now();
+    // A clock set back reads as "under a minute", never as a panic.
+    let age = |since: SystemTime| wall.duration_since(since).unwrap_or_default();
     let mut contexts = ClusterRegistry::open_contexts(cx);
     contexts.sort();
     contexts
@@ -266,12 +329,14 @@ pub(super) fn rows(cx: &App, tunnels: &TunnelNames) -> Vec<ConnectionRow> {
                             id: *id,
                             name: LiveAgents::name(cx, *id),
                             connected_it: connected_by == Some(*holder),
+                            held_for: LiveAgents::allowed_since(cx, *id, &context).map(age),
                         }),
                         Holder::Lingering(hold) => ClusterRegistry::lingered(cx, &context, *hold)
                             .map(|lingered| HolderLabel::Ended {
                                 hold: *hold,
                                 name: lingered.name,
                                 until: lingered.until,
+                                held_for: LiveAgents::kept_since(cx, *hold).map(age),
                             }),
                     })
                     .collect();

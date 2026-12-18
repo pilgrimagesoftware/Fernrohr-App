@@ -37,6 +37,7 @@ async fn an_agent_only_connection_is_listed_with_its_state_and_holder(cx: &mut T
             id: assistant,
             name: Some("assistant".into()),
             connected_it: true,
+            held_for: None,
         }],
         "the agent is the only holder"
     );
@@ -134,6 +135,7 @@ async fn a_shared_connection_lists_the_window_and_marks_who_connected_it(cx: &mu
                 id: assistant,
                 name: Some("assistant".into()),
                 connected_it: true,
+                held_for: None,
             },
         ],
         "windows first, then the agent, still marked as the one that connected it"
@@ -267,6 +269,7 @@ async fn a_lingering_hold_names_its_client_and_how_long_it_stays_open(cx: &mut T
             hold,
             name: Some("assistant".into()),
             until: LingerUntil::Grace(std::time::Duration::from_secs(30)),
+            held_for: None,
         }],
         "the ended session's hold, by its client"
     );

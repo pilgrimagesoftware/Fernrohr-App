@@ -196,11 +196,15 @@ Each row shows:
     `Agent (MCP client reporting itself as "my-assistant")`, or as
     `Agent (unnamed MCP client)` if it gave no name. The name is only what the client reported, so don't treat it as proof of who it is. The
     client that opened the connection is marked "connected it", even after a window also uses it.
+    An agent you allowed until its client exits also says how long ago you allowed it, for example
+    `Agent (MCP client reporting itself as "my-assistant") · allowed until the client exits · held for 2 h 5 min`.
+    That allowance has no time limit, so the age is how you notice one that has been open for days.
   - A client whose session has ended but whose hold still keeps the connection open is listed with
     how long it can stay open, for example
     `Agent (MCP client reporting itself as "my-assistant"), session ended · stays open up to 30 s`, or,
     for a connection allowed until the client exits,
-    `Agent (MCP client reporting itself as "my-assistant"), session ended · stays open while the client runs`.
+    `Agent (MCP client reporting itself as "my-assistant"), session ended · stays open while the client runs · held for 3 d 4 h`.
+    The age counts from when you allowed it, across all of that client's sessions.
     Ended sessions are listed in the order they ended.
 
 The list updates as connections open, change state and close. A row disappears when its last

@@ -62,7 +62,7 @@ async fn a_hold_kept_while_its_client_runs_says_so_and_can_be_ended(cx: &mut Tes
     assert_eq!(
         rows[0].holders[0].text(),
         "Agent (MCP client reporting itself as \u{201c}assistant\u{201d}), session ended \u{00b7} \
-         stays open while the client runs"
+         stays open while the client runs \u{00b7} held for under a minute"
     );
     assert_eq!(
         rows[0]
