@@ -58,11 +58,13 @@ pub(crate) fn status(cx: &App) -> HelmStatus {
 #[cfg(not(test))]
 pub(super) fn refresh(configured: Option<PathBuf>, cx: &mut App) {
     let checked = crate::runtime::spawn_stream(cx, 1, move |tx| async move {
-        // `login_path` blocks on the login shell the first time it runs.
+        // `login_path` blocks on the login shell until a lookup succeeds.
         let path_env = tokio::task::spawn_blocking(crate::util::login_env::login_path)
             .await
             .unwrap_or_default();
-        let _ = tx.send(locate(configured.as_deref(), path_env).await).await;
+        let _ = tx
+            .send(locate(configured.as_deref(), &path_env).await)
+            .await;
     });
     let check = cx.spawn(async move |cx: &mut gpui_kit::AsyncApp| {
         let mut checked = checked;

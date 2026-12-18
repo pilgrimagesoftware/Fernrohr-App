@@ -99,7 +99,6 @@ impl CommandTransport {
         }
         tokio::task::spawn_blocking(crate::util::login_env::login_path)
             .await
-            .map(str::to_string)
             .unwrap_or_default()
     }
 
