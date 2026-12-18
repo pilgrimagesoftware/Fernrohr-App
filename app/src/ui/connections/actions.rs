@@ -2,11 +2,12 @@
 //! the selected row; a row's icon button selects its row first, so the click and
 //! the key do the same thing.
 //!
-//! End Agent's Hold ends exactly one agent's hold. By mouse, each agent on the
-//! row has its own button. By key, a row with one agent ends that agent's hold
-//! at once, and a row with several opens a picker ([`super::agent_picker`]) so
-//! the user chooses which; the others keep the context. That agent's later
-//! request for the context then needs approval, as for a new one.
+//! End Agent's Hold ends exactly one holder's hold: an agent's, or one kept
+//! while an ended session's client runs (App#534). By mouse, each such holder
+//! on the row has its own button. By key, a row with one ends its hold at once,
+//! and a row with several opens a picker ([`super::agent_picker`]) so the user
+//! chooses which; the others keep the context. That client's later request for
+//! the context then needs approval, as for a new one.
 //!
 //! Proceed and Cancel answer a manual tunnel the selected row is waiting on. They
 //! are the app-wide Proceed with Manual Tunnel and Cancel Manual Tunnel commands
@@ -14,9 +15,8 @@
 //! which tunnel. With no tunnel waiting on the selected row, the command goes on
 //! to the app-wide handler. Every route ends in `ManualConfirmations::resolve`.
 
-use super::rows::{ConnectionRow, HolderLabel};
+use super::rows::{ConnectionRow, EndTarget, HolderLabel};
 use super::window::ConnectionsWindow;
-use crate::k8s::cluster::session::{AgentId, ClusterRegistry};
 use crate::tunnel::manual::{Decision, ManualConfirmations};
 use crate::ui::confirm_dialog::{self, Confirmation, Severity};
 use crate::ui::confirm_text::ConfirmText;
@@ -107,27 +107,27 @@ impl ConnectionsWindow {
     }
 
     /// End Agent's Hold from the keyboard: ends the hold of the selected row's
-    /// one agent, without asking; with several agents, asks which one
-    /// ([`super::agent_picker`]) so only that agent's hold ends. The connection
-    /// closes if nothing else holds it.
+    /// one endable holder, without asking; with several, asks which one
+    /// ([`super::agent_picker`]) so only that hold ends. The connection closes
+    /// if nothing else holds it.
     pub(super) fn end_agent_hold(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(row) = self.selected_row(cx) else {
             return;
         };
-        let mut agents = row.agent_labels();
-        match agents.len() {
+        let mut targets = row.end_targets();
+        match targets.len() {
             0 => {}
             1 => {
-                let (agent, _) = agents.remove(0);
-                ClusterRegistry::release(cx, &row.context, agent);
+                let (target, _) = targets.remove(0);
+                target.end(&row.context, cx);
             }
-            _ => super::agent_picker::open(row.context, agents, window, cx),
+            _ => super::agent_picker::open(row.context, targets, window, cx),
         }
     }
 
-    /// One agent's End button: ends only `agent`'s hold on `context`.
-    pub(super) fn end_one(&mut self, context: &str, agent: AgentId, cx: &mut Context<Self>) {
-        ClusterRegistry::release(cx, context, agent);
+    /// One holder's End button: ends only `target`'s hold on `context`.
+    pub(super) fn end_one(&mut self, context: &str, target: EndTarget, cx: &mut Context<Self>) {
+        target.end(context, cx);
     }
 
     /// Proceed or Cancel for the tunnel the selected row is waiting on. Returns

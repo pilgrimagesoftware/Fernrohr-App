@@ -166,26 +166,24 @@ impl ConnectionsWindow {
                     ..
                 }
             );
-            // Each agent gets its own End button, so a click ends only its hold.
-            let end = match holder {
-                HolderLabel::Agent { id, .. } => {
-                    let (agent, ended) = (*id, context.clone());
-                    let button = self.button(
-                        &context,
-                        RowTool {
-                            id: end_hold_button_id(&context, agent_index),
-                            icon: IconName::Undo2,
-                            label: END_HOLD_TOOLTIP,
-                            action: Box::new(ConnectionsEndAgentHold),
-                        },
-                        move |this, _window, cx| this.end_one(&ended, agent, cx),
-                        cx,
-                    );
-                    agent_index += 1;
-                    Some(button)
-                }
-                HolderLabel::Window { .. } | HolderLabel::Ended { .. } => None,
-            };
+            // Each agent, and each hold kept while its client runs, gets its
+            // own End button, so a click ends only that hold.
+            let end = holder.end_target().map(|target| {
+                let ended = context.clone();
+                let button = self.button(
+                    &context,
+                    RowTool {
+                        id: end_hold_button_id(&context, agent_index),
+                        icon: IconName::Undo2,
+                        label: END_HOLD_TOOLTIP,
+                        action: Box::new(ConnectionsEndAgentHold),
+                    },
+                    move |this, _window, cx| this.end_one(&ended, target, cx),
+                    cx,
+                );
+                agent_index += 1;
+                button
+            });
             holders.push(
                 div()
                     .flex()
@@ -194,6 +192,7 @@ impl ConnectionsWindow {
                     .child(
                         div()
                             .debug_selector(move || selector)
+                            .min_w_0()
                             .text_sm()
                             .text_color(theme.muted_foreground)
                             .child(if connected_it {
@@ -286,10 +285,14 @@ impl ConnectionsWindow {
             .on_click(move |_, _, cx| {
                 let _ = this.update(cx, |this, cx| this.select(&clicked, cx));
             })
+            // The text column takes what the buttons leave and wraps long
+            // holder labels, so the buttons stay in the window.
             .child(
                 div()
                     .flex()
                     .flex_col()
+                    .flex_1()
+                    .min_w_0()
                     .gap_0p5()
                     .child(
                         div()
@@ -302,7 +305,7 @@ impl ConnectionsWindow {
                     )
                     .children(holders),
             )
-            .child(buttons)
+            .child(buttons.flex_none())
     }
 
     /// One of a row's icon buttons: it selects `context`'s row, then runs

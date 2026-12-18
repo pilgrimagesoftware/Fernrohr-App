@@ -17,6 +17,15 @@ async fn a_per_request_client_is_told_this_session_ends_with_the_call(cx: &mut T
         body.contains("connection ends as soon as this call returns"),
         "{body}"
     );
+    // Hedged (App#548): a long-lived client that restarted looks the same.
+    assert!(
+        body.contains("it may start a new one for every request. If it does"),
+        "{body}"
+    );
+    assert!(
+        body.contains("and you allow it for this session only"),
+        "{body}"
+    );
     assert!(
         body.contains(&format!("choose {ALLOW_FOR_CLIENT}")),
         "{body}"
