@@ -139,6 +139,10 @@ context bound to an SSH tunnel never sends its tunnel's local port through a pro
 from the Dock or Finder doesn't see proxy variables exported in your shell, so set `proxy-url` in
 the kubeconfig for a cluster that needs a proxy.
 
+A kubeconfig usually names its credential plugin by command alone, such as
+`gke-gcloud-auth-plugin`. Fernrohr finds it on your login shell's `PATH`, as a terminal would, even
+when the app was opened from the Dock or started at login.
+
 > An unreachable API server or a failing credential plugin is a problem outside Fernrohr. Check
 > that the cluster is up, that you can reach it, and that the plugin works in a terminal first.
 {: .warning}

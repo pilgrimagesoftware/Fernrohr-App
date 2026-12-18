@@ -1,6 +1,6 @@
 //! `command-tunnels` 4.1: the kind switch keeps both forms' values, each kind saves,
 //! each command-tunnel validation error is named on its field, and the switch works
-//! from the keyboard.
+//! from the keyboard; the command is in the code font (#541).
 
 // NAMED imports only (no `use super::*;`): a glob of `gpui_kit::*` next to
 // `#[gpui_kit::test]` shadows the builtin `#[test]` and blows the macro-expansion budget.
@@ -206,4 +206,46 @@ async fn the_kind_switch_works_from_the_keyboard(cx: &mut TestAppContext) {
     vcx.simulate_keystrokes("shift-tab");
     press_space(&mut vcx);
     assert_eq!(kind(&mut vcx), TunnelKind::Ssh);
+}
+
+/// #541: the command is drawn in the code font, as a terminal shows it; the mode
+/// radios' labels keep the dialog's font.
+#[test]
+fn the_command_is_in_the_code_font() {
+    use crate::ui::typography::recorder::with_recorded_text;
+    use gpui_kit::component::ActiveTheme as _;
+    use gpui_kit::test::TestWindowExt as _;
+
+    const COMMAND: &str = "ssh -N -L{port}:127.0.0.1:8888 bastion";
+    with_recorded_text(|cx, recorded| {
+        cx.update(|cx| {
+            crate::util::test_ui::init(cx);
+            crate::ui::theme::init(crate::config::ui::Theme::Light, cx);
+            // The test text system has no fonts installed, so the theme's code
+            // family falls back to the UI font; name one that can't be confused.
+            cx.global_mut::<gpui_kit::component::Theme>()
+                .mono_font_family = "Monaco".into();
+        });
+        let path = temp_tunnels_path();
+        let editor = cx.add_window(move |window, cx| TunnelEditor::create(path, window, cx));
+        editor
+            .update(cx, |editor, window, cx| {
+                editor.set_kind(TunnelKind::Command, cx);
+                editor
+                    .command_line
+                    .update(cx, |s, cx| s.set_value(COMMAND, window, cx));
+            })
+            .unwrap();
+        let window: gpui_kit::AnyWindowHandle = editor.into();
+        window
+            .update(cx, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+
+        let code = cx.update(|cx| cx.theme().mono_font_family.clone());
+        assert_eq!(recorded.family_of(COMMAND), code, "the command");
+        assert_ne!(recorded.family_of("Forward"), code, "a mode's label");
+        window
+            .update(cx, |_, window, _| window.remove_window())
+            .unwrap();
+    });
 }
