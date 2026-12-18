@@ -24,18 +24,26 @@ pub(crate) const ID_PREFIX: &str = "agent-approval";
 
 /// The second allow choice for a connection (App#490).
 pub(crate) const ALLOW_FOR_CLIENT: &str = "Allow until this client exits";
+/// The first allow choice for a connection, as its button reads.
+const ALLOW_FOR_SESSION: &str = "Allow for this session";
 
 /// What a connection's question says when its client may start a session per
 /// request (App#534): it has started more than one session, which a
 /// per-request client does but so does a long-lived client that restarted its
 /// MCP server (App#548), so it says "may". For a per-request client, "for this
 /// session" would end with this one call, and the agent's next request would
-/// find the context disconnected.
-pub(crate) const PER_REQUEST_WARNING: &str = " This client has already started more than one \
-     session, so it may start a new one for every request. If it does, and you allow it for this \
-     session only, the connection ends as soon as this call returns, and the agent's next request \
-     finds it disconnected. To let the agent keep using it, choose Allow until this client exits: \
-     every session it starts can then use it without asking, until the client exits.";
+/// find the context disconnected. It names both buttons by their labels, and
+/// the client-wide one's key (`alternate_key`, from the live keymap), since
+/// Enter picks the other one.
+fn per_request_warning(alternate_key: &str) -> String {
+    format!(
+        " This client has already started more than one session, so it may start a new one for \
+         every request. If it does, and you choose {ALLOW_FOR_SESSION}, the connection ends as \
+         soon as this call returns, and the agent's next request finds it disconnected. To let \
+         the agent keep using it, choose {ALLOW_FOR_CLIENT} ({alternate_key}): every session it \
+         starts can then use it without asking, until the client exits."
+    )
+}
 
 /// An open question: where its dialog is, and which one it is.
 #[derive(Debug)]
@@ -148,10 +156,10 @@ fn open_in(
     };
     let (allow, allow_for_client, deny) = (answer.clone(), answer.clone(), answer);
     let offers_client = request.offers_client_scope();
-    let confirmation = confirmation(&request);
     let details = details(&request);
     window
         .update(cx, move |_, window, cx| {
+            let confirmation = confirmation(&request, &confirm_dialog::alternate_key_text(window));
             window.activate_window();
             // The agent decides when this appears, and it takes focus: armed,
             // so a key the user was already pressing, or a click meant for
@@ -204,7 +212,9 @@ fn asking_window(cx: &App) -> Option<AnyWindowHandle> {
         .or_else(|| cx.windows().into_iter().find(is_main))
 }
 
-fn confirmation(request: &ApprovalRequest) -> Confirmation {
+/// The question for `request`. `alternate_key` is how the client-wide allow
+/// choice's key reads, for a question that names it.
+fn confirmation(request: &ApprovalRequest, alternate_key: &str) -> Confirmation {
     let body = match request.asking {
         Asking::Action { .. } => ConfirmText::from("An agent connected to Fernrohr asks to ")
             .text(&request.confirm.to_lowercase())
@@ -227,7 +237,7 @@ fn confirmation(request: &ApprovalRequest) -> Confirmation {
                      this client exits, every session it starts can use it without asking - \
                      for an MCP gateway that starts a session per request.",
                 ),
-                ConnectClient::PerRequest => text.text(PER_REQUEST_WARNING),
+                ConnectClient::PerRequest => text.text(&per_request_warning(alternate_key)),
             }
         }
         Asking::ReplaceLayout => ConfirmText::from(

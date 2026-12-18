@@ -61,7 +61,7 @@ async fn a_hold_kept_while_its_client_runs_says_so_and_can_be_ended(cx: &mut Tes
     let rows = vcx.rows();
     assert_eq!(
         rows[0].holders[0].text(),
-        "MCP client reporting itself as \u{201c}assistant\u{201d}, session ended \u{00b7} \
+        "Agent (MCP client reporting itself as \u{201c}assistant\u{201d}), session ended \u{00b7} \
          stays open while the client runs"
     );
     assert_eq!(
@@ -194,4 +194,32 @@ fn grace_text_rounds_up() {
     ] {
         assert_eq!(grace_text(Duration::from_secs_f64(secs)), text, "{secs} s");
     }
+}
+
+/// Disconnect ends a hold kept while its client runs too, so its question
+/// names that hold beside the live agents' (UX pass U2).
+#[gpui_kit::test]
+async fn disconnect_names_a_hold_kept_while_its_client_runs(cx: &mut TestAppContext) {
+    use crate::ui::connections::actions::disconnect_body;
+
+    init(cx);
+    session(cx, "cluster-a", waiting());
+    kept(cx, "cluster-a", "assistant");
+    let mut vcx = open(cx);
+
+    let body = disconnect_body(&vcx.rows().remove(0));
+    assert_eq!(
+        body.plain(),
+        "\u{201c}cluster-a\u{201d} will disconnect. It ends the hold kept for agent \
+         \u{201c}assistant\u{201d} (self-reported) while its client runs."
+    );
+
+    super::support::agent(cx, "cluster-a", None);
+    let body = disconnect_body(&vcx.rows().remove(0));
+    assert_eq!(
+        body.plain(),
+        "\u{201c}cluster-a\u{201d} will disconnect. It ends the hold of an unnamed agent. It \
+         also ends the hold kept for agent \u{201c}assistant\u{201d} (self-reported) while its \
+         client runs."
+    );
 }
