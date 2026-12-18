@@ -19,7 +19,7 @@
 //! wait ends; the connection carries on either way. An approved connection no
 //! window holds also opens the Connections window with its row selected.
 
-use super::super::approval::{ApprovalRequest, Scope, approve};
+use super::super::approval::{ApprovalRequest, ConnectClient, Scope, approve};
 use super::super::cluster::{
     ContextStatus, caller_agent, client_holds, kubeconfig_contexts, status,
 };
@@ -51,7 +51,9 @@ pub(super) fn register(registry: &mut ToolRegistry) {
          no approval, and that window comes forward if it's the frontmost one. Waits briefly, then \
          reports `connected`, `waiting_for_tunnel`, `awaiting_confirmation` (the user must \
          confirm a manual tunnel), `failed` with a reason, or `connecting` if it is still \
-         going; `list_contexts` reports later changes.",
+         going; `list_contexts` reports later changes. An approved connection also reports \
+         `scope` (`session` or `client`); a `note` warns when it was allowed for this session \
+         only but this client starts a session per request, so it ends with this call.",
         ToolKind::Navigate,
         connect_context,
     );
@@ -96,18 +98,28 @@ async fn connect_context(input: ConnectContextInput, tools: ToolContext) -> Tool
     // "Until this client exits" is offered only for a client the kernel named,
     // and the question names it - process and pid - so the user knows which
     // client they'd be allowing (security pass 2, S8).
-    let client = tools
+    let (label, client) = tools
         .foreground
-        .run(move |cx| LiveAgents::client(cx, agent).and_then(ClientProcess::label))
+        .run(move |cx| {
+            let label = LiveAgents::client(cx, agent).and_then(ClientProcess::label);
+            let client = match label {
+                None => ConnectClient::Unknown,
+                Some(_) if LiveAgents::starts_session_per_request(cx, agent) => {
+                    ConnectClient::PerRequest
+                }
+                Some(_) => ConnectClient::Known,
+            };
+            (label, client)
+        })
         .await?;
     let mut request = ApprovalRequest::connect(
         &context,
         tunnel.as_ref().map(|(name, kind)| (name.as_str(), *kind)),
-        client.is_some(),
+        client,
     );
     request
         .parameters
-        .extend(client.map(|label| ("Client".to_string(), label)));
+        .extend(label.map(|label| ("Client".to_string(), label)));
     let scope = approve(&tools.approvals, request).await?;
 
     // The session may have ended while the user was deciding; its approval
@@ -130,7 +142,32 @@ async fn connect_context(input: ConnectContextInput, tools: ToolContext) -> Tool
         return Err(session_ended());
     }
     let (state, reason) = settle(&tools, &context).await?;
-    Ok(output(&context, state, reason, false))
+    let mut reply = output(&context, state, reason, false);
+    reply
+        .content
+        .insert("scope".into(), Value::from(scope_name(scope)));
+    if scope == Scope::Session && client == ConnectClient::PerRequest {
+        reply
+            .content
+            .insert("note".into(), Value::from(PER_REQUEST_NOTE));
+    }
+    Ok(reply)
+}
+
+/// What an approved `connect_context` tells a client that starts a session per
+/// request when the user allowed it for this session only (App#534): its next
+/// request would otherwise read `disconnected` with no reason given.
+pub(super) const PER_REQUEST_NOTE: &str = "Allowed for this session only. This MCP client \
+     starts a new session for every request, so this connection ends when this call returns \
+     and later requests will report the context as disconnected. To keep using it, ask the \
+     user to connect it again and choose \"Allow until this client exits\" in Fernrohr.";
+
+/// Whom the user allowed the connection for, as the reply names it.
+fn scope_name(scope: Scope) -> &'static str {
+    match scope {
+        Scope::Session => "session",
+        Scope::Client => "client",
+    }
 }
 
 /// The error for a call whose session ended before it could hold anything.

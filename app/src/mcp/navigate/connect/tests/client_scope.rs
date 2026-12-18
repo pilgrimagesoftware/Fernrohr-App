@@ -8,8 +8,8 @@ use super::{connect, content, known, staging};
 use crate::consts::MCP_SESSION_GRACE;
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::cluster::session::{AgentId, ClientProcess, LiveAgents};
-use crate::mcp::approval::Asking;
 use crate::mcp::approval::scripted::{Script, Scripted};
+use crate::mcp::approval::{Asking, ConnectClient};
 use crate::mcp::navigate::test_support::{Harness, workspace};
 use crate::mcp::session::Caller;
 use crate::mcp::tools::ToolContext;
@@ -58,7 +58,9 @@ async fn allowed_for_the_session_its_clients_other_sessions_ask_again(cx: &mut T
     content(connect(cx, &first, "staging").await);
     assert_eq!(
         first_user.asked()[0].asking,
-        Asking::Connect { for_client: true },
+        Asking::Connect {
+            client: ConnectClient::Known
+        },
         "both choices offered for a known client"
     );
     // Security pass 2, S8: and the question names that client.
@@ -129,7 +131,9 @@ async fn an_unknown_client_is_offered_this_session_only(cx: &mut TestAppContext)
     content(connect(cx, &tools, "staging").await);
     assert_eq!(
         user.asked()[0].asking,
-        Asking::Connect { for_client: false }
+        Asking::Connect {
+            client: ConnectClient::Unknown
+        }
     );
     assert!(
         cx.update(|cx| LiveAgents::client(cx, agent)).is_none(),
