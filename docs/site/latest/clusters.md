@@ -192,15 +192,15 @@ Each row shows:
   - A window is listed as `Window`. When several windows use the context they are numbered,
     `Window 1` being the frontmost, and a window that also shows other contexts names them, for
     example `Window 2, also showing context-2, context-3 and 1 more`.
-  - An MCP client is listed as it named itself, for example
-    `MCP client reporting itself as "my-assistant"`, or as `Unnamed MCP client` if it gave no
-    name. The name is only what the client reported, so don't treat it as proof of who it is. The
+  - An agent is listed with the name its MCP client gave itself, for example
+    `Agent (MCP client reporting itself as "my-assistant")`, or as
+    `Agent (unnamed MCP client)` if it gave no name. The name is only what the client reported, so don't treat it as proof of who it is. The
     client that opened the connection is marked "connected it", even after a window also uses it.
   - A client whose session has ended but whose hold still keeps the connection open is listed with
     how long it can stay open, for example
-    `MCP client reporting itself as "my-assistant", session ended · stays open up to 30 s`, or,
+    `Agent (MCP client reporting itself as "my-assistant"), session ended · stays open up to 30 s`, or,
     for a connection allowed until the client exits,
-    `MCP client reporting itself as "my-assistant", session ended · stays open while the client runs`.
+    `Agent (MCP client reporting itself as "my-assistant"), session ended · stays open while the client runs`.
     Ended sessions are listed in the order they ended.
 
 The list updates as connections open, change state and close. A row disappears when its last
@@ -229,8 +229,8 @@ Proceed with Manual Tunnel and Cancel Manual Tunnel commands, so off macOS the k
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>, and a
 rebinding applies here too. On a row that isn't waiting, they behave as they do anywhere else.
 
-Disconnect asks first. The dialog names each window whose panels for the context will close and
-each agent that will lose it. Confirm with <kbd>Enter</kbd> or cancel with <kbd>Esc</kbd>.
+Disconnect asks first. The dialog counts the windows whose panels for the context will close, and
+names each agent that will lose it, including a hold kept while an ended session's client runs. Confirm with <kbd>Enter</kbd> or cancel with <kbd>Esc</kbd>.
 
 End agent's hold ends one agent's hold and leaves everyone else's. Click the button beside the
 agent you want. With <kbd>E</kbd>, a row with one agent ends that agent's hold at once; when several

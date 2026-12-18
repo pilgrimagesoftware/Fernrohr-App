@@ -37,8 +37,11 @@ use gpui_kit::*;
 use std::rc::Rc;
 
 mod arming;
+mod keys;
+
 use arming::Arming;
 pub(crate) use arming::{Answers, open_armed};
+pub(crate) use keys::alternate_key_text;
 
 actions!(confirm_dialog, [ConfirmIrreversible, ConfirmAlternate]);
 
