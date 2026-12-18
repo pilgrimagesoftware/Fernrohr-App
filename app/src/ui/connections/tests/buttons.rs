@@ -142,7 +142,7 @@ async fn the_confirmation_names_windows_and_agents(cx: &mut TestAppContext) {
     assert_eq!(
         body.plain(),
         "\u{201c}cluster-a\u{201d} will disconnect. It closes the panels for it in its window. \
-         It ends the hold of \u{201c}assistant\u{201d} (self-reported), an unnamed agent."
+         It ends the hold of agent \u{201c}assistant\u{201d} (self-reported), an unnamed agent."
     );
     assert_eq!(body.name_list(), ["cluster-a", "assistant"]);
 }

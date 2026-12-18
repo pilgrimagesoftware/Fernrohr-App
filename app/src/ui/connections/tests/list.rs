@@ -42,7 +42,7 @@ async fn an_agent_only_connection_is_listed_with_its_state_and_holder(cx: &mut T
     );
     assert_eq!(
         rows[0].holders[0].text(),
-        "MCP client reporting itself as \u{201c}assistant\u{201d}",
+        "Agent (MCP client reporting itself as \u{201c}assistant\u{201d})",
         "its name is labelled as self-reported"
     );
     assert!(vcx.drawn(&row_selector("cluster-a")));
@@ -161,7 +161,10 @@ async fn a_row_names_its_mcp_client_and_window_without_repeating_the_context(
         .collect();
     assert_eq!(
         texts,
-        ["Window", "MCP client reporting itself as \u{201c}X\u{201d}"],
+        [
+            "Window",
+            "Agent (MCP client reporting itself as \u{201c}X\u{201d})"
+        ],
         "both holders, the window first"
     );
     for text in &texts {
@@ -216,7 +219,10 @@ async fn a_client_without_a_name_is_an_unnamed_agent(cx: &mut TestAppContext) {
     agent(cx, "cluster-c", None);
     let mut vcx = open(cx);
 
-    assert_eq!(vcx.rows()[0].holders[0].text(), "Unnamed MCP client");
+    assert_eq!(
+        vcx.rows()[0].holders[0].text(),
+        "Agent (unnamed MCP client)"
+    );
 }
 
 /// The window never names an agent by anything but what it reported, labelled.
@@ -266,7 +272,7 @@ async fn a_lingering_hold_names_its_client_and_how_long_it_stays_open(cx: &mut T
     );
     assert_eq!(
         rows[0].holders[0].text(),
-        "MCP client reporting itself as \u{201c}assistant\u{201d}, session ended \u{00b7} \
+        "Agent (MCP client reporting itself as \u{201c}assistant\u{201d}), session ended \u{00b7} \
          stays open up to 30 s"
     );
     assert!(

@@ -17,6 +17,7 @@
 
 use super::rows::{ConnectionRow, EndTarget, HolderLabel};
 use super::window::ConnectionsWindow;
+use crate::k8s::cluster::session::LingerUntil;
 use crate::tunnel::manual::{Decision, ManualConfirmations};
 use crate::ui::confirm_dialog::{self, Confirmation, Severity};
 use crate::ui::confirm_text::ConfirmText;
@@ -26,9 +27,10 @@ use gpui_kit::{Context, Window};
 /// `connections-disconnect-cancel` and `connections-disconnect-confirm`.
 pub(super) const DISCONNECT_ID_PREFIX: &str = "connections-disconnect";
 
-/// The Disconnect question for `row`: how many windows' panels close, and the
-/// agents that lose the context, each named. An agent is named as it reported
-/// itself, and says so.
+/// The Disconnect question for `row`: how many windows' panels close, the
+/// agents that lose the context, and the holds kept for an ended session's
+/// client while it runs (App#534), which Disconnect ends too. Each agent is
+/// named as it reported itself, and says so.
 pub(super) fn disconnect_body(row: &ConnectionRow) -> ConfirmText {
     let mut body = ConfirmText::new()
         .name(&row.context)
@@ -44,25 +46,56 @@ pub(super) fn disconnect_body(row: &ConnectionRow) -> ConfirmText {
             ));
         }
     }
-    let agents: Vec<&HolderLabel> = row
+    let agents: Vec<Option<&str>> = row
         .holders
         .iter()
-        .filter(|holder| matches!(holder, HolderLabel::Agent { .. }))
+        .filter_map(|holder| match holder {
+            HolderLabel::Agent { name, .. } => Some(name.as_deref()),
+            _ => None,
+        })
+        .collect();
+    let kept: Vec<Option<&str>> = row
+        .holders
+        .iter()
+        .filter_map(|holder| match holder {
+            HolderLabel::Ended {
+                name,
+                until: LingerUntil::ClientExits,
+                ..
+            } => Some(name.as_deref()),
+            _ => None,
+        })
         .collect();
     if !agents.is_empty() {
-        body = body.text(" It ends the hold of ");
-        for (index, agent) in agents.into_iter().enumerate() {
-            if index > 0 {
-                body = body.text(", ");
-            }
-            body = match agent {
-                HolderLabel::Agent {
-                    name: Some(name), ..
-                } => body.name(name).text(" (self-reported)"),
-                _ => body.text("an unnamed agent"),
-            };
+        body = agent_list(body.text(" It ends the hold of "), &agents).text(".");
+    }
+    if !kept.is_empty() {
+        let (also, holds, runs) = match (agents.is_empty(), kept.len()) {
+            (true, 1) => ("", "hold", "its client runs"),
+            (true, _) => ("", "holds", "their clients run"),
+            (false, 1) => (" also", "hold", "its client runs"),
+            (false, _) => (" also", "holds", "their clients run"),
+        };
+        body = agent_list(
+            body.text(&format!(" It{also} ends the {holds} kept for ")),
+            &kept,
+        )
+        .text(&format!(" while {runs}."));
+    }
+    body
+}
+
+/// `agents` in a sentence, separated by ", ": "agent “x” (self-reported)" as
+/// an agent reported itself, or "an unnamed agent".
+fn agent_list(mut body: ConfirmText, agents: &[Option<&str>]) -> ConfirmText {
+    for (index, name) in agents.iter().enumerate() {
+        if index > 0 {
+            body = body.text(", ");
         }
-        body = body.text(".");
+        body = match name {
+            Some(name) => body.text("agent ").name(name).text(" (self-reported)"),
+            None => body.text("an unnamed agent"),
+        };
     }
     body
 }
