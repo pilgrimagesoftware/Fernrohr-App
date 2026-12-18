@@ -25,13 +25,17 @@ pub(crate) const ID_PREFIX: &str = "agent-approval";
 /// The second allow choice for a connection (App#490).
 pub(crate) const ALLOW_FOR_CLIENT: &str = "Allow until this client exits";
 
-/// What a connection's question says when its client starts a session per
-/// request (App#534): "for this session" would end with this one call, so the
-/// agent's next request would find the context disconnected.
-pub(crate) const PER_REQUEST_WARNING: &str = " This client starts a new session for every \
-     request, so allowed for this session the connection ends as soon as this call returns, and \
-     the agent's next request finds it disconnected. To let the agent keep using it, choose \
-     Allow until this client exits: every session it starts can then use it without asking.";
+/// What a connection's question says when its client may start a session per
+/// request (App#534): it has started more than one session, which a
+/// per-request client does but so does a long-lived client that restarted its
+/// MCP server (App#548), so it says "may". For a per-request client, "for this
+/// session" would end with this one call, and the agent's next request would
+/// find the context disconnected.
+pub(crate) const PER_REQUEST_WARNING: &str = " This client has already started more than one \
+     session, so it may start a new one for every request. If it does, and you allow it for this \
+     session only, the connection ends as soon as this call returns, and the agent's next request \
+     finds it disconnected. To let the agent keep using it, choose Allow until this client exits: \
+     every session it starts can then use it without asking, until the client exits.";
 
 /// An open question: where its dialog is, and which one it is.
 #[derive(Debug)]
