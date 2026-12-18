@@ -4,7 +4,7 @@
 //! scrolls it into view with Save still showing; Enter in the command keeps a
 //! newline; Escape keeps the tunnel as it was and Enter saves it, each closing the
 //! dialog and handing focus back to the tunnel's row; a save that fails validation
-//! stays open.
+//! stays open; the command form's mode is one radio-group tab stop (#541).
 
 // Named imports: a glob of `gpui_kit::*` beside `#[gpui_kit::test]` shadows the
 // built-in `#[test]`.
@@ -114,6 +114,14 @@ impl Harness {
         self.vcx.update(|_, cx| {
             let editor = view.read(cx).editor.clone()?;
             Some(editor.read(cx).kind())
+        })
+    }
+
+    fn editor_mode(&mut self) -> Option<crate::config::tunnels::CommandTunnelMode> {
+        let view = self.view.clone();
+        self.vcx.update(|_, cx| {
+            let editor = view.read(cx).editor.clone()?;
+            Some(editor.read(cx).mode())
         })
     }
 
@@ -367,4 +375,53 @@ async fn tab_from_the_row_reaches_the_edit_icon(cx: &mut TestAppContext) {
     h.vcx.run_until_parked();
     h.keys("enter");
     assert_eq!(h.saved_name(), "QA 2", "on this tunnel, not a new one");
+}
+
+/// #541: the command form's mode is a radio group. Tab from the command enters
+/// it on the checked mode, the arrow keys move the choice, the next Tab leaves
+/// it for the local port (one stop, not one per mode), and the choice saves.
+#[gpui_kit::test]
+async fn the_mode_is_a_radio_group_from_the_keyboard(cx: &mut TestAppContext) {
+    use crate::config::tunnels::CommandTunnelMode;
+
+    let mut h = harness(cx, 600.);
+    h.edit();
+    // Back past Manual, the last kind, to Command.
+    h.keys("shift-tab shift-tab");
+    h.press_space();
+    assert_eq!(h.editor_kind(), Some(TunnelKind::Command));
+    // Past Manual and Name to the command.
+    h.keys("tab tab tab");
+    assert_eq!(h.focused_field(), Some("Command"));
+    h.vcx
+        .simulate_input("ssh -N -L{port}:127.0.0.1:8888 bastion");
+    h.vcx.run_until_parked();
+    assert_eq!(
+        h.editor_mode(),
+        Some(CommandTunnelMode::Proxy),
+        "the default"
+    );
+
+    h.keys("tab");
+    assert_eq!(h.focused_field(), None, "on the mode group, not a field");
+    h.keys("right");
+    assert_eq!(h.editor_mode(), Some(CommandTunnelMode::Forward), "Right");
+    h.keys("left");
+    assert_eq!(h.editor_mode(), Some(CommandTunnelMode::Proxy), "Left");
+    h.keys("down");
+    assert_eq!(h.editor_mode(), Some(CommandTunnelMode::Forward), "Down");
+
+    h.keys("tab");
+    assert_eq!(
+        h.focused_field(),
+        Some("Local port"),
+        "one Tab leaves the group"
+    );
+    h.keys("enter");
+    assert!(!h.dialog_open(), "Enter saves and closes the dialog");
+    let tunnel = TunnelStore::new(h.path.clone())
+        .get(TUNNEL_ID)
+        .expect("still stored under its id");
+    assert_eq!(tunnel.kind, TunnelKind::Command);
+    assert_eq!(tunnel.command.mode, CommandTunnelMode::Forward);
 }
