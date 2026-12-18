@@ -78,6 +78,12 @@ impl TunnelEditor {
         self.kind
     }
 
+    /// The command form's mode. Test-only.
+    #[cfg(test)]
+    pub(in crate::ui::tunnels) fn mode(&self) -> CommandTunnelMode {
+        self.mode
+    }
+
     /// The field holding focus, by label, if one does. Test-only.
     #[cfg(test)]
     pub(in crate::ui::tunnels) fn focused_field(
