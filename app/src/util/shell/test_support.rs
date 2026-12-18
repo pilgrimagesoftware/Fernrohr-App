@@ -150,6 +150,33 @@ pub(super) fn workspace(cx: &mut TestAppContext) -> WindowHandle<MainWindow> {
     window
 }
 
+/// [`workspace`] inside a [`gpui_kit::component::Root`], as the app's windows
+/// are - for a test that opens a dialog (the "Go to…" picker) - with the
+/// window's [`MainWindow`] and a context driving it.
+pub(super) fn workspace_in_root(
+    cx: &mut TestAppContext,
+) -> (Entity<MainWindow>, VisualTestContext) {
+    cx.executor().allow_parking();
+    let path = temp_workspace_path();
+    let keymap_path = temp_workspace_path();
+    cx.update(|cx| {
+        crate::util::test_ui::init(cx);
+        crate::runtime::init(cx);
+        init(cx, path, &keymap_path);
+        ClusterRegistry::insert_test_session(cx, "kind-dev", ConnectionState::Connecting);
+    });
+    let mut built = None;
+    let window = cx.add_window(|window, cx| {
+        let main =
+            cx.new(|cx| MainWindow::test_workspace(vec!["kind-dev".to_string()], window, cx));
+        built = Some(main.clone());
+        gpui_kit::component::Root::new(main, window, cx)
+    });
+    let main = built.expect("built");
+    let vcx = VisualTestContext::from_window(window.into(), cx);
+    (main, vcx)
+}
+
 pub(super) fn press(cx: &mut VisualTestContext, keys: &str) {
     let keys = crate::util::keystroke::parse(keys)
         .expect("valid")

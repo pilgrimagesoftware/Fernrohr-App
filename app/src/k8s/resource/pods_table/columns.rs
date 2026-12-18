@@ -21,11 +21,13 @@ pub(in crate::k8s::resource) enum PodColumn {
     Node,
     /// `port-forward-indicators` 2.1: the forwards reaching the pod.
     Forwards,
+    /// What owns the pod - its ReplicaSet, Job, StatefulSet... (#535).
+    ControlledBy,
 }
 
 impl PodColumn {
     /// Left-to-right order a freshly created table starts with.
-    pub(in crate::k8s::resource) const DEFAULT_ORDER: [PodColumn; 9] = [
+    pub(in crate::k8s::resource) const DEFAULT_ORDER: [PodColumn; 10] = [
         PodColumn::Name,
         PodColumn::Namespace,
         PodColumn::Ready,
@@ -35,6 +37,7 @@ impl PodColumn {
         PodColumn::Age,
         PodColumn::Ip,
         PodColumn::Node,
+        PodColumn::ControlledBy,
     ];
 
     /// The column's stable id, used as both the `gpui_kit` [`Column`] key and
@@ -50,6 +53,7 @@ impl PodColumn {
             PodColumn::Ip => "ip",
             PodColumn::Node => "node",
             PodColumn::Forwards => "forwards",
+            PodColumn::ControlledBy => "controlled_by",
         }
     }
 
@@ -64,6 +68,7 @@ impl PodColumn {
             PodColumn::Ip => "IP",
             PodColumn::Node => "Node",
             PodColumn::Forwards => "Forwards",
+            PodColumn::ControlledBy => "Controlled By",
         }
     }
 
@@ -81,6 +86,8 @@ impl PodColumn {
             PodColumn::Ip => 150.,
             PodColumn::Node => 180.,
             PodColumn::Forwards => 90.,
+            // A ReplicaSet's name is its Deployment's plus a hash.
+            PodColumn::ControlledBy => 260.,
         }
     }
 }
@@ -100,7 +107,16 @@ pub(in crate::k8s::resource) fn compare(a: &PodRow, b: &PodRow, col: PodColumn) 
         PodColumn::Ip => a.pod_ip.cmp(&b.pod_ip),
         PodColumn::Node => a.node.cmp(&b.node),
         PodColumn::Forwards => a.forwards.cmp(&b.forwards),
+        PodColumn::ControlledBy => first_owner(a).cmp(&first_owner(b)),
     }
+}
+
+/// What a row's Controlled By cell reads first, to sort by: its first owner's
+/// kind, then name.
+fn first_owner(row: &PodRow) -> Option<(&str, &str)> {
+    row.controlled_by
+        .first()
+        .map(|owner| (owner.kind.as_str(), owner.name.as_str()))
 }
 
 /// A column's rendered text for one row - the pure half of `render_td`.
@@ -116,5 +132,6 @@ pub(super) fn cell_text(row: &PodRow, col: PodColumn) -> String {
         PodColumn::Node => row.node.clone(),
         PodColumn::Forwards if row.forwards == 0 => String::new(),
         PodColumn::Forwards => row.forwards.to_string(),
+        PodColumn::ControlledBy => crate::k8s::object_ref::owners_text(&row.controlled_by),
     }
 }

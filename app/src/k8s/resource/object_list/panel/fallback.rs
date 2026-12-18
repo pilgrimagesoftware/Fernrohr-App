@@ -213,6 +213,13 @@ impl ObjectListPanel {
             })
     }
 
+    /// Whether any listed object has an owner (#535).
+    pub(in crate::k8s::resource::object_list) fn listed_owned(&self, cx: &App) -> bool {
+        self.listed_tables()
+            .into_iter()
+            .any(|table| table.read(cx).owned_seen())
+    }
+
     /// The CRD printer columns the rows are built with, if the kind has them.
     pub(in crate::k8s::resource::object_list) fn listed_printer_columns<'a>(
         &'a self,

@@ -42,6 +42,12 @@ impl PodTableDelegate {
                 Box::new(ShowPodLogsFlipped),
             )
             .menu("YAML", Box::new(ShowPodYaml))
+            // Only a pod with owners has one to go to (#535).
+            .menu_with_disabled(
+                "Go to Owner…",
+                Box::new(crate::k8s::resource::pods::GoToOwner),
+                self.rows[row_ix].row.controlled_by.is_empty(),
+            )
             .menu_with_disabled(
                 "Port Forward…",
                 Box::new(crate::k8s::resource::pods::PortForwardPod),

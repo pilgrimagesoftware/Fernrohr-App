@@ -180,6 +180,15 @@ impl ObjectListPanel {
                 window,
             ));
         }
+        // Rows with owners can go to them (#535).
+        if self.listed_owned(cx) {
+            hints = hints.hint(Self::hint(
+                &super::commands::GoToOwner,
+                super::commands::GO_TO_OWNER_KEY,
+                "Owner",
+                window,
+            ));
+        }
         if polled {
             hints = hints.hint(Self::hint(&RefreshList, REFRESH_KEY, "Refresh", window));
         }
@@ -408,6 +417,7 @@ impl Render for ObjectListPanel {
             .on_action(cx.listener(Self::on_action_describe_selected))
             .on_action(cx.listener(Self::on_action_show_selected_yaml))
             .on_action(cx.listener(Self::on_action_edit_selected))
+            .on_action(cx.listener(Self::on_action_go_to_owner))
             .on_action(cx.listener(Self::on_action_warp_namespace))
             .on_action(cx.listener(
                 |this, _: &crate::ui::namespace_picker::PickNamespaces, window, cx| {

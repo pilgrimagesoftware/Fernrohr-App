@@ -60,6 +60,7 @@ fn the_palette_offers_the_pods_shortcuts_only_in_a_pods_panel() {
             "pods.kill",
             "pods.warp_namespace",
             "pods.warp_all_namespace",
+            "pods.go_to_owner",
             "pods.open_in_background",
             "pods.open_new_panel",
             "pods.describe",
@@ -72,7 +73,7 @@ fn the_palette_offers_the_pods_shortcuts_only_in_a_pods_panel() {
     );
     assert_eq!(
         crate::command::build_items(&registry, &[PANEL_KEY_CONTEXT]).len(),
-        17,
+        18,
         "each is a palette item"
     );
 

@@ -31,6 +31,12 @@ fn compare_orders_rows_by_every_column() {
         node: "node-a".into(),
         age_secs: 100,
         forwards: 1,
+        controlled_by: vec![crate::k8s::object_ref::ObjectRef::namespaced(
+            "apps",
+            "ReplicaSet",
+            "ns-a",
+            "a-rs",
+        )],
     };
     let b = PodRow {
         status_tone: crate::ui::style::Tone::Neutral,
@@ -47,6 +53,12 @@ fn compare_orders_rows_by_every_column() {
         node: "node-b".into(),
         age_secs: 200,
         forwards: 2,
+        controlled_by: vec![crate::k8s::object_ref::ObjectRef::namespaced(
+            "apps",
+            "ReplicaSet",
+            "ns-b",
+            "b-rs",
+        )],
     };
 
     for col in PodColumn::DEFAULT_ORDER {
@@ -145,6 +157,7 @@ fn set_rows_keeps_an_active_sort_applied() {
                 node: "node-e".into(),
                 age_secs: 50,
                 forwards: 0,
+                controlled_by: Vec::new(),
             },
             selection: PodSelection {
                 namespace: "ns-e".into(),
@@ -203,6 +216,7 @@ fn moving_columns_renders_each_visual_position_from_its_own_column() {
             node: "node-z".into(),
             age_secs: 60,
             forwards: 0,
+            controlled_by: Vec::new(),
         },
         selection: PodSelection {
             namespace: "default".into(),
