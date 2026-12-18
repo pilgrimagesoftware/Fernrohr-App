@@ -65,6 +65,29 @@ impl OpenedPanel {
         }
     }
 
+    /// The panel's own namespace scope as it stands: its namespaces and the set
+    /// it follows, if any. What the window trusts over its key, which a panel it
+    /// never subscribed to can leave stale.
+    pub fn namespace_scope(
+        &self,
+        cx: &App,
+    ) -> (Vec<String>, Option<crate::config::namespaces::SetId>) {
+        use crate::ui::panel_title::ScopedPanel as _;
+        let scope = match self {
+            OpenedPanel::Pods(panel) => panel.read(cx).scope(),
+            OpenedPanel::ObjectList(panel) => panel.read(cx).scope(),
+            OpenedPanel::Events(panel) => panel.read(cx).scope(),
+            OpenedPanel::HelmReleases(panel) => panel.read(cx).scope(),
+            OpenedPanel::HelmRelease(panel) => panel.read(cx).scope(),
+            OpenedPanel::Placeholder(panel) => panel.read(cx).scope(),
+            OpenedPanel::Logs(panel) => panel.read(cx).scope(),
+            OpenedPanel::PodDetail(panel) => panel.read(cx).scope(),
+            OpenedPanel::ObjectDetail(panel) => panel.read(cx).scope(),
+            OpenedPanel::Exec(panel) => panel.read(cx).scope(),
+        };
+        (scope.namespaces.clone(), scope.set)
+    }
+
     /// Whether the panel's tab is pinned (`panel-tab-menu`).
     pub fn pinned(&self, cx: &App) -> bool {
         use crate::ui::panel_title::ScopedPanel as _;

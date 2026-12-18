@@ -41,16 +41,24 @@ fn restored(
     h: &mut Harness,
     edit: impl Fn(&mut serde_json::Value),
 ) -> Restored {
-    let window = restore_window(cx, h, edit);
-    pods_in(cx, window)
+    let mut second = restore_window(cx, h, edit);
+    pods_in(&mut second)
 }
 
-/// The second window, restored from the harness window's dock as `edit` left it.
+/// A second window, restored from a saved dock, with its `Root` so its
+/// panels' pickers and dialogs have a layer, as `open_window` builds it.
+struct Second {
+    main: Entity<MainWindow>,
+    vcx: VisualTestContext,
+}
+
+/// The second window, restored from the harness window's dock as `edit` left
+/// it, with its Pods panel shown and focused.
 fn restore_window(
     cx: &mut TestAppContext,
     h: &mut Harness,
     edit: impl Fn(&mut serde_json::Value),
-) -> gpui_kit::WindowHandle<MainWindow> {
+) -> Second {
     let main = h.main.clone();
     let mut state = h.vcx.update(|_, cx| {
         let WindowMode::Workspace { dock_area, .. } = &main.read(cx).mode else {
@@ -68,42 +76,69 @@ fn restore_window(
         );
         cx.set_global(SavedDockLayouts(layouts));
     });
-    let window = cx.add_window(|window, cx| MainWindow::test_workspace(contexts, window, cx));
-    cx.run_until_parked();
-    window
+    let mut built = None;
+    let window = cx.add_window(|window, cx| {
+        let main = cx.new(|cx| MainWindow::test_workspace(contexts, window, cx));
+        built = Some(main.clone());
+        Root::new(main, window, cx)
+    });
+    let main = built.expect("the window built its MainWindow");
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    vcx.run_until_parked();
+    // Focus the restored Pods panel itself: setup, so the keys a test then
+    // presses go to its picker.
+    vcx.update(|window, cx| {
+        let WindowMode::Workspace {
+            open_panels,
+            dock_area,
+            ..
+        } = &main.read(cx).mode
+        else {
+            panic!("a restored workspace");
+        };
+        let id = open_panels
+            .iter()
+            .find(|open| open.key.target == NavTarget::pods())
+            .expect("Pods restored and keyed")
+            .id;
+        let view = dock_area.read(cx).panel(id).expect("in the dock");
+        view.focus_handle(cx).focus(window, cx);
+    });
+    vcx.run_until_parked();
+    Second { main, vcx }
 }
 
-/// `window`'s Pods panel: its own scope, the window's key for it, its label.
-fn pods_in(cx: &mut TestAppContext, window: gpui_kit::WindowHandle<MainWindow>) -> Restored {
-    window
-        .update(cx, |main, _window, cx| {
-            use crate::ui::panel_title::ScopedPanel as _;
-            let WindowMode::Workspace {
-                open_panels,
-                dock_area,
-                ..
-            } = &main.mode
-            else {
-                panic!("a restored workspace");
-            };
-            let open = open_panels
-                .iter()
-                .find(|open| open.key.target == NavTarget::pods())
-                .expect("Pods restored and keyed");
-            let Some(OpenedPanel::Pods(pods)) =
-                crate::ui::nav::opened_panel_for(dock_area.read(cx), open.id, cx)
-            else {
-                panic!("the restored panel is Pods");
-            };
-            let scope = pods.read(cx).scope();
-            let label = crate::ui::namespace_picker::scope_label(&scope.namespaces, scope.set, cx);
-            (
-                (scope.namespaces.clone(), scope.set),
-                (open.key.namespaces.clone(), open.key.set),
-                label,
-            )
-        })
-        .unwrap()
+/// The second window's Pods panel: its own scope, the window's key for it,
+/// its label.
+fn pods_in(second: &mut Second) -> Restored {
+    let main = second.main.clone();
+    second.vcx.update(|_, cx| {
+        use crate::ui::panel_title::ScopedPanel as _;
+        let WindowMode::Workspace {
+            open_panels,
+            dock_area,
+            ..
+        } = &main.read(cx).mode
+        else {
+            panic!("a restored workspace");
+        };
+        let open = open_panels
+            .iter()
+            .find(|open| open.key.target == NavTarget::pods())
+            .expect("Pods restored and keyed");
+        let Some(OpenedPanel::Pods(pods)) =
+            crate::ui::nav::opened_panel_for(dock_area.read(cx), open.id, cx)
+        else {
+            panic!("the restored panel is Pods");
+        };
+        let scope = pods.read(cx).scope();
+        let label = crate::ui::namespace_picker::scope_label(&scope.namespaces, scope.set, cx);
+        (
+            (scope.namespaces.clone(), scope.set),
+            (open.key.namespaces.clone(), open.key.set),
+            label,
+        )
+    })
 }
 
 /// 2.3, the acceptance case, and "The set grew while the panel was saved": a
@@ -176,9 +211,9 @@ async fn lists_in_two_windows_follow_one_edit(cx: &mut TestAppContext) {
     press(&mut h.vcx, "cmd-shift-n");
     press(&mut h.vcx, "1");
     let team = id_of(&mut h, "team-workloads");
-    let second = restore_window(cx, &mut h, |_| {});
+    let mut second = restore_window(cx, &mut h, |_| {});
     assert_eq!(
-        pods_in(cx, second).0,
+        pods_in(&mut second).0,
         (strings(&["team-a", "team-b"]), Some(team))
     );
 
@@ -190,5 +225,53 @@ async fn lists_in_two_windows_follow_one_edit(cx: &mut TestAppContext) {
     cx.run_until_parked();
     h.vcx.run_until_parked();
     assert_eq!(scope_of(&mut h, "demo", &NavTarget::pods()), ["team-a"]);
-    assert_eq!(pods_in(cx, second).0, (strings(&["team-a"]), Some(team)));
+    second.vcx.run_until_parked();
+    assert_eq!(pods_in(&mut second).0, (strings(&["team-a"]), Some(team)));
+}
+
+/// Review r532i: a list restored following a set, then given a namespace by
+/// hand in its own picker, stays the static list it became - a later edit to
+/// the set doesn't take it back - and the window keys it as it shows.
+#[gpui_kit::test]
+async fn a_restored_list_detached_by_hand_ignores_later_edits(cx: &mut TestAppContext) {
+    let mut h = harness(cx);
+    press(&mut h.vcx, "cmd-shift-n");
+    press(&mut h.vcx, "1");
+    let team = id_of(&mut h, "team-workloads");
+    let mut second = restore_window(cx, &mut h, |_| {});
+    assert_eq!(
+        pods_in(&mut second).0,
+        (strings(&["team-a", "team-b"]), Some(team)),
+        "restored following the set"
+    );
+
+    // The restored Pods panel's picker, filtered to `team-c`, which follows
+    // "All namespaces" (no set matches the filter).
+    press(&mut second.vcx, "n");
+    second.vcx.simulate_input("team-c");
+    second.vcx.run_until_parked();
+    press(&mut second.vcx, "down");
+    press(&mut second.vcx, "enter");
+    press(&mut second.vcx, "escape escape");
+    let by_hand = strings(&["team-a", "team-b", "team-c"]);
+    let (panel, key, label) = pods_in(&mut second);
+    assert_eq!(panel, (by_hand.clone(), None), "detached by the hand pick");
+    assert_eq!(key, panel, "the window heard it");
+    assert_eq!(label, "3 namespaces");
+
+    h.vcx
+        .update(|_, cx| {
+            NamespaceSets::update(cx, |sets| sets.apply_to("team-workloads", "payments", true))
+        })
+        .unwrap();
+    h.vcx.run_until_parked();
+    second.vcx.run_until_parked();
+    let (panel, key, _) = pods_in(&mut second);
+    assert_eq!(panel, (by_hand, None), "a later edit doesn't move it");
+    assert_eq!(key, panel);
+    assert_eq!(
+        scope_of(&mut h, "demo", &NavTarget::pods()),
+        ["payments", "team-a", "team-b"],
+        "the first window's list still follows"
+    );
 }

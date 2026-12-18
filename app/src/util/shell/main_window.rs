@@ -158,10 +158,37 @@ impl MainWindow {
         // Entering a workspace doesn't go through `sync_context_children` (its
         // children are built here already synced), so it titles the window itself.
         window_title::apply(&self.mode, window);
-        if !restored {
+        if restored {
+            self.watch_restored_panels(window, cx);
+        } else {
             self.watch_scope_changes(first, window, cx);
         }
         cx.notify();
+    }
+
+    /// Subscribes to every restored panel's scope changes, as a panel this
+    /// window builds is subscribed when it's built. A restored panel exists
+    /// only in the dock, so it's found there by id; without this, a hand pick
+    /// in its namespace picker would leave the window's key on the old scope -
+    /// and on the set the panel no longer follows.
+    pub(super) fn watch_restored_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let WindowMode::Workspace {
+            open_panels,
+            dock_area,
+            ..
+        } = &self.mode
+        else {
+            return;
+        };
+        let area = dock_area.read(cx);
+        let restored: Vec<nav::OpenedPanel> = open_panels
+            .iter()
+            .filter(|open| open.panel.is_none())
+            .filter_map(|open| nav::opened_panel_for(area, open.id, cx))
+            .collect();
+        for opened in restored {
+            self.watch_scope_changes(opened, window, cx);
+        }
     }
 
     /// Re-files an open panel under the scope it now shows.

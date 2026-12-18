@@ -218,6 +218,10 @@ impl MainWindow {
         // repositioning it; see this change's final report for what's
         // possible per backend.
         window.resize(size(px(window_width), px(window_height)));
+        // The swapped-in panels are restored ones: hear their scope changes,
+        // and bring those following a set up to the set as it stands.
+        self.watch_restored_panels(window, cx);
+        self.follow_namespace_sets(cx);
         self.focus_displayed_panel(window, cx);
         cx.notify();
     }
