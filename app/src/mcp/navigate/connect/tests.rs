@@ -638,3 +638,4 @@ async fn the_shell_refuses_an_agent_only_context_without_permission(cx: &mut Tes
 }
 
 mod client_scope;
+mod per_request;
