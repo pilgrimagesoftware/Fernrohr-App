@@ -2,11 +2,12 @@
 //! preference directory, a file the user may edit by hand, like `keymap.toml`.
 //!
 //! The sets are an ordered list - a set's position is its quick-selection
-//! digit, so a map, which would reorder on a rename, won't do. A set's name is
-//! its identity and is unique; a set always has at least one namespace, since
-//! an empty include set means the same as "all namespaces". Namespaces are kept
-//! sorted and unique, the same rule as a panel's scope, so matching a panel's
-//! scope to a set is a plain comparison.
+//! digit, so a map, which would reorder on a rename, won't do. A set's
+//! identity is its numeric [`SetId`], which a rename keeps, so a panel switched
+//! to a set follows it (`namespace-set-reference` D1); its name is unique too,
+//! but is only what the user sees. A set always has at least one namespace,
+//! since an empty include set means the same as "all namespaces". Namespaces
+//! are kept sorted and unique, the same rule as a panel's scope.
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -18,9 +19,29 @@ pub struct NamespaceSetsConfig {
     pub sets: Vec<NamespaceSetConfig>,
 }
 
+/// A set's identity: unique within `namespace-sets.toml`, kept through a
+/// rename, and never reused by a later set (`namespace-set-reference` D1).
+/// What a panel or a context default switched to the set stores.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct SetId(pub u32);
+
+impl SetId {
+    /// What a set read from a file written before ids existed - or edited by
+    /// hand without one - holds until [`NamespaceSetsConfig::assign_ids`]
+    /// gives it a real id. Never a real id.
+    pub const UNASSIGNED: SetId = SetId(0);
+}
+
 /// One named set of namespaces.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NamespaceSetConfig {
+    /// [`SetId::UNASSIGNED`] when the file had none; the store assigns one at
+    /// load. Written before the name, so a hand-edited file reads id first.
+    #[serde(default)]
+    pub id: SetId,
     pub name: String,
     pub namespaces: Vec<String>,
 }
@@ -64,15 +85,53 @@ impl NamespaceSetsConfig {
         self.sets.iter().find(|set| set.name == name)
     }
 
-    /// Adds a set named `name` holding `namespaces`, after the others.
-    pub fn create(&mut self, name: &str, namespaces: Vec<String>) -> Result<(), SetError> {
+    /// The set with id `id`, whatever it's called now.
+    pub fn find_by_id(&self, id: SetId) -> Option<&NamespaceSetConfig> {
+        if id == SetId::UNASSIGNED {
+            return None;
+        }
+        self.sets.iter().find(|set| set.id == id)
+    }
+
+    /// Gives every set without an id - or with one an earlier set in the file
+    /// already has - a fresh id, in file order. Whether it changed anything, so
+    /// the store saves the ids back only once.
+    pub fn assign_ids(&mut self) -> bool {
+        let mut next = self.next_id();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut changed = false;
+        for set in &mut self.sets {
+            if set.id == SetId::UNASSIGNED || !seen.insert(set.id) {
+                set.id = next;
+                seen.insert(next);
+                next = SetId(next.0 + 1);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// One past the largest id held: what a new set gets, so a deleted set's
+    /// id is reused only once every later set is gone too.
+    fn next_id(&self) -> SetId {
+        let max = self.sets.iter().map(|set| set.id.0).max().unwrap_or(0);
+        SetId(max.saturating_add(1))
+    }
+
+    /// Adds a set named `name` holding `namespaces`, after the others; its id.
+    pub fn create(&mut self, name: &str, namespaces: Vec<String>) -> Result<SetId, SetError> {
         let name = self.check_name(name, None)?;
         let namespaces = normalized(namespaces);
         if namespaces.is_empty() {
             return Err(SetError::NoNamespaces);
         }
-        self.sets.push(NamespaceSetConfig { name, namespaces });
-        Ok(())
+        let id = self.next_id();
+        self.sets.push(NamespaceSetConfig {
+            id,
+            name,
+            namespaces,
+        });
+        Ok(id)
     }
 
     /// Renames the set `from` to `to`, keeping its place.
@@ -106,16 +165,6 @@ impl NamespaceSetsConfig {
         let before = self.sets.len();
         self.sets.retain(|set| set.name != name);
         self.sets.len() != before
-    }
-
-    /// The set holding exactly `namespaces`, in any order - what names a
-    /// panel's scope in its title bar. "All namespaces" (empty) matches none.
-    pub fn matching(&self, namespaces: &[String]) -> Option<&NamespaceSetConfig> {
-        let namespaces = normalized(namespaces.to_vec());
-        if namespaces.is_empty() {
-            return None;
-        }
-        self.sets.iter().find(|set| set.namespaces == namespaces)
     }
 
     fn find_mut(&mut self, name: &str) -> Result<&mut NamespaceSetConfig, SetError> {

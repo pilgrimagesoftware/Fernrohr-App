@@ -18,10 +18,12 @@ fn with_groups(cx: &mut TestAppContext) -> (Harness, VisualTestContext) {
             NamespaceSetsConfig {
                 sets: vec![
                     NamespaceSetConfig {
+                        id: crate::config::namespaces::SetId::UNASSIGNED,
                         name: "kube".into(),
                         namespaces: vec!["kube-public".into(), "kube-system".into()],
                     },
                     NamespaceSetConfig {
+                        id: crate::config::namespaces::SetId::UNASSIGNED,
                         name: "billing".into(),
                         namespaces: vec!["payments".into(), "retired".into()],
                     },
@@ -77,8 +79,17 @@ async fn enter_on_a_group_scopes_to_it_and_the_button_names_it(cx: &mut TestAppC
         drawn(&mut vcx, &h, group_checked_selector("kube")),
         "checked"
     );
-    let label = vcx.update(|_, cx| scope_label(&["kube-public".into(), "kube-system".into()], cx));
+    let set = h.host.read_with(&vcx, |host, _| host.scope.set);
+    assert!(set.is_some(), "a group picked whole is followed");
+    let label =
+        vcx.update(|_, cx| scope_label(&["kube-public".into(), "kube-system".into()], set, cx));
     assert_eq!(label, "kube", "the button reads the group's name");
+    let unbound =
+        vcx.update(|_, cx| scope_label(&["kube-public".into(), "kube-system".into()], None, cx));
+    assert_eq!(
+        unbound, "2 namespaces",
+        "the same namespaces by hand read as a count"
+    );
 }
 
 #[gpui_kit::test]

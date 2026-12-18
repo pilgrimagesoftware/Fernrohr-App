@@ -37,9 +37,9 @@ impl Render for Host {
         let picker = self.slot.element(
             &self.scope,
             &namespaces,
-            move |namespaces, cx| {
+            move |namespaces, set, cx| {
                 let _ = this.update(cx, |host: &mut Self, cx| {
-                    host.scope = host.scope.scoped_to(namespaces);
+                    host.scope = host.scope.bound_to(namespaces, set);
                     cx.notify();
                 });
             },

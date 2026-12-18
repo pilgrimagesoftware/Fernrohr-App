@@ -2,7 +2,7 @@
 //! `demo` (Pods, Services, Nodes) and `other` (Services), Pods focused, `demo`'s
 //! cluster reporting `payments`, `team-a`, `team-b` and `team-c`.
 
-use crate::config::namespaces::{NamespaceSetConfig, NamespaceSetsConfig};
+use crate::config::namespaces::{NamespaceSetConfig, NamespaceSetsConfig, SetId};
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::cluster::discovery::DiscoveredKind;
 use crate::k8s::cluster::namespaces::{NamespaceList, NamespaceRegistry};
@@ -49,6 +49,7 @@ pub(super) struct Harness {
 
 pub(super) fn set(name: &str, namespaces: &[&str]) -> NamespaceSetConfig {
     NamespaceSetConfig {
+        id: crate::config::namespaces::SetId::UNASSIGNED,
         name: name.into(),
         namespaces: namespaces.iter().map(|n| n.to_string()).collect(),
     }
@@ -148,7 +149,49 @@ pub(super) fn scope_of(h: &mut Harness, context: &str, target: &NavTarget) -> Ve
 }
 
 pub(super) fn default_of(h: &mut Harness, context: &str) -> Option<Vec<String>> {
+    default_with_set(h, context).map(|(namespaces, _)| namespaces)
+}
+
+/// `context`'s default namespaces and the set it follows, if any.
+pub(super) fn default_with_set(
+    h: &mut Harness,
+    context: &str,
+) -> Option<(Vec<String>, Option<SetId>)> {
     h.vcx.update(|_, cx| NamespaceDefaults::get(cx, context))
+}
+
+/// The set the window files `context`'s `target` panel under, if it follows one.
+pub(super) fn set_of(h: &mut Harness, context: &str, target: &NavTarget) -> Option<SetId> {
+    let main = h.main.clone();
+    h.vcx
+        .update(|_, cx| {
+            let WindowMode::Workspace { open_panels, .. } = &main.read(cx).mode else {
+                return None;
+            };
+            open_panels
+                .iter()
+                .find(|open| open.key.context_name == context && &open.key.target == target)
+                .map(|open| open.key.set)
+        })
+        .unwrap_or_else(|| panic!("{context} has {target:?} open"))
+}
+
+/// What `context`'s `target` panel's namespace picker button reads.
+pub(super) fn label_of(h: &mut Harness, context: &str, target: &NavTarget) -> String {
+    let namespaces = scope_of(h, context, target);
+    let set = set_of(h, context, target);
+    h.vcx
+        .update(|_, cx| crate::ui::namespace_picker::scope_label(&namespaces, set, cx))
+}
+
+/// The id of the saved set `name`.
+pub(super) fn id_of(h: &mut Harness, name: &str) -> SetId {
+    h.vcx.update(|_, cx| {
+        NamespaceSets::get(cx)
+            .find(name)
+            .unwrap_or_else(|| panic!("{name} is saved"))
+            .id
+    })
 }
 
 /// The saved sets, as name and namespaces.

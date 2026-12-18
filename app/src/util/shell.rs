@@ -53,6 +53,7 @@ mod logs_open;
 mod main_window;
 mod namespace_defaults;
 mod namespace_sets;
+mod namespace_sets_follow;
 mod new_instance;
 mod resource_groups;
 mod sort_defaults;

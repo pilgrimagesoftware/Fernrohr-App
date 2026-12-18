@@ -115,18 +115,14 @@ async fn escape_from_the_editor_creates_nothing(cx: &mut TestAppContext) {
 }
 
 /// Spec: "Add a namespace to a set" (saved at once, filter and all) and
-/// "Editing a set leaves switched panels alone" - which also leaves the
-/// panel's title reading as a count, not the set's name.
+/// `namespace-set-reference`'s "The set is edited after switching": the list
+/// switched to the set follows it, and still names it.
 #[gpui_kit::test]
-async fn adding_a_namespace_saves_at_once_and_leaves_switched_lists(cx: &mut TestAppContext) {
+async fn adding_a_namespace_saves_at_once_and_switched_lists_follow(cx: &mut TestAppContext) {
     let mut h = harness(cx);
     press(&mut h.vcx, "cmd-shift-n");
     press(&mut h.vcx, "1");
-    let named = |h: &mut Harness| {
-        let namespaces = scope_of(h, "demo", &NavTarget::pods());
-        h.vcx
-            .update(|_, cx| crate::ui::namespace_picker::scope_label(&namespaces, cx))
-    };
+    let named = |h: &mut Harness| label_of(h, "demo", &NavTarget::pods());
     assert_eq!(named(&mut h), "team-workloads", "the title names the set");
 
     press(&mut h.vcx, "cmd-alt-e");
@@ -144,10 +140,14 @@ async fn adding_a_namespace_saves_at_once_and_leaves_switched_lists(cx: &mut Tes
 
     assert_eq!(
         scope_of(&mut h, "demo", &NavTarget::pods()),
-        ["team-a", "team-b"],
-        "the switched list keeps its namespaces"
+        ["team-a", "team-b", "team-c"],
+        "the switched list follows the set"
     );
-    assert_eq!(named(&mut h), "2 namespaces", "and no longer names the set");
+    assert_eq!(named(&mut h), "team-workloads", "and still names it");
+    assert!(
+        scope_of(&mut h, "demo", &NavTarget::Kind(services())).is_empty(),
+        "a static list is left alone"
+    );
 }
 
 /// Spec: "A set's namespaces may come from another cluster" - listed, marked
@@ -167,7 +167,8 @@ async fn an_absent_namespace_is_marked_and_removable(cx: &mut TestAppContext) {
 
 /// Spec: "Deletion is confirmed" and "Delete a set", from the palette's
 /// command (it has no default key): Escape at the question keeps the set,
-/// Tab to Delete and Space removes it - and a list switched to it keeps its namespaces.
+/// Tab to Delete and Space removes it - and a list switched to it keeps its
+/// namespaces, as a static list that reads as a count.
 #[gpui_kit::test]
 async fn deleting_asks_first(cx: &mut TestAppContext) {
     let mut h = harness(cx);
@@ -195,4 +196,6 @@ async fn deleting_asks_first(cx: &mut TestAppContext) {
         [("team-workloads".into(), strings(&["team-a", "team-b"]))]
     );
     assert_eq!(scope_of(&mut h, "demo", &NavTarget::pods()), ["payments"]);
+    assert_eq!(set_of(&mut h, "demo", &NavTarget::pods()), None, "static");
+    assert_eq!(label_of(&mut h, "demo", &NavTarget::pods()), "payments");
 }

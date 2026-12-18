@@ -44,12 +44,15 @@ impl MainWindow {
             ),
             target => (target.clone(), OpenMode::NewPanel),
         };
-        self.open_target_in(
+        // The copy follows the same set as the panel it copies, if any.
+        self.open_target_as(
             target,
             None,
             Some(key.context_name),
             key.namespaces,
+            key.set,
             mode,
+            super::open::Instance::Any,
             window,
             cx,
         );

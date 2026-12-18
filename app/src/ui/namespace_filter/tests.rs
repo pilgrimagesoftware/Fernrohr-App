@@ -43,10 +43,12 @@ fn groups_match_their_name_ignoring_case() {
     use crate::config::namespaces::NamespaceSetConfig;
     let groups = [
         NamespaceSetConfig {
+            id: crate::config::namespaces::SetId::UNASSIGNED,
             name: "Team Workloads".into(),
             namespaces: vec!["team-a".into()],
         },
         NamespaceSetConfig {
+            id: crate::config::namespaces::SetId::UNASSIGNED,
             name: "payments".into(),
             namespaces: vec!["payments".into()],
         },
@@ -83,6 +85,7 @@ fn a_group_is_checked_only_for_exactly_its_namespaces() {
     use super::is_group;
     use crate::config::namespaces::NamespaceSetConfig;
     let group = NamespaceSetConfig {
+        id: crate::config::namespaces::SetId::UNASSIGNED,
         name: "team".into(),
         namespaces: vec!["team-b".into(), "team-a".into()],
     };

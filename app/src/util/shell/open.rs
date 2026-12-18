@@ -90,6 +90,7 @@ impl MainWindow {
             initial_view,
             context_name,
             namespaces,
+            None,
             mode,
             Instance::Any,
             window,
@@ -107,6 +108,7 @@ impl MainWindow {
         initial_view: Option<DetailView>,
         context_name: Option<String>,
         namespaces: Vec<String>,
+        set: Option<crate::config::namespaces::SetId>,
         mode: OpenMode,
         instance: Instance,
         window: &mut Window,
@@ -142,8 +144,15 @@ impl MainWindow {
         // is not made for a panel the dock already had.
         let mut watch_scope = None;
         // A list asked for with no scope of its own starts on its context's
-        // default namespace, once Warp All to Namespace has set one.
-        let namespaces = match (&target, namespaces.is_empty()) {
+        // default namespace, once Warp All to Namespace or a namespace set has
+        // set one - following the set, if the default does.
+        let (namespaces, set) = match (&target, namespaces.is_empty() && set.is_none()) {
+            // A scope that follows a set opens on the set as it now stands.
+            (_, false) => super::namespace_defaults::resolve(
+                set,
+                &namespaces,
+                crate::ui::namespace_sets::store::NamespaceSets::get(cx),
+            ),
             (NavTarget::Kind(kind), true) if kind.namespaced => {
                 super::namespace_defaults::NamespaceDefaults::get(cx, &context_name)
                     .unwrap_or_default()
@@ -152,13 +161,13 @@ impl MainWindow {
                 super::namespace_defaults::NamespaceDefaults::get(cx, &context_name)
                     .unwrap_or_default()
             }
-            _ => namespaces,
+            (_, true) => (namespaces, None),
         };
         let scope = PanelScope {
             connection_count,
             ..PanelScope::new(target.clone(), context_name)
         }
-        .scoped_to(namespaces);
+        .bound_to(namespaces, set);
         let scope = match (mode, instance) {
             (OpenMode::NewPanel, _) => {
                 let number = free_instance(open_panels, &scope);

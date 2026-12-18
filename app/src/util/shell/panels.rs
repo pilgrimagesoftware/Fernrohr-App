@@ -15,6 +15,10 @@ pub(super) struct PanelKey {
     pub(super) target: NavTarget,
     pub(super) context_name: String,
     pub(super) namespaces: Vec<String>,
+    /// The namespace set the panel follows, if any (`namespace-set-reference`
+    /// D3): a panel following a set and a static panel over the same
+    /// namespaces are different panels.
+    pub(super) set: Option<crate::config::namespaces::SetId>,
     /// Which instance of the resource (`open-panel-new-instance` D1): two
     /// instances of one resource are two keys.
     pub(super) instance: u32,
@@ -27,6 +31,7 @@ impl PanelKey {
         self.target == other.target
             && self.context_name == other.context_name
             && self.namespaces == other.namespaces
+            && self.set == other.set
     }
 }
 
@@ -40,6 +45,7 @@ impl From<&PanelScope> for PanelKey {
             target: scope.target.clone(),
             context_name: scope.context_name.clone(),
             namespaces: scope.namespaces.clone(),
+            set: scope.set,
             instance: scope.instance,
         }
     }
@@ -169,6 +175,9 @@ fn panel_key(state: &PanelState) -> Option<PanelKey> {
         target,
         context_name,
         namespaces,
+        // As saved, unresolved - the same as the restored panel's own scope
+        // (`PanelScope::restored_from`), until the window re-resolves both.
+        set: crate::ui::panel_title::saved_set(data),
         instance: crate::ui::panel_title::saved_instance(data),
     })
 }

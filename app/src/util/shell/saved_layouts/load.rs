@@ -268,6 +268,7 @@ impl MainWindow {
                     None,
                     Some(key.context_name),
                     key.namespaces,
+                    key.set,
                     OpenMode::Foreground,
                     crate::util::shell::open::Instance::Exactly(key.instance),
                     window,
