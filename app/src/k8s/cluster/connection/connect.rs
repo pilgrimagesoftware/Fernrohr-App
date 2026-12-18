@@ -64,7 +64,7 @@ async fn resolve_with_fresh_tokens(
 }
 
 /// `config` with its exec plugin, if any, pointed at the login shell's `PATH`.
-/// Resolving that runs the login shell the first time - up to
+/// Resolving that runs the login shell until a lookup succeeds - up to
 /// `LOGIN_SHELL_TIMEOUT` - so it's done on a blocking thread, and only for a
 /// config that has a plugin to find.
 #[cfg(unix)]
@@ -74,7 +74,6 @@ async fn with_login_path(mut config: Config) -> Config {
     }
     let path = tokio::task::spawn_blocking(crate::util::login_env::login_path)
         .await
-        .map(str::to_string)
         .unwrap_or_default();
     if !path.is_empty() {
         crate::k8s::cluster::exec_path::use_login_path(&mut config, &path);

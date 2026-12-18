@@ -128,13 +128,13 @@ pub(super) fn start_on(
         let _slot = slot;
         let resolved = match env {
             Some(env) => Ok(env),
-            // Both block: the login shell the first time, and the file read.
+            // Both block: the login shell until a lookup succeeds, and the file read.
             None => {
                 let path_env = tokio::task::spawn_blocking(crate::util::login_env::login_path)
                     .await
                     .unwrap_or_default();
                 match tokio::task::spawn_blocking(Kubeconfig::read).await {
-                    Ok(Ok(source)) => Ok((source, path_env.to_string(), kubeconfig::dir())),
+                    Ok(Ok(source)) => Ok((source, path_env, kubeconfig::dir())),
                     Ok(Err(error)) => Err(error.to_string()),
                     Err(error) => Err(error.to_string()),
                 }
