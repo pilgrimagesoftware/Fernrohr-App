@@ -53,7 +53,7 @@ pub(super) fn register(registry: &mut ToolRegistry) {
          confirm a manual tunnel), `failed` with a reason, or `connecting` if it is still \
          going; `list_contexts` reports later changes. An approved connection also reports \
          `scope` (`session` or `client`); a `note` warns when it was allowed for this session \
-         only but this client starts a session per request, so it ends with this call.",
+         only but this client may start a session per request, so it may end with this call.",
         ToolKind::Navigate,
         connect_context,
     );
@@ -154,13 +154,16 @@ async fn connect_context(input: ConnectContextInput, tools: ToolContext) -> Tool
     Ok(reply)
 }
 
-/// What an approved `connect_context` tells a client that starts a session per
-/// request when the user allowed it for this session only (App#534): its next
-/// request would otherwise read `disconnected` with no reason given.
+/// What an approved `connect_context` tells a client that may start a session
+/// per request when the user allowed it for this session only (App#534): its
+/// next request would otherwise read `disconnected` with no reason given.
+/// Hedged (App#548): a long-lived client that restarted its MCP server looks
+/// the same, and its connection lasts as long as its session.
 pub(super) const PER_REQUEST_NOTE: &str = "Allowed for this session only. This MCP client \
-     starts a new session for every request, so this connection ends when this call returns \
-     and later requests will report the context as disconnected. To keep using it, ask the \
-     user to connect it again and choose \"Allow until this client exits\" in Fernrohr.";
+     has started more than one session, so it may start a new session for every request. If \
+     it does, this connection ends when this call returns and later requests will report the \
+     context as disconnected; to keep using it, ask the user to connect it again and choose \
+     \"Allow until this client exits\" in Fernrohr.";
 
 /// Whom the user allowed the connection for, as the reply names it.
 fn scope_name(scope: Scope) -> &'static str {
