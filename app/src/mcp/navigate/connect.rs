@@ -158,12 +158,14 @@ async fn connect_context(input: ConnectContextInput, tools: ToolContext) -> Tool
 /// per request when the user allowed it for this session only (App#534): its
 /// next request would otherwise read `disconnected` with no reason given.
 /// Hedged (App#548): a long-lived client that restarted its MCP server looks
-/// the same, and its connection lasts as long as its session.
+/// the same, and its connection lasts as long as its session. It says only
+/// what may happen and that the user can reconnect, never which scope to ask
+/// for: an agent-facing string must not coach the agent towards a broader
+/// allowance (security pass 2026-12-18, S2).
 pub(super) const PER_REQUEST_NOTE: &str = "Allowed for this session only. This MCP client \
      has started more than one session, so it may start a new session for every request. If \
      it does, this connection ends when this call returns and later requests will report the \
-     context as disconnected; to keep using it, ask the user to connect it again and choose \
-     \"Allow until this client exits\" in Fernrohr.";
+     context as disconnected. The user can connect it again in Fernrohr.";
 
 /// Whom the user allowed the connection for, as the reply names it.
 fn scope_name(scope: Scope) -> &'static str {
