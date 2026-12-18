@@ -11,7 +11,7 @@ use gpui_kit::TestAppContext;
 #[gpui_kit::test]
 async fn a_per_request_client_is_told_this_session_ends_with_the_call(cx: &mut TestAppContext) {
     let request = ApprovalRequest::connect("staging", None, ConnectClient::PerRequest);
-    let confirmation = super::super::confirmation(&request);
+    let confirmation = super::super::confirmation(&request, "⌘↵");
     let body = confirmation.body.plain();
     assert!(
         body.contains("connection ends as soon as this call returns"),
@@ -22,12 +22,14 @@ async fn a_per_request_client_is_told_this_session_ends_with_the_call(cx: &mut T
         body.contains("it may start a new one for every request. If it does"),
         "{body}"
     );
+    // Both choices by their buttons' labels, and the client-wide one's key,
+    // since Enter picks the other (UX pass U3).
     assert!(
-        body.contains("and you allow it for this session only"),
+        body.contains("and you choose Allow for this session, the connection ends"),
         "{body}"
     );
     assert!(
-        body.contains(&format!("choose {ALLOW_FOR_CLIENT}")),
+        body.contains(&format!("choose {ALLOW_FOR_CLIENT} (\u{2318}\u{21b5}):")),
         "{body}"
     );
     assert!(
@@ -43,6 +45,12 @@ async fn a_per_request_client_is_told_this_session_ends_with_the_call(cx: &mut T
     assert_eq!(answer.try_recv(), Ok(Answer::Allow));
 
     let (mut vcx, mut answer, _) = asked(cx, request);
+    // The key the warning names is the one the open dialog binds.
+    let named = vcx.update(|window, _| crate::ui::confirm_dialog::alternate_key_text(window));
+    let default = gpui_kit::component::kbd::Kbd::format(
+        &crate::util::keystroke::parse("secondary-enter").expect("parses"),
+    );
+    assert_eq!(named, default);
     press(&mut vcx, "secondary-enter");
     assert!(!dialog_open(&mut vcx));
     assert_eq!(answer.try_recv(), Ok(Answer::AllowForClient));
@@ -53,7 +61,7 @@ async fn a_per_request_client_is_told_this_session_ends_with_the_call(cx: &mut T
 #[gpui_kit::test]
 async fn a_known_client_is_not_warned() {
     let request = ApprovalRequest::connect("staging", None, ConnectClient::Known);
-    let confirmation = super::super::confirmation(&request);
+    let confirmation = super::super::confirmation(&request, "⌘↵");
     let body = confirmation.body.plain();
     assert!(!body.contains("every request"), "{body}");
 }

@@ -109,12 +109,13 @@ impl HolderLabel {
     }
 }
 
-/// An MCP client, by the name it reported - labelled as self-reported - or as
-/// unnamed.
+/// An agent, with its MCP client by the name it reported - labelled as
+/// self-reported - or as unnamed. "Agent" first, so the row uses the word the
+/// actions on it (End Agent's Hold, Disconnect) use (UX pass U1).
 fn client_text(name: Option<&str>) -> String {
     match name {
-        Some(name) => format!("MCP client reporting itself as \u{201c}{name}\u{201d}"),
-        None => "Unnamed MCP client".to_string(),
+        Some(name) => format!("Agent (MCP client reporting itself as \u{201c}{name}\u{201d})"),
+        None => "Agent (unnamed MCP client)".to_string(),
     }
 }
 

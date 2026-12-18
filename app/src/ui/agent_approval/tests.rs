@@ -404,7 +404,7 @@ async fn escape_denies_a_connection(cx: &mut TestAppContext) {
 async fn showing_in_a_window_says_other_agents_can_then_use_it(cx: &mut TestAppContext) {
     let request = ApprovalRequest::show_in_window("staging");
     assert!(!request.irreversible());
-    let confirmation = super::confirmation(&request);
+    let confirmation = super::confirmation(&request, "⌘↵");
     let body = confirmation.body.plain();
     assert!(
         body.contains("every agent can use this cluster without asking you"),
@@ -423,7 +423,7 @@ async fn showing_in_a_window_says_other_agents_can_then_use_it(cx: &mut TestAppC
 async fn a_known_client_is_offered_both_scopes(cx: &mut TestAppContext) {
     let request = ApprovalRequest::connect("staging", None, ConnectClient::Known);
     assert_eq!(request.confirm, "Allow for this session");
-    let confirmation = super::confirmation(&request);
+    let confirmation = super::confirmation(&request, "⌘↵");
     let body = confirmation.body.plain();
     assert!(body.contains("Allowed until this client exits"), "{body}");
 
@@ -454,7 +454,7 @@ async fn a_known_client_is_offered_both_scopes(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn an_unknown_client_is_offered_this_session_only(cx: &mut TestAppContext) {
     let request = ApprovalRequest::connect("staging", None, ConnectClient::Unknown);
-    let confirmation = super::confirmation(&request);
+    let confirmation = super::confirmation(&request, "⌘↵");
     let body = confirmation.body.plain();
     assert!(!body.contains("until this client exits"), "{body}");
     let (mut vcx, mut answer, _) = asked(cx, request);
