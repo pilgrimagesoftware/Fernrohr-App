@@ -26,19 +26,23 @@ use gpui_kit::{Context, Window};
 /// `connections-disconnect-cancel` and `connections-disconnect-confirm`.
 pub(super) const DISCONNECT_ID_PREFIX: &str = "connections-disconnect";
 
-/// The Disconnect question for `row`: the windows whose panels close and the
+/// The Disconnect question for `row`: how many windows' panels close, and the
 /// agents that lose the context, each named. An agent is named as it reported
 /// itself, and says so.
 pub(super) fn disconnect_body(row: &ConnectionRow) -> ConfirmText {
     let mut body = ConfirmText::new()
         .name(&row.context)
         .text(" will disconnect.");
-    let windows = row.window_titles();
-    if !windows.is_empty() {
-        body = body
-            .text(" It closes the panels for it in ")
-            .names(&windows)
-            .text(".");
+    // Counted, not named: a window's label is for telling rows apart, and
+    // reads badly inside a sentence (App#543).
+    match row.window_labels().len() {
+        0 => {}
+        1 => body = body.text(" It closes the panels for it in its window."),
+        windows => {
+            body = body.text(&format!(
+                " It closes the panels for it in {windows} windows."
+            ));
+        }
     }
     let agents: Vec<&HolderLabel> = row
         .holders

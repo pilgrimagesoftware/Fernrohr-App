@@ -184,16 +184,23 @@ Each row shows:
 - The context name, then its tunnel in brackets if it has one, then its state with the same icon and
   label as the status bar's capsule. Hover the state for how long it has lasted and a failure's
   reason.
-- Each holder. A window is listed by its title. An agent is listed as it named itself, for example
-  `reports itself as "my-assistant"`, or as `Unnamed agent` if its client gave no name. The name is
-  only what the client reported, so don't treat it as proof of who it is. The agent that opened
-  the connection is marked "connected it", even after a window also uses it.
+- Each holder, so you can see where the connection came from:
+  - A window is listed as `Window`. When several windows use the context they are numbered,
+    `Window 1` being the frontmost, and a window that also shows other contexts names them, for
+    example `Window 2, also showing context-2, context-3 and 1 more`.
+  - An MCP client is listed as it named itself, for example
+    `MCP client reporting itself as "my-assistant"`, or as `Unnamed MCP client` if it gave no
+    name. The name is only what the client reported, so don't treat it as proof of who it is. The
+    client that opened the connection is marked "connected it", even after a window also uses it.
+  - A client whose session has ended but whose hold still keeps the connection open is listed with
+    how long it can stay open, for example
+    `MCP client reporting itself as "my-assistant", session ended · stays open up to 30 s`.
 
 The list updates as connections open, change state and close. A row disappears when its last
 holder lets go, and the window says "No context is connected" when none is left. A connection that
-only an ended agent session still holds is listed with no holder named, and closes by itself
-about 30 seconds after the session ended, or, for a connection allowed until the agent's client
-exits, after up to 15 minutes without a request while that client keeps running and may use it again (see [Work with coding agents]({{ '/latest/agents/' | relative_url }})).
+only an ended session still holds closes by itself about 30 seconds after the session ended, or,
+for a connection allowed until the agent's client exits, after up to 15 minutes without a request
+while that client keeps running and may use it again (see [Work with coding agents]({{ '/latest/agents/' | relative_url }})).
 
 Move the selection with <kbd>↑</kbd> and <kbd>↓</kbd> or by clicking a row. Hovering never moves
 it. Each row has three icon buttons, and the keys below act on the selected row. A hint row at the

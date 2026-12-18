@@ -105,6 +105,7 @@ impl LiveAgents {
         } else {
             None
         };
+        let name = ended.as_ref().and_then(|ended| ended.name.clone());
         let (client, for_client) = match ended {
             Some(Agent {
                 client: Some(client),
@@ -116,7 +117,7 @@ impl LiveAgents {
             _ => (None, HashSet::new()),
         };
         let idle = grace.max(MCP_CLIENT_IDLE_LINGER);
-        let lingering = ClusterRegistry::linger_agent_by(cx, agent, |context| {
+        let lingering = ClusterRegistry::linger_agent_by(cx, agent, name, |context| {
             if for_client.contains(context) {
                 idle
             } else {
