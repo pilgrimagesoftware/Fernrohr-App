@@ -21,7 +21,8 @@ actions!(
         OpenInBackground,
         OpenInNewPanel,
         EditSelected,
-        DeleteSelected
+        DeleteSelected,
+        GoToOwner
     ]
 );
 
@@ -71,6 +72,8 @@ pub(super) const NAMESPACE_KEY: &str = "w";
 /// every list answers them alike (`standard-resource-panels` 5.1).
 pub(super) const DESCRIBE_KEY: &str = "d";
 pub(super) const YAML_KEY: &str = "y";
+/// Go to the selected row's owner (#535): the detail views' Go to key.
+pub(super) const GO_TO_OWNER_KEY: &str = "g";
 /// Re-lists a polled kind now (`unwatchable-kinds`).
 pub(super) const REFRESH_KEY: &str = "r";
 /// Around a list's table while its kind can be patched: Edit's context.
@@ -145,6 +148,13 @@ pub fn register_commands(registry: &mut CommandRegistry) {
         "List: Focus Filter",
         FILTER_KEY,
         Box::new(FocusFilter),
+        None,
+    );
+    register(
+        "object_list.go_to_owner",
+        "List: Go to Selected Object's Owner…",
+        GO_TO_OWNER_KEY,
+        Box::new(GoToOwner),
         None,
     );
     register(

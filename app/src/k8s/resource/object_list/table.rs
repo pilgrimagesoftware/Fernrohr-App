@@ -85,6 +85,8 @@ pub(super) struct ObjectTableDelegate {
     /// What an `alt`-click on a row, or its context menu's Open in New Panel,
     /// does with that row (`open-panel-new-instance`).
     on_open_in_new_panel: Option<OpenRowInBackground>,
+    /// What the row menu's Go to Owner… does with a row that has owners (#535).
+    on_go_to_owner: Option<OpenRowInBackground>,
     background_click: crate::ui::background_rows::BackgroundClick,
     /// The header cells' drawn bounds, for a divider double-click to fit a
     /// column (`ui::table_fit`).
@@ -122,6 +124,7 @@ impl ObjectTableDelegate {
             on_open: None,
             on_open_in_background: None,
             on_open_in_new_panel: None,
+            on_go_to_owner: None,
             background_click: Default::default(),
             header: Default::default(),
             checked: Default::default(),
@@ -161,6 +164,14 @@ impl ObjectTableDelegate {
         open: impl Fn(&ListRow, &mut Window, &mut App) + 'static,
     ) {
         self.on_open_in_new_panel = Some(std::rc::Rc::new(open));
+    }
+
+    /// What the row menu's Go to Owner… does with the row it was raised on.
+    pub(super) fn set_on_go_to_owner(
+        &mut self,
+        go_to: impl Fn(&ListRow, &mut Window, &mut App) + 'static,
+    ) {
+        self.on_go_to_owner = Some(std::rc::Rc::new(go_to));
     }
 
     pub(super) fn set_on_open_in_background(
@@ -464,3 +475,6 @@ impl TableDelegate for ObjectTableDelegate {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod owner_tests;

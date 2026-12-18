@@ -34,6 +34,7 @@ impl PodsPanel {
     pub(super) fn render_hints(
         &self,
         shellable: bool,
+        owned: bool,
         window: &mut Window,
         cx: &App,
     ) -> KeyHintRow {
@@ -91,6 +92,10 @@ impl PodsPanel {
                     "Port forward",
                     window,
                 ))
+            })
+            // Pods with owners can go to them (#535).
+            .when(owned, |row| {
+                row.hint(hint(&GoToOwner, GO_TO_OWNER_KEY, "Owner", window))
             })
             .when(stoppable, |row| {
                 row.hint(hint(

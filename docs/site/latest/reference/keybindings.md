@@ -165,6 +165,7 @@ This list matches the commands registered in `app/src/command.rs`.
 | Pods: Kill Selected Pod (No Grace Period) | <kbd>⌃K</kbd> | `PodsPanel && !Input` | — | `pods.kill` |
 | Pods: Filter to Selected Pod's Namespace | <kbd>W</kbd> | `PodsPanel && !Input` | — | `pods.warp_namespace` |
 | Pods: Warp All to Selected Pod's Namespace | <kbd>⇧W</kbd> | `PodsPanel && !Input` | — | `pods.warp_all_namespace` |
+| Pods: Go to Selected Pod's Owner… | <kbd>G</kbd> | `PodsPanel && !Input` | — | `pods.go_to_owner` |
 | Pods: Open Selected Pod in Background | <kbd>⌘↵</kbd> | `PodsPanel && !Input` | — | `pods.open_in_background` |
 | Pods: Open Selected Pod in New Panel | <kbd>⇧↵</kbd> | `PodsPanel && !Input` | — | `pods.open_new_panel` |
 | Pods: Describe Selected Pod | <kbd>D</kbd> | `PodsPanel && !Input` | — | `pods.describe` |
@@ -238,6 +239,7 @@ This list matches the commands registered in `app/src/command.rs`.
 | List: Edit Selected Object's YAML | <kbd>E</kbd> | `EditableList && !Input` | — | `object_list.edit` |
 | List: Delete Selected Object | <kbd>⌃D</kbd> | `DeletableList && !Input` | — | `object_list.delete` |
 | List: Focus Filter | <kbd>/</kbd> | `ObjectListPanel && !Input` | — | `object_list.focus_filter` |
+| List: Go to Selected Object's Owner… | <kbd>G</kbd> | `ObjectListPanel && !Input` | — | `object_list.go_to_owner` |
 | List: Open Selected Object | <kbd>↵</kbd> | `ObjectListPanel && !Input` | — | `object_list.open` |
 | List: Open Selected Object in Background | <kbd>⌘↵</kbd> | `ObjectListPanel && !Input` | — | `object_list.open_in_background` |
 | List: Open Selected Object in New Panel | <kbd>⇧↵</kbd> | `ObjectListPanel && !Input` | — | `object_list.open_new_panel` |

@@ -23,6 +23,7 @@ use gpui_kit::*;
 mod fallback;
 mod keys;
 mod namespaces;
+mod owners;
 mod rows;
 
 /// The filter box's placeholder - narrows rows by every visible column, not
@@ -233,6 +234,7 @@ impl ObjectListPanel {
                 default_sort.clone(),
             );
             let this = cx.weak_entity();
+            let owner_panel = this.clone();
             let kind_menu = self.kind_menu(cx);
             let table = cx.new(|cx| {
                 let mut delegate = ObjectTableDelegate::new(columns);
@@ -248,6 +250,9 @@ impl ObjectListPanel {
                 let open = self.opener(crate::ui::nav::OpenMode::NewPanel);
                 delegate.set_on_open_in_new_panel(move |row, window, cx| {
                     window.dispatch_action(Box::new(open(row)), cx);
+                });
+                delegate.set_on_go_to_owner(move |row, window, cx| {
+                    let _ = owner_panel.update(cx, |this, cx| this.go_to_owners(row, window, cx));
                 });
                 delegate.set_kind_menu(self.focus_handle.clone(), kind_menu);
                 TableState::new(delegate, window, cx)

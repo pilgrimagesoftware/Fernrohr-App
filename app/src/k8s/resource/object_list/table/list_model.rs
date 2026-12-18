@@ -26,6 +26,8 @@ pub(super) const NAMESPACE: &str = "namespace";
 pub(super) const AGE: &str = "age";
 /// A core Service list's Forwards column (`port-forward-indicators` 2.1).
 pub(super) const FORWARDS: &str = "forwards";
+/// The owners column (#535): any kind's, once a loaded object has an owner.
+pub(super) const CONTROLLED_BY: &str = "controlled_by";
 
 /// One column of a list table.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,11 +53,13 @@ impl ListColumn {
     /// `kind`'s columns in their default order, as `kubectl get` lays them
     /// out: Name, Namespace for a namespaced kind only, the kind's own columns
     /// (for a kind outside the per-kind table, its CRD's printer columns, or
-    /// failing those the condition columns `seen` calls for), then Age.
+    /// failing those the condition columns `seen` calls for), Controlled By
+    /// once a loaded object is `owned`, then Age.
     pub(in crate::k8s::resource::object_list) fn for_kind(
         kind: &DiscoveredKind,
         seen: columns::ConditionsSeen,
         printer: Option<&columns::PrinterColumns>,
+        owned: bool,
     ) -> Vec<ListColumn> {
         let mut columns = vec![ListColumn::new(NAME, "Name", 260.)];
         if kind.namespaced {
@@ -94,6 +98,9 @@ impl ListColumn {
         }
         if kind.is_core("Service") {
             columns.push(ListColumn::new(FORWARDS, "Forwards", 90.));
+        }
+        if owned {
+            columns.push(ListColumn::new(CONTROLLED_BY, "Controlled By", 220.));
         }
         columns.push(ListColumn::new(AGE, "Age", 70.));
         columns
@@ -219,10 +226,20 @@ pub(super) fn compare(a: &ListRow, b: &ListRow, column: &ListColumn) -> Ordering
         NAMESPACE => a.object.namespace.cmp(&b.object.namespace),
         AGE => a.age_secs.cmp(&b.age_secs),
         FORWARDS => a.forwards.len().cmp(&b.forwards.len()),
+        CONTROLLED_BY => first_owner(a).cmp(&first_owner(b)),
         // Every column `ListColumn::for_kind` makes is handled above; a key from
         // elsewhere (a hand-edited layout) has nothing to compare by.
         _ => Ordering::Equal,
     }
+}
+
+/// What a row's Controlled By cell reads first, to sort by: its first owner's
+/// kind, then name.
+fn first_owner(row: &ListRow) -> Option<(&str, &str)> {
+    row.object
+        .controlled_by
+        .first()
+        .map(|owner| (owner.kind.as_str(), owner.name.as_str()))
 }
 
 /// `column`'s text for `row`.
@@ -239,6 +256,7 @@ pub(super) fn cell_text(row: &ListRow, column: &ListColumn) -> String {
         AGE => crate::k8s::resource::pods::format_age(row.age_secs),
         FORWARDS if row.forwards.is_empty() => String::new(),
         FORWARDS => row.forwards.len().to_string(),
+        CONTROLLED_BY => crate::k8s::object_ref::owners_text(&row.object.controlled_by),
         _ => String::new(),
     }
 }

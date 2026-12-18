@@ -184,7 +184,7 @@ fn a_list_shows_its_printer_columns() {
         ready: true,
         transition: true,
     };
-    let columns = ListColumn::for_kind(&kind, every_condition, table.printer_columns());
+    let columns = ListColumn::for_kind(&kind, every_condition, table.printer_columns(), false);
     let ids: Vec<&str> = columns.iter().map(|column| column.id.as_ref()).collect();
     assert_eq!(ids, ["name", "namespace", "crd:size", "age"]);
 }

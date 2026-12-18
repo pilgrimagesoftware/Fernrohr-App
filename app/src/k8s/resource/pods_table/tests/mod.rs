@@ -59,6 +59,7 @@ pub(super) fn pod_table_rows_fixture() -> Vec<crate::k8s::resource::pods_table::
                 node: node.into(),
                 age_secs,
                 forwards: 0,
+                controlled_by: Vec::new(),
             },
             selection: PodSelection {
                 namespace: namespace.into(),
