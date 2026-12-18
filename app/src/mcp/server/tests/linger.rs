@@ -2,15 +2,14 @@
 //! session (App#490), and when the server stops.
 
 use super::*;
-use crate::consts::MCP_CLIENT_IDLE_LINGER;
 
 /// `agent-mcp` "Client exits" and App#490, end to end over the socket: a
 /// session holds a context (as `connect_context` does), its adapter goes away,
 /// and the hold lingers on the app's main thread. The adapter here is this test
 /// process, so its launcher - the test runner - keeps running. Held as a hold
 /// allowed until the client exits: a new adapter it launches takes the hold
-/// back without asking, and once that one ends too the hold lingers for the
-/// client's idle time, then goes.
+/// back without asking, and once that one ends too the hold lingers, with no
+/// idle limit, while the client runs (App#534); the user can end it.
 #[gpui_kit::test]
 async fn an_ended_sessions_holds_linger_for_its_client_then_go(cx: &mut gpui_kit::TestAppContext) {
     use crate::k8s::cluster::connection::ConnectionState;
@@ -141,12 +140,19 @@ async fn an_ended_sessions_holds_linger_for_its_client_then_go(cx: &mut gpui_kit
         cx.update(|cx| ClusterRegistry::existing_connection(cx, "demo").is_some()),
         "a running client's hold outlasts the short grace"
     );
-    cx.executor()
-        .advance_clock(MCP_CLIENT_IDLE_LINGER + Duration::from_secs(1));
+    // Long past the 15-minute idle cap the app used to have.
+    cx.executor().advance_clock(Duration::from_secs(60 * 60));
     cx.run_until_parked();
+    let holders = cx.update(|cx| ClusterRegistry::holders(cx, "demo"));
+    let [Holder::Lingering(hold)] = holders.as_slice() else {
+        panic!("still kept for the running client: {holders:?}");
+    };
+    // The user ends it in the Connections window.
+    let hold = *hold;
+    cx.update(|cx| ClusterRegistry::end_lingering(cx, hold));
     assert!(
         cx.update(|cx| ClusterRegistry::existing_connection(cx, "demo").is_none()),
-        "released after the client's idle time"
+        "released when the user ends it"
     );
 }
 

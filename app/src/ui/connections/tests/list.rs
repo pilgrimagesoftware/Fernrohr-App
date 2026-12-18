@@ -5,7 +5,7 @@
 
 use super::support::{agent, init, open, session, workspace};
 use crate::k8s::cluster::connection::ConnectionState;
-use crate::k8s::cluster::session::{ClusterRegistry, Holder};
+use crate::k8s::cluster::session::{ClusterRegistry, Holder, LingerUntil};
 use crate::ui::connections::render::{
     EMPTY_SELECTOR, holder_selector, row_selector, state_selector, tunnel_selector,
 };
@@ -248,7 +248,9 @@ async fn a_lingering_hold_names_its_client_and_how_long_it_stays_open(cx: &mut T
     init(cx);
     session(cx, "cluster-a", waiting());
     let ended = agent(cx, "cluster-a", Some("assistant"));
-    cx.update(|cx| ClusterRegistry::linger_agent(cx, ended, std::time::Duration::from_secs(900)));
+    let hold = cx.update(|cx| {
+        ClusterRegistry::linger_agent(cx, ended, std::time::Duration::from_secs(30))[0]
+    });
     let mut vcx = open(cx);
 
     let rows = vcx.rows();
@@ -256,19 +258,20 @@ async fn a_lingering_hold_names_its_client_and_how_long_it_stays_open(cx: &mut T
     assert_eq!(
         rows[0].holders,
         [HolderLabel::Ended {
+            hold,
             name: Some("assistant".into()),
-            grace: std::time::Duration::from_secs(900),
+            until: LingerUntil::Grace(std::time::Duration::from_secs(30)),
         }],
         "the ended session's hold, by its client"
     );
     assert_eq!(
         rows[0].holders[0].text(),
         "MCP client reporting itself as \u{201c}assistant\u{201d}, session ended \u{00b7} \
-         stays open up to 15 min"
+         stays open up to 30 s"
     );
     assert!(
-        rows[0].agent_labels().is_empty(),
-        "no End button: no agent owns it"
+        rows[0].end_targets().is_empty(),
+        "no End button: it goes by itself when its grace period ends"
     );
     assert!(
         cx.update(|cx| ClusterRegistry::holders(cx, "cluster-a"))

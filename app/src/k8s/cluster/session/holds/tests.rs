@@ -365,7 +365,7 @@ async fn a_lingering_hold_ending_leaves_a_windows_hold(cx: &mut TestAppContext) 
 /// and forgets them with the hold, even while a window keeps the session.
 #[gpui_kit::test]
 async fn a_lingering_hold_remembers_its_client_until_it_goes(cx: &mut TestAppContext) {
-    use crate::k8s::cluster::session::{AgentId, Holder, Lingered, LiveAgents};
+    use crate::k8s::cluster::session::{AgentId, Holder, LingerUntil, Lingered, LiveAgents};
     use std::time::Duration;
     cx.executor().allow_parking();
     cx.update(crate::runtime::init);
@@ -394,7 +394,7 @@ async fn a_lingering_hold_remembers_its_client_until_it_goes(cx: &mut TestAppCon
         cx.update(|cx| ClusterRegistry::lingered(cx, "kind-dev", hold)),
         Some(Lingered {
             name: Some("assistant".into()),
-            grace,
+            until: LingerUntil::Grace(grace),
         })
     );
 

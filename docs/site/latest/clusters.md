@@ -194,13 +194,17 @@ Each row shows:
     client that opened the connection is marked "connected it", even after a window also uses it.
   - A client whose session has ended but whose hold still keeps the connection open is listed with
     how long it can stay open, for example
-    `MCP client reporting itself as "my-assistant", session ended · stays open up to 30 s`.
+    `MCP client reporting itself as "my-assistant", session ended · stays open up to 30 s`, or,
+    for a connection allowed until the client exits,
+    `MCP client reporting itself as "my-assistant", session ended · stays open while the client runs`.
+    Ended sessions are listed in the order they ended.
 
 The list updates as connections open, change state and close. A row disappears when its last
 holder lets go, and the window says "No context is connected" when none is left. A connection that
-only an ended session still holds closes by itself about 30 seconds after the session ended, or,
-for a connection allowed until the agent's client exits, after up to 15 minutes without a request
-while that client keeps running and may use it again (see [Work with coding agents]({{ '/latest/agents/' | relative_url }})).
+only an ended session still holds closes by itself about 30 seconds after the session ended. A
+connection allowed until the agent's client exits has no time limit: it stays open while that
+client runs, for its next session to use, and closes about 30 seconds after the client exits (see
+[Work with coding agents]({{ '/latest/agents/' | relative_url }})).
 
 Move the selection with <kbd>↑</kbd> and <kbd>↓</kbd> or by clicking a row. Hovering never moves
 it. Each row has three icon buttons, and the keys below act on the selected row. A hint row at the
@@ -210,7 +214,7 @@ bottom of the window shows the keys.
 | --- | --- | --- |
 | Open in window | <kbd>↵</kbd> | Adds the context to the frontmost window, with its Pods panel, or opens a window for it if none is open. The window uses the connection that is already open, so nothing is asked and nothing reconnects. |
 | Disconnect… | <kbd>D</kbd> | Releases every holder. |
-| End agent's hold | <kbd>E</kbd> | Ends one agent's hold without asking. Each agent on a row has its own button. |
+| End agent's hold | <kbd>E</kbd> | Ends one agent's hold without asking, including a connection kept while an ended session's client runs. Each one on a row has its own button. That client's next session asks again. A hold in its 30-second grace period has no button, because it ends by itself. |
 | Proceed | <kbd>⌘⌥P</kbd> | On a row awaiting confirmation, brings up the connection over its manual tunnel. |
 | Cancel tunnel | <kbd>⌘⌥C</kbd> | On a row awaiting confirmation, cancels the connection instead. |
 

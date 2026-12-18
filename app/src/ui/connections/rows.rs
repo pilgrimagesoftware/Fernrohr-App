@@ -5,14 +5,19 @@
 //!
 //! A lingering hold (an ended agent session's, kept open for a while) is listed
 //! as an [`HolderLabel::Ended`] holder, named by the client it came from with
-//! how long it keeps the connection open (App#543). No agent owns it, so it has
-//! no End button; Disconnect still closes the connection.
+//! how long it keeps the connection open (App#543): up to its grace period, or
+//! while its client runs (App#534). Ended holders are listed in the order their
+//! sessions ended. One kept while its client runs has no time limit, so it can
+//! be ended like an agent's hold ([`EndTarget`]); one in its grace period goes
+//! by itself and has no End button. Disconnect closes the connection either way.
 //!
 //! A window is named as "Window", numbered when several hold the context, with
 //! the other contexts it shows - not by its title, which repeats the row's
 //! context name and the app's (App#543).
 
-use crate::k8s::cluster::session::{AgentId, ClusterRegistry, Holder, LiveAgents};
+use crate::k8s::cluster::session::{
+    AgentId, ClusterRegistry, Holder, LingerId, LingerUntil, LiveAgents,
+};
 use crate::ui::picker_tunnel::TunnelChoice;
 use crate::ui::status_bar::{StatusBarView, StatusItem};
 use gpui_kit::App;
@@ -43,12 +48,51 @@ pub(super) enum HolderLabel {
     /// `name`, and how long the hold keeps the connection open after the
     /// session ended.
     Ended {
+        hold: LingerId,
         name: Option<String>,
-        grace: Duration,
+        until: LingerUntil,
     },
 }
 
+/// A holder the user can end on its own, by End Agent's Hold: a live agent's
+/// hold, or one kept while its client runs (App#534).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EndTarget {
+    Agent(AgentId),
+    Kept(LingerId),
+}
+
+impl EndTarget {
+    /// Ends this holder's hold on `context`, closing the connection if nothing
+    /// else holds it. Either way, no session of its client uses the context
+    /// again without new approval.
+    pub(super) fn end(self, context: &str, cx: &mut App) {
+        match self {
+            EndTarget::Agent(agent) => ClusterRegistry::release(cx, context, agent),
+            EndTarget::Kept(hold) => ClusterRegistry::end_lingering(cx, hold),
+        }
+    }
+}
+
 impl HolderLabel {
+    /// What End Agent's Hold ends for this holder: `None` for a window, and for
+    /// an ended session's hold in its grace period, which goes by itself.
+    pub(super) fn end_target(&self) -> Option<EndTarget> {
+        match self {
+            HolderLabel::Agent { id, .. } => Some(EndTarget::Agent(*id)),
+            HolderLabel::Ended {
+                hold,
+                until: LingerUntil::ClientExits,
+                ..
+            } => Some(EndTarget::Kept(*hold)),
+            HolderLabel::Ended {
+                until: LingerUntil::Grace(_),
+                ..
+            }
+            | HolderLabel::Window { .. } => None,
+        }
+    }
+
     /// How the row names the holder: a window as "Window" with what tells it
     /// apart, an MCP client as it reported itself (and saying so) or as
     /// unnamed, and an ended session's hold with how long it stays open.
@@ -56,10 +100,10 @@ impl HolderLabel {
         match self {
             HolderLabel::Window { number, others } => window_text(*number, others),
             HolderLabel::Agent { name, .. } => client_text(name.as_deref()),
-            HolderLabel::Ended { name, grace } => format!(
-                "{}, session ended \u{00b7} stays open up to {}",
+            HolderLabel::Ended { name, until, .. } => format!(
+                "{}, session ended \u{00b7} {}",
                 client_text(name.as_deref()),
-                grace_text(*grace)
+                until_text(*until)
             ),
         }
     }
@@ -92,12 +136,24 @@ fn window_text(number: Option<usize>, others: &[String]) -> String {
     text
 }
 
-/// A grace period in its largest whole unit: "30 s", "15 min", "2 h".
-fn grace_text(grace: Duration) -> String {
-    match grace.as_secs() {
-        secs if secs < 60 => format!("{secs} s"),
-        secs if secs < 3600 => format!("{} min", secs / 60),
-        secs => format!("{} h", secs / 3600),
+/// How long an ended session's hold stays open.
+fn until_text(until: LingerUntil) -> String {
+    match until {
+        LingerUntil::Grace(grace) => format!("stays open up to {}", grace_text(grace)),
+        LingerUntil::ClientExits => "stays open while the client runs".to_string(),
+    }
+}
+
+/// A grace period in seconds below a minute, else in whole minutes or hours,
+/// rounded up: it follows "up to", so it must never read shorter than it is.
+pub(super) fn grace_text(grace: Duration) -> String {
+    let secs = grace.as_secs() + u64::from(grace.subsec_nanos() > 0);
+    if secs < 60 {
+        return format!("{secs} s");
+    }
+    match secs.div_ceil(60) {
+        mins if mins < 60 => format!("{mins} min"),
+        _ => format!("{} h", secs.div_ceil(3600)),
     }
 }
 
@@ -113,14 +169,12 @@ pub(super) struct ConnectionRow {
 }
 
 impl ConnectionRow {
-    /// Each agent holding this context with how the row names it, in row order.
-    pub(super) fn agent_labels(&self) -> Vec<(AgentId, String)> {
+    /// Each holder the user can end on its own (agents, and holds kept while
+    /// their client runs) with how the row names it, in row order.
+    pub(super) fn end_targets(&self) -> Vec<(EndTarget, String)> {
         self.holders
             .iter()
-            .filter_map(|holder| match holder {
-                HolderLabel::Agent { id, .. } => Some((*id, holder.text())),
-                HolderLabel::Window { .. } | HolderLabel::Ended { .. } => None,
-            })
+            .filter_map(|holder| holder.end_target().map(|target| (target, holder.text())))
             .collect()
     }
 
@@ -179,11 +233,12 @@ pub(super) fn rows(cx: &App, tunnels: &TunnelNames) -> Vec<ConnectionRow> {
                         .position(|(handle, _)| handle.window_id() == *id)
                         .unwrap_or(usize::MAX),
                     None,
+                    None,
                 ),
-                Holder::Agent(id) => (1, 0, Some(*id)),
-                Holder::Lingering(_) => (2, 0, None),
+                Holder::Agent(id) => (1, 0, Some(*id), None),
+                // As their sessions ended, not the registry's set order.
+                Holder::Lingering(hold) => (2, 0, None, Some(*hold)),
             });
-            // Lingering holds keep the registry's order: as they began.
             let holders =
                 held.iter()
                     .filter_map(|holder| match holder {
@@ -213,8 +268,9 @@ pub(super) fn rows(cx: &App, tunnels: &TunnelNames) -> Vec<ConnectionRow> {
                         }),
                         Holder::Lingering(hold) => ClusterRegistry::lingered(cx, &context, *hold)
                             .map(|lingered| HolderLabel::Ended {
+                                hold: *hold,
                                 name: lingered.name,
-                                grace: lingered.grace,
+                                until: lingered.until,
                             }),
                     })
                     .collect();

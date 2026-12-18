@@ -78,3 +78,5 @@ fn an_unknown_client_is_not_per_request(cx: &mut TestAppContext) {
     });
     assert!(!cx.update(|cx| LiveAgents::starts_session_per_request(cx, other)));
 }
+
+mod client_exit;

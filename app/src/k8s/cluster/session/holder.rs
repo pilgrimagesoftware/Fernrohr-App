@@ -29,9 +29,12 @@ impl AgentId {
     }
 }
 
-/// An ended agent session's hold, kept only until its grace period ends
-/// (`mcp-connections` design decision 3). Unique and never reused; only a later
-/// session launched by the same running client can take it back (App#490).
+/// An ended agent session's hold, kept until its grace period ends
+/// (`mcp-connections` design decision 3), or while its client runs when the
+/// user allowed it until the client exits (App#534). Unique and never reused;
+/// only a later session launched by the same running client can take it back
+/// (App#490). Ordered by when the hold began, so ended holders list in the
+/// order their sessions ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LingerId(u64);
 
@@ -53,7 +56,18 @@ impl LingerId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lingered {
     pub name: Option<String>,
-    pub grace: Duration,
+    pub until: LingerUntil,
+}
+
+/// How long a lingering hold keeps its connection open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LingerUntil {
+    /// For the grace period, then it is released.
+    Grace(Duration),
+    /// While the client that launched the ended session runs, with no time
+    /// limit (App#534): the user allowed it until that client exits. Once the
+    /// client exits it becomes [`Self::Grace`].
+    ClientExits,
 }
 
 /// One holder of a context's connection.
