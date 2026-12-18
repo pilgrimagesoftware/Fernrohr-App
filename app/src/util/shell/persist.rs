@@ -12,7 +12,11 @@ use crate::consts::BOUNDS_SAVE_DEBOUNCE;
 /// was frontmost, with keyboard input still going there.
 pub fn open_saved_or_default(cx: &mut App, workspace_path: &Path) {
     let workspace: WorkspaceConfig = config::load(workspace_path);
-    super::namespace_defaults::NamespaceDefaults::load(cx, workspace.namespace_defaults.clone());
+    super::namespace_defaults::NamespaceDefaults::load(
+        cx,
+        workspace.namespace_defaults.clone(),
+        &workspace.namespace_default_sets,
+    );
     super::sort_defaults::SortDefaults::load(cx, workspace.sort_defaults.clone());
     super::resource_groups::ResourceGroupMemory::load(cx, workspace.resource_groups.clone());
     let layouts = if workspace.windows.is_empty() {
@@ -74,12 +78,14 @@ pub fn save(cx: &mut App, workspace_path: &Path) {
         }
     }
     let windows: Vec<WindowLayout> = layouts.into_values().collect();
-    let namespace_defaults = super::namespace_defaults::NamespaceDefaults::snapshot(cx);
+    let (namespace_defaults, namespace_default_sets) =
+        super::namespace_defaults::NamespaceDefaults::snapshot(cx);
     let sort_defaults = super::sort_defaults::SortDefaults::snapshot(cx);
     let resource_groups = super::resource_groups::ResourceGroupMemory::snapshot(cx);
     let workspace = WorkspaceConfig {
         windows,
         namespace_defaults,
+        namespace_default_sets,
         sort_defaults,
         resource_groups,
     };

@@ -5,6 +5,7 @@
 
 use super::panels::PanelKey;
 use super::{MainWindow, WindowMode};
+use crate::config::namespaces::SetId;
 use crate::k8s::cluster::namespaces::NamespaceRegistry;
 use crate::ui::namespace_sets::editor::{self, EditorMode};
 use crate::ui::namespace_sets::picker::{self, Purpose};
@@ -84,16 +85,32 @@ impl MainWindow {
         let Some(context_name) = self.set_context(window, cx) else {
             return;
         };
-        let seed = self
-            .focused_namespaced(window, cx)
-            .map(|(_, key)| key.namespaces)
+        let focused = self.focused_namespaced(window, cx);
+        let seed = focused
+            .as_ref()
+            .map(|(_, key)| key.namespaces.clone())
             .unwrap_or_default();
         let cluster = NamespaceRegistry::list(cx, &context_name);
         let mode = match name {
             Some(name) => EditorMode::Edit { name },
             None => EditorMode::Create,
         };
-        editor::open(mode, seed, cluster, window, cx);
+        // A set made from the focused list switches that list to it.
+        let this = cx.weak_entity();
+        let target = focused.map(|(id, _)| id);
+        let on_created: editor::OnCreated = std::rc::Rc::new(move |set, cx| {
+            let Some(id) = target else {
+                return;
+            };
+            let Some(namespaces) = NamespaceSets::get(cx)
+                .find_by_id(set)
+                .map(|found| found.namespaces.clone())
+            else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| this.bind_panel(id, namespaces, set, cx));
+        });
+        editor::open(mode, seed, cluster, on_created, window, cx);
     }
 
     pub(super) fn on_action_create_namespace_set(
@@ -171,9 +188,21 @@ impl MainWindow {
             return;
         };
         if action.context_wide {
-            self.warp_context(&key.context_name, set.namespaces, cx);
+            self.warp_context(&key.context_name, set.namespaces, Some(set.id), cx);
             return;
         }
+        self.bind_panel(id, set.namespaces, set.id, cx);
+    }
+
+    /// Switches the panel with `id` to the set `set`, over its `namespaces`
+    /// (`namespace-set-reference` D3): the panel follows the set from then on.
+    pub(super) fn bind_panel(
+        &mut self,
+        id: PanelId,
+        namespaces: Vec<String>,
+        set: SetId,
+        cx: &mut Context<Self>,
+    ) {
         let WindowMode::Workspace {
             open_panels,
             dock_area,
@@ -188,9 +217,9 @@ impl MainWindow {
             .and_then(|open| open.panel.clone())
             .or_else(|| nav::opened_panel_for(dock_area.read(cx), id, cx));
         if let Some(opened) = opened
-            && opened.set_namespaces(set.namespaces.clone(), cx)
+            && opened.set_namespaces(namespaces.clone(), Some(set), cx)
         {
-            self.rescope(id, set.namespaces, cx);
+            self.rescope(id, namespaces, Some(set), cx);
         }
     }
 }

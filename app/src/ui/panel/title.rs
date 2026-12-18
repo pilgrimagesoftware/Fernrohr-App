@@ -37,7 +37,13 @@ pub struct PanelScope {
     /// than the bar assuming one.
     pub connection_count: usize,
     /// Namespaces this panel is scoped to. An empty list means all namespaces.
+    /// For a panel switched to a set, the set's namespaces as last resolved.
     pub namespaces: Vec<String>,
+    /// The namespace set this panel is switched to, which it follows
+    /// (`namespace-set-reference` D3); `None` for a static list. Part of the
+    /// window's key: a panel following a set and a static panel over the same
+    /// namespaces are different panels.
+    pub set: Option<crate::config::namespaces::SetId>,
     /// Which instance of its resource this panel is (`open-panel-new-instance`
     /// D1): 0 for the first panel on it, and 1 or more for each one opened again
     /// with Open in New Panel. Part of the window's key, and shown in the title
@@ -57,17 +63,21 @@ impl PanelScope {
             context_name,
             connection_count: 1,
             namespaces: Vec::new(),
+            set: None,
             instance: 0,
             pinned: false,
         }
     }
 
     /// The same scope with what a panel's saved `state` keeps of it - its
-    /// instance number and whether it's pinned - both defaulting as an older
-    /// layout, which saved neither, needs.
+    /// instance number, whether it's pinned and the set it follows - each
+    /// defaulting as an older layout, which saved none of them, needs. The set
+    /// is the saved id as is: the window resolves it against the saved sets
+    /// once the layout is in (`MainWindow::follow_namespace_sets`).
     pub fn restored_from(&self, state: &serde_json::Value) -> Self {
         Self {
             pinned: saved_pinned(state),
+            set: saved_set(state),
             ..self.as_instance(saved_instance(state))
         }
     }
@@ -76,17 +86,6 @@ impl PanelScope {
     pub fn as_instance(&self, instance: u32) -> Self {
         Self {
             instance,
-            ..self.clone()
-        }
-    }
-
-    /// The same scope pointed at a different namespace - what the title bar's
-    /// namespace picker produces.
-    pub fn scoped_to(&self, mut namespaces: Vec<String>) -> Self {
-        namespaces.sort_unstable();
-        namespaces.dedup();
-        Self {
-            namespaces,
             ..self.clone()
         }
     }
@@ -463,12 +462,13 @@ pub enum ScopeEvent {
 mod error;
 mod header;
 mod saved;
+mod scoping;
 #[cfg(test)]
 pub use error::REPORT_ERROR_BUTTON;
 pub(crate) use error::escape_markdown;
 pub use error::{error_content, report_button};
 pub use header::HeaderRow;
-pub use saved::{saved_instance, saved_pinned, with_saved_scope};
+pub use saved::{saved_instance, saved_pinned, saved_set, with_saved_scope};
 mod tooltip;
 use tooltip::title_tooltip;
 #[cfg(test)]
