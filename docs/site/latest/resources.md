@@ -107,7 +107,8 @@ columns once one of its objects reports `status.conditions`:
 Any list gains a **Controlled By** column, just before Age, once one of its
 objects has an owner, and the Pods list always has one. It shows the object's
 owner as `Kind/name`, such as `ReplicaSet/web-7d9f8b6c5d` for a pod or
-`Deployment/web` for that ReplicaSet, with `+1` after it for each further owner.
+`Deployment/web` for that ReplicaSet, followed by `+N` when it has N further
+owners, such as `ReplicaSet/web-7d9f8b6c5d +1`.
 It sorts by the owner's kind, then its name, so objects with no owner sort
 first. To open the owner, see Open an object below.
 
