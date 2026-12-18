@@ -12,13 +12,13 @@
 //! one. Some MCP clients - a stdio-to-HTTP gateway, say - start a new adapter,
 //! and so a new session, for every request (App#490). A hold the user allowed
 //! "until this client exits" is the client's, not the session's: every live
-//! session of that client may use it, and when its session ends it lingers for
-//! [`MCP_CLIENT_IDLE_LINGER`] while the client runs, for the client's next
-//! session to take back. A hold allowed "for this session" - the default - is
-//! that session's alone, as before.
+//! session of that client may use it, and when its session ends it lingers,
+//! with no time limit, for as long as the client runs, for the client's next
+//! session to take back (App#534). A watcher ([`client_watch`]) notices the
+//! client exit and starts the hold's grace period. A hold allowed "for this
+//! session" - the default - is that session's alone, as before.
 
-use super::{AgentId, ClientProcess, ClusterRegistry, LingerId};
-use crate::consts::MCP_CLIENT_IDLE_LINGER;
+use super::{AgentId, ClientProcess, ClusterRegistry, LingerId, LingerUntil};
 use gpui_kit::{App, Global};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -32,11 +32,13 @@ struct Agent {
     for_client: HashSet<String>,
 }
 
-/// A lingering hold kept for a running client: whose, and on which context.
+/// A lingering hold kept for a running client: whose, on which context, and
+/// the grace period it gets once the client exits.
 #[derive(Clone)]
 struct Kept {
     client: ClientProcess,
     context: String,
+    grace: Duration,
 }
 
 /// The live agents, and the lingering holds a later session may take back.
@@ -50,6 +52,9 @@ pub struct LiveAgents {
     /// seen do so, and the start time keeps a reused pid out of it, so it
     /// stays as small as the number of such clients run since launch.
     outlived_a_session: HashSet<ClientProcess>,
+    /// Clients a watcher polls for exit ([`client_watch`]): at most one
+    /// watcher per client, and only while it has a kept hold.
+    watched: HashSet<ClientProcess>,
 }
 
 impl Global for LiveAgents {}
@@ -97,8 +102,8 @@ impl LiveAgents {
 
     /// Ends `agent`, if it is live: it can't hold anything from now on, and its
     /// holds linger, then go (`ClusterRegistry::linger_agent_by`) - for
-    /// `grace`, but a client-scoped hold for [`MCP_CLIENT_IDLE_LINGER`] while
-    /// the client still runs, for its next session to take back.
+    /// `grace`, but a client-scoped hold for as long as the client runs, for
+    /// its next session to take back, and for `grace` once it exits.
     pub fn end(cx: &mut App, agent: AgentId, grace: Duration) {
         Self::end_with(cx, agent, grace, true);
     }
@@ -110,6 +115,7 @@ impl LiveAgents {
         } else {
             None
         };
+        let name = ended.as_ref().and_then(|ended| ended.name.clone());
         // Asked once: whether the client outlived this session decides both
         // what it may take back and whether it starts sessions per request.
         let running = ended
@@ -127,12 +133,11 @@ impl LiveAgents {
             }
             _ => (None, HashSet::new()),
         };
-        let idle = grace.max(MCP_CLIENT_IDLE_LINGER);
-        let lingering = ClusterRegistry::linger_agent_by(cx, agent, |context| {
+        let lingering = ClusterRegistry::linger_agent_by(cx, agent, name, |context| {
             if for_client.contains(context) {
-                idle
+                LingerUntil::ClientExits
             } else {
-                grace
+                LingerUntil::Grace(grace)
             }
         });
         let Some(client) = client else {
@@ -143,13 +148,24 @@ impl LiveAgents {
             lingering
                 .into_iter()
                 .filter(|(context, _)| for_client.contains(context))
-                .map(|(context, hold)| (hold, Kept { client, context })),
+                .map(|(context, hold)| {
+                    (
+                        hold,
+                        Kept {
+                            client,
+                            context,
+                            grace,
+                        },
+                    )
+                }),
         );
+        Self::watch(cx, client);
     }
 
     /// Ends every live agent, as stopping the MCP server does. Covers agents
     /// whose own end hadn't reached the main thread yet. Nothing can take
-    /// their holds back, so each lingers for `grace` only.
+    /// their holds back, so each lingers for `grace` only - holds already
+    /// kept for a running client too.
     pub fn end_all(cx: &mut App, grace: Duration) {
         let agents: Vec<AgentId> = cx
             .try_global::<Self>()
@@ -159,7 +175,13 @@ impl LiveAgents {
             Self::end_with(cx, agent, grace, false);
         }
         if cx.has_global::<Self>() {
-            cx.global_mut::<Self>().reclaimable.clear();
+            let kept: Vec<LingerId> = cx
+                .global_mut::<Self>()
+                .reclaimable
+                .drain()
+                .map(|(hold, _)| hold)
+                .collect();
+            ClusterRegistry::start_grace(cx, &kept, grace);
         }
     }
 
@@ -301,5 +323,6 @@ impl LiveAgents {
     }
 }
 
+mod client_watch;
 #[cfg(test)]
 mod tests;

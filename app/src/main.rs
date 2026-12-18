@@ -60,6 +60,10 @@ fn main() {
     // invocation returned above, so only the real app writes the log.
     util::app_log::install();
     log::info!("Fernrohr {} starting", env!("CARGO_PKG_VERSION"));
+    // Ask the login shell for its PATH now, so the first exec-plugin connect
+    // rarely waits for it (#542).
+    #[cfg(unix)]
+    util::login_env::warm_up();
 
     let app = gpui_kit::application()
         .with_assets(assets::AppAssets)

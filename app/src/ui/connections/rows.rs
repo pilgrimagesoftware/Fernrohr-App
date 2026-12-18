@@ -3,23 +3,39 @@
 //! it, its bound tunnel, and who holds it. No rendering and no I/O (the tunnel
 //! names are cached by the window), so tests assert on rows directly.
 //!
-//! Lingering holds (an ended agent session's, kept open for a while) are not listed
-//! as holders: no agent owns them. A context held only by them still gets a row,
-//! because the connection is open and Disconnect can close it; the row says so
-//! ([`ConnectionRow::lingering`]).
+//! A lingering hold (an ended agent session's, kept open for a while) is listed
+//! as an [`HolderLabel::Ended`] holder, named by the client it came from with
+//! how long it keeps the connection open (App#543): up to its grace period, or
+//! while its client runs (App#534). Ended holders are listed in the order their
+//! sessions ended. One kept while its client runs has no time limit, so it can
+//! be ended like an agent's hold ([`EndTarget`]); one in its grace period goes
+//! by itself and has no End button. Disconnect closes the connection either way.
+//!
+//! A window is named as "Window", numbered when several hold the context, with
+//! the other contexts it shows - not by its title, which repeats the row's
+//! context name and the app's (App#543).
 
-use crate::k8s::cluster::session::{AgentId, ClusterRegistry, Holder, LiveAgents};
+use crate::k8s::cluster::session::{
+    AgentId, ClusterRegistry, Holder, LingerId, LingerUntil, LiveAgents,
+};
 use crate::ui::picker_tunnel::TunnelChoice;
 use crate::ui::status_bar::{StatusBarView, StatusItem};
 use gpui_kit::App;
 use std::collections::BTreeMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// How many of a window's other contexts its label names before "and N more".
+const OTHER_CONTEXTS_NAMED: usize = 2;
 
 /// One holder of a row's context.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum HolderLabel {
-    /// A window, by its title.
-    Window { title: String },
+    /// A window. `number` tells it apart when several windows hold the context
+    /// (1 is the frontmost); `others` are the other contexts it shows.
+    Window {
+        number: Option<usize>,
+        others: Vec<String>,
+    },
     /// An MCP session. `name` is what its client reported about itself: a label
     /// for the user, never an identity and never used to decide anything.
     Agent {
@@ -28,19 +44,116 @@ pub(super) enum HolderLabel {
         /// Whether this agent's request opened the connection.
         connected_it: bool,
     },
+    /// An ended MCP session's lingering hold: its client's self-reported
+    /// `name`, and how long the hold keeps the connection open after the
+    /// session ended.
+    Ended {
+        hold: LingerId,
+        name: Option<String>,
+        until: LingerUntil,
+    },
+}
+
+/// A holder the user can end on its own, by End Agent's Hold: a live agent's
+/// hold, or one kept while its client runs (App#534).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EndTarget {
+    Agent(AgentId),
+    Kept(LingerId),
+}
+
+impl EndTarget {
+    /// Ends this holder's hold on `context`, closing the connection if nothing
+    /// else holds it. Either way, no session of its client uses the context
+    /// again without new approval.
+    pub(super) fn end(self, context: &str, cx: &mut App) {
+        match self {
+            EndTarget::Agent(agent) => ClusterRegistry::release(cx, context, agent),
+            EndTarget::Kept(hold) => ClusterRegistry::end_lingering(cx, hold),
+        }
+    }
 }
 
 impl HolderLabel {
-    /// How the row names the holder: a window by its title, an agent as
-    /// self-reported, or as unnamed.
+    /// What End Agent's Hold ends for this holder: `None` for a window, and for
+    /// an ended session's hold in its grace period, which goes by itself.
+    pub(super) fn end_target(&self) -> Option<EndTarget> {
+        match self {
+            HolderLabel::Agent { id, .. } => Some(EndTarget::Agent(*id)),
+            HolderLabel::Ended {
+                hold,
+                until: LingerUntil::ClientExits,
+                ..
+            } => Some(EndTarget::Kept(*hold)),
+            HolderLabel::Ended {
+                until: LingerUntil::Grace(_),
+                ..
+            }
+            | HolderLabel::Window { .. } => None,
+        }
+    }
+
+    /// How the row names the holder: a window as "Window" with what tells it
+    /// apart, an MCP client as it reported itself (and saying so) or as
+    /// unnamed, and an ended session's hold with how long it stays open.
     pub(super) fn text(&self) -> String {
         match self {
-            HolderLabel::Window { title } => title.clone(),
-            HolderLabel::Agent {
-                name: Some(name), ..
-            } => format!("reports itself as \u{201c}{name}\u{201d}"),
-            HolderLabel::Agent { name: None, .. } => "Unnamed agent".to_string(),
+            HolderLabel::Window { number, others } => window_text(*number, others),
+            HolderLabel::Agent { name, .. } => client_text(name.as_deref()),
+            HolderLabel::Ended { name, until, .. } => format!(
+                "{}, session ended \u{00b7} {}",
+                client_text(name.as_deref()),
+                until_text(*until)
+            ),
         }
+    }
+}
+
+/// An MCP client, by the name it reported - labelled as self-reported - or as
+/// unnamed.
+fn client_text(name: Option<&str>) -> String {
+    match name {
+        Some(name) => format!("MCP client reporting itself as \u{201c}{name}\u{201d}"),
+        None => "Unnamed MCP client".to_string(),
+    }
+}
+
+/// "Window", "Window 2", and "…, also showing a, b and 3 more".
+fn window_text(number: Option<usize>, others: &[String]) -> String {
+    let mut text = match number {
+        Some(number) => format!("Window {number}"),
+        None => "Window".to_string(),
+    };
+    if !others.is_empty() {
+        let named = others.len().min(OTHER_CONTEXTS_NAMED);
+        text.push_str(", also showing ");
+        text.push_str(&others[..named].join(", "));
+        match others.len() - named {
+            0 => {}
+            more => text.push_str(&format!(" and {more} more")),
+        }
+    }
+    text
+}
+
+/// How long an ended session's hold stays open.
+fn until_text(until: LingerUntil) -> String {
+    match until {
+        LingerUntil::Grace(grace) => format!("stays open up to {}", grace_text(grace)),
+        LingerUntil::ClientExits => "stays open while the client runs".to_string(),
+    }
+}
+
+/// A grace period in seconds below a minute, else in whole minutes or hours,
+/// rounded up: it follows "up to", so it must never read shorter than it is.
+pub(super) fn grace_text(grace: Duration) -> String {
+    let secs = grace.as_secs() + u64::from(grace.subsec_nanos() > 0);
+    if secs < 60 {
+        return format!("{secs} s");
+    }
+    match secs.div_ceil(60) {
+        mins if mins < 60 => format!("{mins} min"),
+        _ => format!("{} h", secs.div_ceil(3600)),
     }
 }
 
@@ -51,32 +164,26 @@ pub(super) struct ConnectionRow {
     /// The state, with the status bar's icon and text.
     pub(super) item: StatusItem,
     pub(super) tunnel: Option<String>,
-    /// Windows first, then agents.
+    /// Windows first, then agents, then ended sessions' holds.
     pub(super) holders: Vec<HolderLabel>,
-    /// Whether an ended agent session's hold is still keeping it open.
-    pub(super) lingering: bool,
 }
 
 impl ConnectionRow {
-    /// Each agent holding this context with how the row names it, in row order.
-    pub(super) fn agent_labels(&self) -> Vec<(AgentId, String)> {
+    /// Each holder the user can end on its own (agents, and holds kept while
+    /// their client runs) with how the row names it, in row order.
+    pub(super) fn end_targets(&self) -> Vec<(EndTarget, String)> {
         self.holders
             .iter()
-            .filter_map(|holder| match holder {
-                HolderLabel::Agent { id, .. } => Some((*id, holder.text())),
-                HolderLabel::Window { .. } => None,
-            })
+            .filter_map(|holder| holder.end_target().map(|target| (target, holder.text())))
             .collect()
     }
 
-    /// The titles of the windows holding this context.
-    pub(super) fn window_titles(&self) -> Vec<String> {
+    /// How the row names each window holding this context.
+    pub(super) fn window_labels(&self) -> Vec<String> {
         self.holders
             .iter()
-            .filter_map(|holder| match holder {
-                HolderLabel::Window { title } => Some(title.clone()),
-                HolderLabel::Agent { .. } => None,
-            })
+            .filter(|holder| matches!(holder, HolderLabel::Window { .. }))
+            .map(HolderLabel::text)
             .collect()
     }
 }
@@ -113,7 +220,7 @@ pub(super) fn rows(cx: &App, tunnels: &TunnelNames) -> Vec<ConnectionRow> {
             }
             let connected_by = ClusterRegistry::connected_by(cx, &context);
             let windows = crate::util::shell::windows_holding(&context, cx);
-            let lingering = held.iter().any(|h| matches!(h, Holder::Lingering(_)));
+            let numbered = windows.len() > 1;
             // The registry's holders are unordered: windows as they stack (the
             // frontmost first), then agents as they connected, so a row reads
             // the same on every draw.
@@ -126,33 +233,52 @@ pub(super) fn rows(cx: &App, tunnels: &TunnelNames) -> Vec<ConnectionRow> {
                         .position(|(handle, _)| handle.window_id() == *id)
                         .unwrap_or(usize::MAX),
                     None,
+                    None,
                 ),
-                Holder::Agent(id) => (1, 0, Some(*id)),
-                Holder::Lingering(_) => (2, 0, None),
+                Holder::Agent(id) => (1, 0, Some(*id), None),
+                // As their sessions ended, not the registry's set order.
+                Holder::Lingering(hold) => (2, 0, None, Some(*hold)),
             });
-            let holders = held
-                .iter()
-                .filter_map(|holder| match holder {
-                    Holder::Window(id) => Some(HolderLabel::Window {
-                        title: windows
-                            .iter()
-                            .find(|(handle, _)| handle.window_id() == *id)
-                            .map_or_else(|| "A window".to_string(), |(_, title)| title.clone()),
-                    }),
-                    Holder::Agent(id) => Some(HolderLabel::Agent {
-                        id: *id,
-                        name: LiveAgents::name(cx, *id),
-                        connected_it: connected_by == Some(*holder),
-                    }),
-                    Holder::Lingering(_) => None,
-                })
-                .collect();
+            let holders =
+                held.iter()
+                    .filter_map(|holder| match holder {
+                        Holder::Window(id) => {
+                            let position = windows
+                                .iter()
+                                .position(|(handle, _)| handle.window_id() == *id);
+                            let others = position
+                                .map(|at| {
+                                    windows[at]
+                                        .1
+                                        .iter()
+                                        .filter(|shown| **shown != context)
+                                        .cloned()
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                            Some(HolderLabel::Window {
+                                number: position.filter(|_| numbered).map(|at| at + 1),
+                                others,
+                            })
+                        }
+                        Holder::Agent(id) => Some(HolderLabel::Agent {
+                            id: *id,
+                            name: LiveAgents::name(cx, *id),
+                            connected_it: connected_by == Some(*holder),
+                        }),
+                        Holder::Lingering(hold) => ClusterRegistry::lingered(cx, &context, *hold)
+                            .map(|lingered| HolderLabel::Ended {
+                                hold: *hold,
+                                name: lingered.name,
+                                until: lingered.until,
+                            }),
+                    })
+                    .collect();
             Some(ConnectionRow {
                 item: StatusBarView::item_for(&context, cx, now),
                 tunnel: tunnels.of(&context),
                 context,
                 holders,
-                lingering,
             })
         })
         .collect()

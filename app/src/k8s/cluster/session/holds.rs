@@ -60,7 +60,7 @@ impl ClusterRegistry {
             let Some(session) = cx.global_mut::<Self>().sessions.get_mut(context_name) else {
                 return;
             };
-            session.holders.remove(&holder) && session.holders.is_empty()
+            session.remove_holder(&holder) && session.holders.is_empty()
         };
         if should_remove {
             Self::drop_session(cx, context_name);
@@ -92,25 +92,29 @@ impl ClusterRegistry {
     /// approves it in time.
     #[cfg(test)]
     pub fn linger_agent(cx: &mut App, agent: AgentId, grace: std::time::Duration) -> Vec<LingerId> {
-        Self::linger_agent_by(cx, agent, |_| grace)
+        let name = LiveAgents::name(cx, agent);
+        Self::linger_agent_by(cx, agent, name, |_| LingerUntil::Grace(grace))
             .into_iter()
             .map(|(_, hold)| hold)
             .collect()
     }
 
-    /// [`Self::linger_agent`], each hold for its own context's `grace`:
-    /// [`LiveAgents`] keeps a hold allowed until the client exits for longer,
-    /// for that client's next session to take back (App#490). Returns each
-    /// lingering hold with its context.
+    /// [`Self::linger_agent`], each hold kept for its own context's
+    /// [`LingerUntil`]: [`LiveAgents`] keeps a hold allowed until the client
+    /// exits while that client runs, with no timer, for its next session to
+    /// take back (App#490, App#534). Each hold remembers `name`, what the ended
+    /// session's client reported, for the Connections window (App#543).
+    /// Returns each lingering hold with its context.
     pub(super) fn linger_agent_by(
         cx: &mut App,
         agent: AgentId,
-        grace: impl Fn(&str) -> std::time::Duration,
+        name: Option<String>,
+        until: impl Fn(&str) -> LingerUntil,
     ) -> Vec<(String, LingerId)> {
         if !cx.has_global::<Self>() {
             return Vec::new();
         }
-        let lingering: Vec<(String, LingerId)> = cx
+        let lingering: Vec<(String, LingerId, LingerUntil)> = cx
             .global_mut::<Self>()
             .sessions
             .iter_mut()
@@ -118,27 +122,70 @@ impl ClusterRegistry {
                 if !session.holders.remove(&Holder::Agent(agent)) {
                     return None;
                 }
-                let id = LingerId::next();
+                let (id, until) = (LingerId::next(), until(context));
                 session.holders.insert(Holder::Lingering(id));
-                Some((context.clone(), id))
+                session.lingering.insert(
+                    id,
+                    Lingered {
+                        name: name.clone(),
+                        until,
+                    },
+                );
+                Some((context.clone(), id, until))
             })
             .collect();
-        for (context, hold) in &lingering {
-            let (hold, grace) = (*hold, grace(context));
-            // Detached on purpose: the timer owns only the id, and releasing
-            // one that something else already dropped (the session's last
-            // window disconnecting it, or a new session taking it back) is a
-            // no-op.
-            cx.spawn(async move |cx| {
-                cx.background_executor().timer(grace).await;
-                cx.update(|cx| {
-                    LiveAgents::forget_lingering(cx, &[hold]);
-                    Self::release_everywhere(cx, Holder::Lingering(hold));
-                });
-            })
-            .detach();
+        for &(_, hold, until) in &lingering {
+            if let LingerUntil::Grace(grace) = until {
+                Self::release_after(cx, hold, grace);
+            }
         }
         lingering
+            .into_iter()
+            .map(|(context, hold, _)| (context, hold))
+            .collect()
+    }
+
+    /// Starts the grace period of lingering `holds` kept while their client
+    /// ran: the client exited, or MCP stopped serving, so no session can take
+    /// them back (App#534). Each is released after `grace`, and the Connections
+    /// window says so meanwhile. A hold already released is skipped.
+    pub(super) fn start_grace(cx: &mut App, holds: &[LingerId], grace: std::time::Duration) {
+        if holds.is_empty() || !cx.has_global::<Self>() {
+            return;
+        }
+        let mut started = Vec::new();
+        for session in cx.global_mut::<Self>().sessions.values_mut() {
+            for hold in holds {
+                if let Some(lingered) = session.lingering.get_mut(hold) {
+                    lingered.until = LingerUntil::Grace(grace);
+                    started.push(*hold);
+                }
+            }
+        }
+        for hold in started {
+            Self::release_after(cx, hold, grace);
+        }
+    }
+
+    /// Releases lingering `hold` after `grace`. Detached on purpose: the timer
+    /// owns only the id, and releasing one that something else already dropped
+    /// (the session's last window disconnecting it, a new session taking it
+    /// back, the user ending it) is a no-op.
+    fn release_after(cx: &mut App, hold: LingerId, grace: std::time::Duration) {
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(grace).await;
+            cx.update(|cx| Self::end_lingering(cx, hold));
+        })
+        .detach();
+    }
+
+    /// Ends lingering `hold` now: no session can take it back, and the
+    /// connection closes if nothing else holds it. The Connections window's End
+    /// for a hold kept while its client runs (App#534), and the end of a grace
+    /// period.
+    pub fn end_lingering(cx: &mut App, hold: LingerId) {
+        LiveAgents::forget_lingering(cx, &[hold]);
+        Self::release_everywhere(cx, Holder::Lingering(hold));
     }
 
     /// Hands the lingering `holds` to `agent`: each becomes `agent`'s own hold,
@@ -151,7 +198,7 @@ impl ClusterRegistry {
         }
         for session in cx.global_mut::<Self>().sessions.values_mut() {
             for hold in holds {
-                if session.holders.remove(&Holder::Lingering(*hold)) {
+                if session.remove_holder(&Holder::Lingering(*hold)) {
                     session.holders.insert(Holder::Agent(agent));
                 }
             }
@@ -190,7 +237,7 @@ impl ClusterRegistry {
             .sessions
             .iter_mut()
             .filter_map(|(context_name, session)| {
-                session.holders.remove(&holder);
+                session.remove_holder(&holder);
                 session.holders.is_empty().then(|| context_name.clone())
             })
             .collect();
@@ -237,6 +284,14 @@ impl ClusterRegistry {
         cx.try_global::<Self>()
             .and_then(|registry| registry.sessions.get(context_name))
             .and_then(|session| session.connected_by)
+    }
+
+    /// Where lingering `hold` on `context_name` came from: the ended session's
+    /// self-reported client name and its grace period - `None` once released.
+    pub fn lingered(cx: &App, context_name: &str, hold: LingerId) -> Option<Lingered> {
+        cx.try_global::<Self>()
+            .and_then(|registry| registry.sessions.get(context_name))
+            .and_then(|session| session.lingering.get(&hold).cloned())
     }
 }
 

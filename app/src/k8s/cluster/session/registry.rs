@@ -34,6 +34,20 @@ pub(super) struct ClusterSession {
     pub(super) holders: HashSet<Holder>,
     /// The first holder this session had: who connected it.
     pub(super) connected_by: Option<Holder>,
+    /// Where each [`Holder::Lingering`] in `holders` came from; an entry goes
+    /// with its holder ([`ClusterSession::remove_holder`]).
+    pub(super) lingering: HashMap<LingerId, Lingered>,
+}
+
+impl ClusterSession {
+    /// Removes `holder`, and with a lingering one what it remembers. Returns
+    /// whether it was holding.
+    pub(super) fn remove_holder(&mut self, holder: &Holder) -> bool {
+        if let Holder::Lingering(hold) = holder {
+            self.lingering.remove(hold);
+        }
+        self.holders.remove(holder)
+    }
 }
 
 /// One kind's shared watch on a context: the table its panels render from, and the
@@ -133,6 +147,7 @@ impl ClusterRegistry {
                 _health: health,
                 holders: HashSet::new(),
                 connected_by: None,
+                lingering: HashMap::new(),
             },
         );
     }
