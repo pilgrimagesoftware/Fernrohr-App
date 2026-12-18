@@ -21,6 +21,33 @@ fn pod_row_reports_ready_status_restarts_and_age() {
     assert_eq!(row.age, "1m");
 }
 
+/// #535: a pod's owners, as its Controlled By cell reads them - none for a
+/// bare pod.
+#[test]
+fn pod_row_carries_its_owners() {
+    use k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference;
+    let now = Timestamp::from_second(90).unwrap();
+    assert!(pod_row(&pod("u1", "bare"), now).controlled_by.is_empty());
+
+    let mut owned = pod("u2", "web-1");
+    owned.metadata.owner_references = Some(vec![OwnerReference {
+        api_version: "apps/v1".into(),
+        kind: "ReplicaSet".into(),
+        name: "web-7d9f".into(),
+        uid: "rs-1".into(),
+        controller: Some(true),
+        ..Default::default()
+    }]);
+    let row = pod_row(&owned, now);
+    let owners: Vec<String> = row
+        .controlled_by
+        .iter()
+        .map(|o| o.qualified_name())
+        .collect();
+    assert_eq!(owners, ["ReplicaSet/web-7d9f"]);
+    assert_eq!(row.controlled_by[0].namespace.as_deref(), Some("default"));
+}
+
 /// #120: a pod that ran to completion - Succeeded, its container exited 0 and
 /// so not ready - reads 0/1 in a neutral tone, not the not-ready warning.
 #[test]

@@ -1,4 +1,5 @@
-//! A list row's context menu: Open and Open in New Panel, then the actions the
+//! A list row's context menu: Open, Open in New Panel and, for a row with
+//! owners, Go to Owner… (#535), then the actions the
 //! row's kind and object are offered (`resource-specific-actions`), and last
 //! Check All Rows, which acts on the whole list. Each of the row's is
 //! built for the row the menu opened on and acts on that row, whatever the
@@ -52,6 +53,17 @@ impl ObjectTableDelegate {
             menu = menu.item(
                 PopupMenuItem::new("Open in New Panel")
                     .on_click(move |_event, window, cx| open(&row, window, cx)),
+            );
+        }
+        if let Some(go_to) = self.on_go_to_owner.clone()
+            && !row.object.controlled_by.is_empty()
+        {
+            let row = row.clone();
+            menu = menu.item(
+                // The action only shows its key beside it; the click runs `go_to`.
+                PopupMenuItem::new("Go to Owner…")
+                    .action(Box::new(super::super::commands::GoToOwner))
+                    .on_click(move |_event, window, cx| go_to(&row, window, cx)),
             );
         }
         if let (Some(items), Some(focus)) = (self.kind_menu.clone(), self.action_context.clone()) {

@@ -248,6 +248,7 @@ async fn set_rows_reselects_the_pod_that_moved(cx: &mut gpui_kit::TestAppContext
                 node: "node-e".into(),
                 age_secs: 50,
                 forwards: 0,
+                controlled_by: Vec::new(),
             },
             selection: PodSelection {
                 namespace: "ns-e".into(),

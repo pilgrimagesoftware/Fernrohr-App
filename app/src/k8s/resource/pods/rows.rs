@@ -34,6 +34,9 @@ pub struct PodRow {
     /// How many port-forwards reach it (`port-forward-indicators` 2.1) - not the
     /// Pod's own, so `pod_row` leaves it 0 and the panel fills it in.
     pub forwards: usize,
+    /// What its `ownerReferences` name, in their listed order - the Controlled
+    /// By column and where `g` goes from the row (#535).
+    pub controlled_by: Vec<crate::k8s::object_ref::ObjectRef>,
 }
 
 impl PodRow {
@@ -206,6 +209,7 @@ pub fn pod_row(pod: &Pod, now: Timestamp) -> PodRow {
         ready_tone: ready_tone(ready_count, total, status.and_then(|s| s.phase.as_deref())),
         restart_tone: restart_tone(restarts, since_last_restart(status, now)),
         forwards: 0,
+        controlled_by: crate::k8s::object_ref::ObjectRef::owners_of(&pod.metadata),
     }
 }
 

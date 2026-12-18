@@ -92,6 +92,13 @@ impl ObjectsTable {
             })
     }
 
+    /// Whether any loaded object has an owner - whether the list shows its
+    /// Controlled By column (#535). Recomputed from the rows, as
+    /// [`Self::conditions_seen`] is.
+    pub fn owned_seen(&self) -> bool {
+        self.rows().iter().any(|row| !row.controlled_by.is_empty())
+    }
+
     /// Whether the table has finished its first list.
     pub fn synced(&self) -> bool {
         self.phase.has_loaded()

@@ -160,3 +160,6 @@ mod background_tests;
 
 #[cfg(test)]
 mod list_keys_tests;
+
+#[cfg(test)]
+mod owner_keys_tests;
