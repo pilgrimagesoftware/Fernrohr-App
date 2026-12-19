@@ -1,4 +1,45 @@
 
+## 0.24.0 - 2026-12-19
+
+### <!-- 0 -->🚀 Features
+- Monospace command and radio mode selector in the editor
+- Name where each connection came from
+- Panels follow the namespace set they're switched to
+- Show each object's owner and go to it from the row
+
+
+### <!-- 1 -->🐛 Bug Fixes
+- Say when a session-scoped connection ends with a per-request client's call
+- Keep client-scope holds until the client exits
+- Hedge the per-request session note
+- Retry the login-shell PATH after a failed lookup
+- Keep restored panels detached after a hand pick
+- One term for agent holders; name kept holds and the client-scope key
+- Make namespace set ids random UUIDs
+- Show how long a client-scoped allowance has been held
+- State the allowance has no time limit, without recommending it
+
+
+### <!-- 10 -->💼 Other
+- Bump getrandom from 0.4.3 to 0.4.4
+- Bump rmcp from 3.12.1 to 3.15.0
+- Bump tokio from 1.54.1 to 1.54.2
+- Bump rustls from 0.23.48 to 0.23.49
+- Bump http from 1.5.0 to 1.6.0
+
+
+### <!-- 3 -->📚 Documentation
+- Say where credential plugins are found
+- Describe panels following their namespace set
+- Document the Controlled By column and Go to Owner
+- Describe the owner column's single +N count
+
+
+### <!-- 6 -->🧪 Testing
+- Cover following, detaching and restoring set references
+
+
+
 ## 0.23.0 - 2026-12-12
 
 ### <!-- 0 -->🚀 Features
