@@ -1,6 +1,8 @@
 
 ## 0.24.0 - 2026-12-19
 
+**Note:** MCP allowances granted with "Allow until this client exits" (client scope) now last while the client runs. The 15-minute idle limit no longer applies to them; they end when the client exits or you end the hold in the Connections window.
+
 ### <!-- 0 -->🚀 Features
 - Monospace command and radio mode selector in the editor
 - Name where each connection came from
