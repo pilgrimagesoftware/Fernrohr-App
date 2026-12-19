@@ -83,6 +83,13 @@ async fn allowed_for_this_session_the_reply_says_it_ends_with_the_call(cx: &mut 
     assert_eq!(output["state"], json!("connected"));
     assert_eq!(output["scope"], json!("session"));
     assert_eq!(output["note"], json!(super::super::PER_REQUEST_NOTE));
+    // Security pass 2026-12-18, S2: the note tells the agent what may happen
+    // and that the user can reconnect, never which scope to ask for.
+    let note = super::super::PER_REQUEST_NOTE;
+    assert!(note.contains("The user can connect it again"), "{note}");
+    for nudge in ["until this client exits", "choose", "ask the user"] {
+        assert!(!note.contains(nudge), "{nudge:?} in {note}");
+    }
 
     // #491's session scope is unchanged: the next request can't use it.
     end(cx, agent);

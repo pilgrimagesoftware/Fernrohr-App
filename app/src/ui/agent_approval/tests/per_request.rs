@@ -1,6 +1,7 @@
 //! App#534: a connection asked for by a client that starts a session per
 //! request. "Allow for this session" would end with that one call, so the
-//! question says so and points to "Allow until this client exits" - and the
+//! question says so and describes "Allow until this client exits" beside it,
+//! without recommending either (security pass 2026-12-18, S2) - and the
 //! defaults #491 chose stay as they are.
 
 use super::{asked, dialog_open, press};
@@ -14,7 +15,7 @@ async fn a_per_request_client_is_told_this_session_ends_with_the_call(cx: &mut T
     let confirmation = super::super::confirmation(&request, "⌘↵");
     let body = confirmation.body.plain();
     assert!(
-        body.contains("connection ends as soon as this call returns"),
+        body.contains("ends the connection as soon as this call returns"),
         "{body}"
     );
     // Hedged (App#548): a long-lived client that restarted looks the same.
@@ -25,11 +26,25 @@ async fn a_per_request_client_is_told_this_session_ends_with_the_call(cx: &mut T
     // Both choices by their buttons' labels, and the client-wide one's key,
     // since Enter picks the other (UX pass U3).
     assert!(
-        body.contains("and you choose Allow for this session, the connection ends"),
+        body.contains("If it does, Allow for this session ends the connection"),
         "{body}"
     );
     assert!(
-        body.contains(&format!("choose {ALLOW_FOR_CLIENT} (\u{2318}\u{21b5}):")),
+        body.contains(&format!(
+            "{ALLOW_FOR_CLIENT} (\u{2318}\u{21b5}) lets every session"
+        )),
+        "{body}"
+    );
+    // Neutral (S2): no choice is recommended, and the broader one's open-ended
+    // lifetime is stated (S1).
+    for nudge in ["keep using it", "choose", "recommend"] {
+        assert!(!body.contains(nudge), "{nudge:?} in {body}");
+    }
+    assert!(
+        body.contains(
+            "with no time limit: it ends when the client exits or you end it in the \
+             Connections window."
+        ),
         "{body}"
     );
     assert!(
@@ -64,4 +79,13 @@ async fn a_known_client_is_not_warned() {
     let confirmation = super::super::confirmation(&request, "⌘↵");
     let body = confirmation.body.plain();
     assert!(!body.contains("every request"), "{body}");
+    // Security pass 2026-12-18, S1: it still says the broader allowance has no
+    // time limit and how it ends.
+    assert!(
+        body.contains(
+            "with no time limit: it ends when the client exits or you end it in the \
+             Connections window."
+        ),
+        "{body}"
+    );
 }

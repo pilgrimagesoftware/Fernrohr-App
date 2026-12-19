@@ -6,13 +6,16 @@
 //! notifies on every hold, release and session change, and - since a state change
 //! notifies only its own [`ClusterConnection`] - each listed context's
 //! connection too, rebuilt whenever the registry changes. Tunnel names are read
-//! only on construction and on [`TunnelsRevision`], never from `render`. No timer.
+//! only on construction and on [`TunnelsRevision`], never from `render`. The
+//! one timer redraws every [`CONNECTIONS_AGE_TICK`] while a row shows how long
+//! a client-scoped allowance has been held, and stops once none does.
 //!
 //! Selection is by context name, so it stays on its row as others come and go;
 //! when its row closes it moves to the row now in its place. It moves only with
 //! the arrow keys and clicks - hover does nothing.
 
 use super::rows::{ConnectionRow, TunnelNames, rows};
+use crate::consts::CONNECTIONS_AGE_TICK;
 use crate::k8s::cluster::connection::ClusterConnection;
 use crate::k8s::cluster::session::ClusterRegistry;
 use crate::ui::step_index::step_index;
@@ -115,6 +118,8 @@ pub(super) struct ConnectionsWindow {
     /// selection's neighbour is.
     listed: Vec<String>,
     pub(super) focus_handle: FocusHandle,
+    /// Redraws while a row shows an allowance's age; dropping it stops it.
+    age_tick: Option<Task<()>>,
     _connections: Vec<Subscription>,
     _subscriptions: Vec<Subscription>,
 }
@@ -138,6 +143,7 @@ impl ConnectionsWindow {
             selected: None,
             listed: Vec::new(),
             focus_handle: cx.focus_handle(),
+            age_tick: None,
             _connections: Vec::new(),
             _subscriptions: subscriptions,
         };
@@ -177,6 +183,7 @@ impl ConnectionsWindow {
             .iter()
             .map(|connection| cx.observe(connection, |_, _, cx| cx.notify()))
             .collect();
+        self.ensure_age_tick(rows.iter().any(ConnectionRow::shows_age), cx);
         let contexts: Vec<String> = rows.into_iter().map(|row| row.context).collect();
         let still_listed = self
             .selected
@@ -194,6 +201,33 @@ impl ConnectionsWindow {
         }
         self.listed = contexts;
         cx.notify();
+    }
+
+    /// Starts the age tick when a row shows an allowance's age and none is
+    /// running, or stops it once no row does. Called on every [`Self::sync`],
+    /// so the tick never outlives the rows that need it.
+    fn ensure_age_tick(&mut self, needed: bool, cx: &mut Context<Self>) {
+        if !needed {
+            self.age_tick = None;
+            return;
+        }
+        if self.age_tick.is_some() {
+            return;
+        }
+        self.age_tick = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(CONNECTIONS_AGE_TICK).await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+        }));
+    }
+
+    /// Test-only: whether the age tick is running.
+    #[cfg(test)]
+    pub(super) fn ticks_age(&self) -> bool {
+        self.age_tick.is_some()
     }
 
     /// Selects `context`'s row. Not checked against the list: a row just added
