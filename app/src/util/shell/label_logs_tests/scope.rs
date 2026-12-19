@@ -65,7 +65,6 @@ async fn the_namespace_scope_decides_which_pods_stream(cx: &mut TestAppContext) 
                     name: "shop+blog".into(),
                     namespaces: vec!["blog".into(), "shop".into()],
                 }],
-                ..Default::default()
             },
             cx,
         );

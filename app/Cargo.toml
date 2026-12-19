@@ -68,6 +68,10 @@ rmcp = { version = "=3.15.0", default-features = false, features = ["server", "t
 # The MCP endpoint's per-launch token (`mcp::endpoint`). Already in the build
 # through ahash and rand_core; pinned to that same version.
 getrandom = "=0.4.4"
+# Namespace set ids (`config::namespaces::SetId`, App#559): random v4 ids, so
+# no counter to overflow or reuse. Already in the build through accesskit and
+# rmcp with these features; pinned to that same version.
+uuid = { version = "=1.26.1", features = ["v4", "serde"] }
 # The MCP tools' input schemas, derived from their typed inputs
 # (`mcp::tools::ToolSpec::for_input`). Already in the build through gpui-base
 # and rmcp, with its derive; pinned to that same version.

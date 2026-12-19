@@ -2,7 +2,7 @@
 //! written back on every change, so an edit needs no separate save step.
 //! Last save wins between windows - sets change rarely, through short dialogs.
 
-use crate::config::namespaces::{NamespaceSetsConfig, SetError, SetId};
+use crate::config::namespaces::{NamespaceSetsConfig, SetError};
 use gpui_kit::{App, BorrowAppContext as _, Global};
 use std::path::PathBuf;
 
@@ -17,8 +17,8 @@ impl Global for NamespaceSets {}
 
 impl NamespaceSets {
     /// Loads the sets from `path` - writing an empty file on first run - and
-    /// saves every change back there. Sets saved before ids existed get one
-    /// here, in file order, and the file is saved back once
+    /// saves every change back there. Sets saved without a usable id get one
+    /// here, and the file is saved back once
     /// (`namespace-set-reference` D1).
     pub fn init(path: PathBuf, cx: &mut App) {
         let mut config: NamespaceSetsConfig = crate::config::load(&path);
@@ -38,10 +38,7 @@ impl NamespaceSets {
 
     /// The saved sets - none before [`Self::init`].
     pub fn get(cx: &App) -> &NamespaceSetsConfig {
-        static EMPTY: NamespaceSetsConfig = NamespaceSetsConfig {
-            last_id: SetId::UNASSIGNED,
-            sets: Vec::new(),
-        };
+        static EMPTY: NamespaceSetsConfig = NamespaceSetsConfig { sets: Vec::new() };
         cx.try_global::<Self>()
             .map(|sets| &sets.config)
             .unwrap_or(&EMPTY)

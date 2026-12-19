@@ -156,7 +156,11 @@ async fn a_list_saved_on_a_set_restores_on_the_set_as_it_now_stands(cx: &mut Tes
 
     // Saved as switched to `big`; then `big` gains two before the restore.
     let saved = |data: &mut serde_json::Value| {
-        assert_eq!(data["namespace_set"], serde_json::json!(big.0), "saved");
+        assert_eq!(
+            data["namespace_set"],
+            serde_json::json!(big.0.to_string()),
+            "saved"
+        );
     };
     for extra in ["ns-17", "ns-18"] {
         h.vcx
@@ -173,6 +177,26 @@ async fn a_list_saved_on_a_set_restores_on_the_set_as_it_now_stands(cx: &mut Tes
     assert_eq!(panel, (many(18), Some(big)));
     assert_eq!(key, panel, "the window keys it as it shows");
     assert_eq!(label, "big");
+}
+
+/// App#559: a panel switched to a set that's then renamed saves the set's
+/// UUID, and restores still following it under the new name.
+#[gpui_kit::test]
+async fn a_binding_survives_a_rename_and_a_restart(cx: &mut TestAppContext) {
+    let mut h = harness(cx);
+    press(&mut h.vcx, "cmd-shift-n");
+    press(&mut h.vcx, "1");
+    let team = id_of(&mut h, "team-workloads");
+    h.vcx
+        .update(|_, cx| NamespaceSets::update(cx, |sets| sets.rename("team-workloads", "platform")))
+        .unwrap();
+    h.vcx.run_until_parked();
+    let (panel, key, label) = restored(cx, &mut h, move |data| {
+        assert_eq!(data["namespace_set"], serde_json::json!(team.0.to_string()));
+    });
+    assert_eq!(panel, (strings(&["team-a", "team-b"]), Some(team)));
+    assert_eq!(key, panel);
+    assert_eq!(label, "platform");
 }
 
 /// 2.4 and "A pre-change layout loads": state with no `namespace_set` restores
@@ -194,9 +218,25 @@ async fn a_pre_change_layout_restores_as_a_static_list(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 async fn a_set_gone_while_closed_restores_the_saved_list(cx: &mut TestAppContext) {
     let mut h = harness(cx);
+    let gone = crate::config::namespaces::SetId::random();
+    let (panel, key, label) = restored(cx, &mut h, move |data| {
+        data["namespaces"] = serde_json::json!(["team-a", "team-c"]);
+        data["namespace_set"] = serde_json::json!(gone.0.to_string());
+    });
+    assert_eq!(panel, (strings(&["team-a", "team-c"]), None));
+    assert_eq!(key, panel);
+    assert_eq!(label, "2 namespaces");
+}
+
+/// App#559: a layout saved by an unreleased develop build holds a numeric set
+/// id. It restores without a panic, as the saved namespaces, static - even
+/// with sets present.
+#[gpui_kit::test]
+async fn a_numeric_set_id_restores_the_saved_list(cx: &mut TestAppContext) {
+    let mut h = harness(cx);
     let (panel, key, label) = restored(cx, &mut h, |data| {
         data["namespaces"] = serde_json::json!(["team-a", "team-c"]);
-        data["namespace_set"] = serde_json::json!(99);
+        data["namespace_set"] = serde_json::json!(1);
     });
     assert_eq!(panel, (strings(&["team-a", "team-c"]), None));
     assert_eq!(key, panel);

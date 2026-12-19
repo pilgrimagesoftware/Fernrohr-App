@@ -189,7 +189,7 @@ mod tests {
         use crate::config::namespaces::SetId;
         let config = WorkspaceConfig {
             namespace_defaults: [("cluster-a".to_string(), vec!["team-a".to_string()])].into(),
-            namespace_default_sets: [("cluster-a".to_string(), SetId(3))].into(),
+            namespace_default_sets: [("cluster-a".to_string(), SetId::random())].into(),
             ..WorkspaceConfig::default()
         };
         let text = toml::to_string(&config).unwrap();
@@ -201,6 +201,14 @@ mod tests {
         let parsed: WorkspaceConfig = toml::from_str(older).unwrap();
         assert_eq!(parsed.namespace_defaults["cluster-a"], ["team-a"]);
         assert!(parsed.namespace_default_sets.is_empty());
+
+        // App#559: a numeric set id from an unreleased develop build reads as
+        // no id rather than failing the workspace; the default loads static.
+        let numeric = "windows = []\n\n[namespace_defaults]\ncluster-a = [\"team-a\"]\n\n\
+                       [namespace_default_sets]\ncluster-a = 3\n";
+        let parsed: WorkspaceConfig = toml::from_str(numeric).unwrap();
+        assert_eq!(parsed.namespace_defaults["cluster-a"], ["team-a"]);
+        assert!(!parsed.namespace_default_sets["cluster-a"].is_assigned());
     }
 
     #[test]

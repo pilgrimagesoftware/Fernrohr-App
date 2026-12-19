@@ -4,6 +4,7 @@
 
 use super::PanelScope;
 use crate::config::namespaces::SetId;
+use serde::Deserialize as _;
 
 /// The key a panel's saved state holds its set's id under, beside
 /// `namespaces` (`namespace-set-reference` D2): an older build reads
@@ -28,12 +29,13 @@ pub fn saved_pinned(state: &serde_json::Value) -> bool {
 /// The namespace set a panel's saved state says it follows - `None` when it
 /// says nothing, as every layout from before set references does, which so
 /// loads as a static list (`namespace-set-reference` D5).
+/// An id that isn't a UUID string - a number from an unreleased develop
+/// build included - reads as none, so the panel restores static.
 pub fn saved_set(state: &serde_json::Value) -> Option<SetId> {
-    state[SET_KEY]
-        .as_u64()
-        .and_then(|id| u32::try_from(id).ok())
-        .map(SetId)
-        .filter(|id| *id != SetId::UNASSIGNED)
+    state
+        .get(SET_KEY)
+        .and_then(|id| SetId::deserialize(id).ok())
+        .filter(|id| id.is_assigned())
 }
 
 /// A panel's saved `state` with what `scope` keeps beyond the panel's own
@@ -48,7 +50,7 @@ pub fn with_saved_scope(scope: &PanelScope, mut state: serde_json::Value) -> ser
         state["pinned"] = true.into();
     }
     if let Some(set) = scope.set {
-        state[SET_KEY] = set.0.into();
+        state[SET_KEY] = set.0.to_string().into();
     }
     state
 }

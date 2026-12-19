@@ -32,7 +32,8 @@ impl NamespaceDefaults {
     /// Replaces every default with what the saved workspace held: `defaults`'
     /// namespaces, each following its set in `sets`, if it names one. A set id
     /// for a context with no namespaces saved is dropped - that file wasn't
-    /// written by this app.
+    /// written by this app - and so is one that didn't read as a UUID (a
+    /// numeric id from an unreleased develop build): that default is static.
     pub(super) fn load(
         cx: &mut App,
         defaults: BTreeMap<String, Vec<String>>,
@@ -41,7 +42,7 @@ impl NamespaceDefaults {
         let defaults = defaults
             .into_iter()
             .map(|(context, namespaces)| {
-                let set = sets.get(&context).copied();
+                let set = sets.get(&context).copied().filter(|id| id.is_assigned());
                 (context, ContextDefault { namespaces, set })
             })
             .collect();

@@ -50,7 +50,6 @@ async fn a_new_set_names_the_focused_lists_scope(cx: &mut TestAppContext) {
         NamespaceSets::set_for_test(
             NamespaceSetsConfig {
                 sets: vec![set("seed", &["team-a", "team-b"])],
-                ..Default::default()
             },
             cx,
         )
