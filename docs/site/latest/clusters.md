@@ -139,6 +139,10 @@ context bound to an SSH tunnel never sends its tunnel's local port through a pro
 from the Dock or Finder doesn't see proxy variables exported in your shell, so set `proxy-url` in
 the kubeconfig for a cluster that needs a proxy.
 
+A kubeconfig usually names its credential plugin by command alone, such as
+`gke-gcloud-auth-plugin`. Fernrohr finds it on your login shell's `PATH`, as a terminal would, even
+when the app was opened from the Dock or started at login.
+
 > An unreachable API server or a failing credential plugin is a problem outside Fernrohr. Check
 > that the cluster is up, that you can reach it, and that the plugin works in a terminal first.
 {: .warning}
@@ -184,16 +188,31 @@ Each row shows:
 - The context name, then its tunnel in brackets if it has one, then its state with the same icon and
   label as the status bar's capsule. Hover the state for how long it has lasted and a failure's
   reason.
-- Each holder. A window is listed by its title. An agent is listed as it named itself, for example
-  `reports itself as "my-assistant"`, or as `Unnamed agent` if its client gave no name. The name is
-  only what the client reported, so don't treat it as proof of who it is. The agent that opened
-  the connection is marked "connected it", even after a window also uses it.
+- Each holder, so you can see where the connection came from:
+  - A window is listed as `Window`. When several windows use the context they are numbered,
+    `Window 1` being the frontmost, and a window that also shows other contexts names them, for
+    example `Window 2, also showing context-2, context-3 and 1 more`.
+  - An agent is listed with the name its MCP client gave itself, for example
+    `Agent (MCP client reporting itself as "my-assistant")`, or as
+    `Agent (unnamed MCP client)` if it gave no name. The name is only what the client reported, so don't treat it as proof of who it is. The
+    client that opened the connection is marked "connected it", even after a window also uses it.
+    An agent you allowed until its client exits also says how long ago you allowed it, for example
+    `Agent (MCP client reporting itself as "my-assistant") · allowed until the client exits · held for 2 h 5 min`.
+    That allowance has no time limit, so the age is how you notice one that has been open for days.
+  - A client whose session has ended but whose hold still keeps the connection open is listed with
+    how long it can stay open, for example
+    `Agent (MCP client reporting itself as "my-assistant"), session ended · stays open up to 30 s`, or,
+    for a connection allowed until the client exits,
+    `Agent (MCP client reporting itself as "my-assistant"), session ended · stays open while the client runs · held for 3 d 4 h`.
+    The age counts from when you allowed it, across all of that client's sessions.
+    Ended sessions are listed in the order they ended.
 
 The list updates as connections open, change state and close. A row disappears when its last
 holder lets go, and the window says "No context is connected" when none is left. A connection that
-only an ended agent session still holds is listed with no holder named, and closes by itself
-about 30 seconds after the session ended, or, for a connection allowed until the agent's client
-exits, after up to 15 minutes without a request while that client keeps running and may use it again (see [Work with coding agents]({{ '/latest/agents/' | relative_url }})).
+only an ended session still holds closes by itself about 30 seconds after the session ended. A
+connection allowed until the agent's client exits has no time limit: it stays open while that
+client runs, for its next session to use, and closes about 30 seconds after the client exits (see
+[Work with coding agents]({{ '/latest/agents/' | relative_url }})).
 
 Move the selection with <kbd>↑</kbd> and <kbd>↓</kbd> or by clicking a row. Hovering never moves
 it. Each row has three icon buttons, and the keys below act on the selected row. A hint row at the
@@ -203,7 +222,7 @@ bottom of the window shows the keys.
 | --- | --- | --- |
 | Open in window | <kbd>↵</kbd> | Adds the context to the frontmost window, with its Pods panel, or opens a window for it if none is open. The window uses the connection that is already open, so nothing is asked and nothing reconnects. |
 | Disconnect… | <kbd>D</kbd> | Releases every holder. |
-| End agent's hold | <kbd>E</kbd> | Ends one agent's hold without asking. Each agent on a row has its own button. |
+| End agent's hold | <kbd>E</kbd> | Ends one agent's hold without asking, including a connection kept while an ended session's client runs. Each one on a row has its own button. That client's next session asks again. A hold in its 30-second grace period has no button, because it ends by itself. |
 | Proceed | <kbd>⌘⌥P</kbd> | On a row awaiting confirmation, brings up the connection over its manual tunnel. |
 | Cancel tunnel | <kbd>⌘⌥C</kbd> | On a row awaiting confirmation, cancels the connection instead. |
 
@@ -214,8 +233,8 @@ Proceed with Manual Tunnel and Cancel Manual Tunnel commands, so off macOS the k
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>, and a
 rebinding applies here too. On a row that isn't waiting, they behave as they do anywhere else.
 
-Disconnect asks first. The dialog names each window whose panels for the context will close and
-each agent that will lose it. Confirm with <kbd>Enter</kbd> or cancel with <kbd>Esc</kbd>.
+Disconnect asks first. The dialog counts the windows whose panels for the context will close, and
+names each agent that will lose it, including a hold kept while an ended session's client runs. Confirm with <kbd>Enter</kbd> or cancel with <kbd>Esc</kbd>.
 
 End agent's hold ends one agent's hold and leaves everyone else's. Click the button beside the
 agent you want. With <kbd>E</kbd>, a row with one agent ends that agent's hold at once; when several

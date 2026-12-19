@@ -17,9 +17,19 @@ impl Global for NamespaceSets {}
 
 impl NamespaceSets {
     /// Loads the sets from `path` - writing an empty file on first run - and
-    /// saves every change back there.
+    /// saves every change back there. Sets saved without a usable id get one
+    /// here, and the file is saved back once
+    /// (`namespace-set-reference` D1).
     pub fn init(path: PathBuf, cx: &mut App) {
-        let config = crate::config::load(&path);
+        let mut config: NamespaceSetsConfig = crate::config::load(&path);
+        if config.assign_ids()
+            && let Err(error) = crate::config::save(&path, &config)
+        {
+            log::warn!(
+                "could not save namespace set ids to {}: {error}",
+                path.display()
+            );
+        }
         cx.set_global(Self {
             config,
             path: Some(path),
@@ -62,7 +72,9 @@ impl NamespaceSets {
 
     /// Replaces the sets outright, unsaved - a test's starting point.
     #[cfg(test)]
-    pub fn set_for_test(config: NamespaceSetsConfig, cx: &mut App) {
+    /// Sets without ids get them, as a load would give them.
+    pub fn set_for_test(mut config: NamespaceSetsConfig, cx: &mut App) {
+        config.assign_ids();
         cx.set_global(Self { config, path: None });
     }
 }

@@ -3,7 +3,7 @@
 
 use super::{Question, open_in, withdraw};
 use crate::consts::APPROVAL_ARMING_DELAY;
-use crate::mcp::approval::{Answer, ApprovalRequest, Asking};
+use crate::mcp::approval::{Answer, ApprovalRequest, Asking, ConnectClient};
 use crate::ui::typography::recorder::{RecordingTextSystem, with_recorded_text};
 use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::test::TestWindowExt as _;
@@ -292,7 +292,9 @@ async fn a_new_questions_shortcuts_wait_to_arm(cx: &mut TestAppContext) {
     assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
 
     let mut connect = request(false);
-    connect.asking = Asking::Connect { for_client: true };
+    connect.asking = Asking::Connect {
+        client: ConnectClient::Known,
+    };
     let (mut vcx, mut answer, _) = asked_unarmed(cx, connect);
     press(&mut vcx, "secondary-enter");
     assert!(dialog_open(&mut vcx));
@@ -364,7 +366,7 @@ async fn enter_allows_a_connection(cx: &mut TestAppContext) {
     let request = ApprovalRequest::connect(
         "staging",
         Some(("qa-bastion", crate::config::tunnels::TunnelKind::Ssh)),
-        false,
+        ConnectClient::Unknown,
     );
     assert_eq!(
         super::details(&request)
@@ -386,7 +388,10 @@ async fn enter_allows_a_connection(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 async fn escape_denies_a_connection(cx: &mut TestAppContext) {
-    let (mut vcx, mut answer, _) = asked(cx, ApprovalRequest::connect("staging", None, false));
+    let (mut vcx, mut answer, _) = asked(
+        cx,
+        ApprovalRequest::connect("staging", None, ConnectClient::Unknown),
+    );
     press(&mut vcx, "escape");
     assert!(!dialog_open(&mut vcx));
     assert_eq!(answer.try_recv(), Ok(Answer::Deny));
@@ -399,7 +404,7 @@ async fn escape_denies_a_connection(cx: &mut TestAppContext) {
 async fn showing_in_a_window_says_other_agents_can_then_use_it(cx: &mut TestAppContext) {
     let request = ApprovalRequest::show_in_window("staging");
     assert!(!request.irreversible());
-    let confirmation = super::confirmation(&request);
+    let confirmation = super::confirmation(&request, "⌘↵");
     let body = confirmation.body.plain();
     assert!(
         body.contains("every agent can use this cluster without asking you"),
@@ -416,9 +421,9 @@ async fn showing_in_a_window_says_other_agents_can_then_use_it(cx: &mut TestAppC
 /// takes the default; the second choice has its own key and its own button.
 #[gpui_kit::test]
 async fn a_known_client_is_offered_both_scopes(cx: &mut TestAppContext) {
-    let request = ApprovalRequest::connect("staging", None, true);
+    let request = ApprovalRequest::connect("staging", None, ConnectClient::Known);
     assert_eq!(request.confirm, "Allow for this session");
-    let confirmation = super::confirmation(&request);
+    let confirmation = super::confirmation(&request, "⌘↵");
     let body = confirmation.body.plain();
     assert!(body.contains("Allowed until this client exits"), "{body}");
 
@@ -448,8 +453,8 @@ async fn a_known_client_is_offered_both_scopes(cx: &mut TestAppContext) {
 /// second choice, and its key does nothing.
 #[gpui_kit::test]
 async fn an_unknown_client_is_offered_this_session_only(cx: &mut TestAppContext) {
-    let request = ApprovalRequest::connect("staging", None, false);
-    let confirmation = super::confirmation(&request);
+    let request = ApprovalRequest::connect("staging", None, ConnectClient::Unknown);
+    let confirmation = super::confirmation(&request, "⌘↵");
     let body = confirmation.body.plain();
     assert!(!body.contains("until this client exits"), "{body}");
     let (mut vcx, mut answer, _) = asked(cx, request);
@@ -478,7 +483,10 @@ fn click(vcx: &mut VisualTestContext, id: &str) {
 async fn every_button_lies_inside_the_dialog(cx: &mut TestAppContext) {
     use crate::ui::confirm_dialog::{alternate_id, cancel_id, confirm_id};
     use gpui_kit::test::TestWindowExt as _;
-    let (mut vcx, _answer, _) = asked(cx, ApprovalRequest::connect("staging", None, true));
+    let (mut vcx, _answer, _) = asked(
+        cx,
+        ApprovalRequest::connect("staging", None, ConnectClient::Known),
+    );
     vcx.update(|window, cx| window.render_frame(cx));
     // gpui-component's selector for the first dialog layer's popup.
     let dialog = vcx.debug_bounds("dialog-0").expect("the dialog is drawn");
@@ -535,7 +543,7 @@ async fn a_request_while_in_the_background_notifies(cx: &mut TestAppContext) {
     let (reply, _answer) = oneshot::channel();
     let question = cx.update(|cx| {
         super::open(
-            ApprovalRequest::connect("cluster-a", None, false),
+            ApprovalRequest::connect("cluster-a", None, ConnectClient::Unknown),
             reply,
             cx,
         )
@@ -574,3 +582,5 @@ async fn a_request_while_in_front_posts_nothing(cx: &mut TestAppContext) {
     second.await.expect("asked in the open window");
     assert_eq!(posted(cx, &recorder).len(), posted_before, "nothing new");
 }
+
+mod per_request;

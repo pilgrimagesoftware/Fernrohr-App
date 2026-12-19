@@ -29,7 +29,7 @@ mod registry;
 mod test_support;
 
 pub use client_process::ClientProcess;
-pub use holder::{AgentId, Holder, LingerId};
+pub use holder::{AgentId, Holder, LingerId, LingerUntil, Lingered};
 pub(crate) use kind_scope::{KindSubscription, NamespaceFollow};
 pub use live_agents::LiveAgents;
 pub(crate) use pods_scope::PodsFollow;

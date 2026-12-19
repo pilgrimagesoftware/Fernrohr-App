@@ -125,7 +125,7 @@ async fn a_window_only_row_has_no_end_hold_button(cx: &mut TestAppContext) {
     assert!(vcx.vcx.update(|window, _| window.try_find(id)).is_none());
 }
 
-/// The confirmation names each window and agent, an agent as it reported
+/// The confirmation counts the windows and names each agent, as it reported
 /// itself.
 #[gpui_kit::test]
 async fn the_confirmation_names_windows_and_agents(cx: &mut TestAppContext) {
@@ -137,15 +137,12 @@ async fn the_confirmation_names_windows_and_agents(cx: &mut TestAppContext) {
     let mut vcx = open(cx);
 
     let row = vcx.rows().remove(0);
-    let title = row.window_titles().remove(0);
     let body = disconnect_body(&row);
 
     assert_eq!(
         body.plain(),
-        format!(
-            "\u{201c}cluster-a\u{201d} will disconnect. It closes the panels for it in \u{201c}{title}\u{201d}. \
-             It ends the hold of \u{201c}assistant\u{201d} (self-reported), an unnamed agent."
-        )
+        "\u{201c}cluster-a\u{201d} will disconnect. It closes the panels for it in its window. \
+         It ends the hold of agent \u{201c}assistant\u{201d} (self-reported), an unnamed agent."
     );
-    assert_eq!(body.name_list(), ["cluster-a", title.as_str(), "assistant"]);
+    assert_eq!(body.name_list(), ["cluster-a", "assistant"]);
 }

@@ -104,6 +104,14 @@ columns once one of its objects reports `status.conditions`:
   red for False and amber for anything else. Without a `Ready` condition, it
   shows the most recently changed condition's message, uncoloured.
 
+Any list gains a **Controlled By** column, just before Age, once one of its
+objects has an owner, and the Pods list always has one. It shows the object's
+owner as `Kind/name`, such as `ReplicaSet/web-7d9f8b6c5d` for a pod or
+`Deployment/web` for that ReplicaSet, followed by `+N` when it has N further
+owners, such as `ReplicaSet/web-7d9f8b6c5d +1`.
+It sorts by the owner's kind, then its name, so objects with no owner sort
+first. To open the owner, see Open an object below.
+
 A value wider than its column, such as a long name, label set or message, is cut
 off with an ellipsis (…). Hover the cell to read the whole value in a tooltip.
 From the keyboard, select the row and press <kbd>D</kbd>, or double-click it, to
@@ -156,6 +164,15 @@ core Event and `events.k8s.io`'s Event, the grouped one's tab adds its group:
 | Open it on its YAML | <kbd>Y</kbd> | Choose it from the command palette |
 | Open it as an inactive tab | <kbd>⌘Enter</kbd> | <kbd>⌘</kbd>-click or middle-click the row |
 | Open it in a new panel, even if it's open | <kbd>⇧Enter</kbd> | <kbd>⌥</kbd>-click the row, or choose **Open in New Panel** from its menu |
+| Open its owner | <kbd>G</kbd>, choose the owner, <kbd>Enter</kbd> | Right-click the row and choose **Go to Owner…**, then click the owner |
+
+**Go to Owner…** (**List: Go to Selected Object's Owner…**, or **Pods: Go to
+Selected Pod's Owner…** in a Pods list) opens the same "Go to" picker a detail
+panel's <kbd>G</kbd> does, listing the selected object's owners. Following one
+opens its detail panel, or focuses it if it's already open, so a pod leads to its
+ReplicaSet and that ReplicaSet's own list row or detail leads on to its
+Deployment. The key hints show <kbd>G</kbd> once a listed object has an owner.
+<kbd>G</kbd> typed into the filter box types a G.
 
 Opening in the background leaves focus and the selection in the list. See
 {{ '/latest/details/' | relative_url }} for what the detail panel shows.
@@ -166,7 +183,7 @@ age, node, IP, owner, each container's image and state, and its latest warning.
 <kbd>↓</kbd> and <kbd>↑</kbd> move to the next or previous pod without closing
 it, <kbd>Enter</kbd> opens the pod's detail, and <kbd>Esc</kbd> closes it.
 Right-clicking a row selects it and opens a menu with Quick Look, Open Details, Open in New Panel,
-Logs and YAML.
+Logs, YAML and Go to Owner…, which is greyed out for a pod with no owner.
 
 ### Key hints in a narrow panel
 
@@ -315,8 +332,8 @@ The picker stays open while you toggle several namespaces, and the filter is
 empty each time it reopens. "All namespaces" is always listed first, followed by
 your [namespace sets](#namespace-sets), each with how many namespaces it holds,
 then the cluster's namespaces. Typing narrows the sets by name as well. Picking a
-set scopes the panel to all of its namespaces at once, and the button then shows
-the set's name. A set that names namespaces the cluster no longer has still
+set switches the panel to it, so the panel follows the set from then on (see
+[namespace sets](#namespace-sets)), and the button shows the set's name. A set that names namespaces the cluster no longer has still
 applies to the ones that remain, and its count says so, for example
 `2 of 3 namespaces`.
 
@@ -358,7 +375,8 @@ A namespace set is a named group of namespaces that you keep across launches.
 | Remove Namespace Set… | No default key; use the command palette |
 
 Creating a set starts it with the namespaces the focused panel is scoped to, so
-you can name what is already on screen. A set needs a name that no other set
+you can name what is already on screen, and saving it switches that panel to the
+new set. A set needs a name that no other set
 uses and at least one namespace. Dismissing the editor saves nothing. The editor
 lists the cluster's namespaces, filtered as you type, and marks the ones in the
 set. A namespace the cluster doesn't have can stay in a set; it matches nothing
@@ -375,9 +393,29 @@ picker reports that it needs a namespaced list.
 the window's active context and makes it that context's default. Panels in other
 contexts and cluster-scoped panels don't change.
 
-A panel's namespace button shows the set's name while its scope exactly matches
-that set. Editing or removing a set doesn't change panels already switched to it,
-and a panel that no longer matches any set shows a count instead.
+A panel switched to a set follows it. Its namespace button shows the set's name,
+and the panel follows any change to the set, in every window, and after a
+restart:
+
+- Adding or removing a namespace in the set changes what the panel shows.
+- Renaming the set renames the button.
+- Choosing namespaces by hand in the panel's picker, or picking "All namespaces",
+  stops the panel following the set. It keeps the namespaces you chose, and the
+  set and other panels don't change.
+- Removing the set leaves the panel on the namespaces the set last held. The
+  button then shows a count, such as `3 namespaces`.
+
+A context's default set by **Apply Namespace Set to Context…** follows the set
+in the same way, so a panel opened later in that context starts on the set as it
+is then.
+
+A scope you build by hand shows a count even when its namespaces are exactly a
+set's, for example `team-a` and `team-b` picked one at a time. Pick the set
+itself to have the panel follow it.
+
+> Panels saved by Fernrohr versions before set following reopen on the
+> namespaces they had, showing a count, even if those namespaces match a set.
+> Switch the panel to the set again to have it follow.
 
 ## Browse events
 

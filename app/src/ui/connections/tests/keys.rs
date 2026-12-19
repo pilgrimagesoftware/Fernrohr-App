@@ -110,7 +110,7 @@ async fn open_in_window_reuses_the_connection_without_approval(cx: &mut TestAppC
     let after = cx.update(|cx| ClusterRegistry::existing_connection(cx, "cluster-a"));
     assert_eq!(before, after, "the connection was reused, not redialled");
     let rows = vcx.rows();
-    assert_eq!(rows[0].window_titles().len(), 1, "the row lists the window");
+    assert_eq!(rows[0].window_labels().len(), 1, "the row lists the window");
 }
 
 /// Spec "Disconnect from the keyboard" and "Disconnect a shared connection".

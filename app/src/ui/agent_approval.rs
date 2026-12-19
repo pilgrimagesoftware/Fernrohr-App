@@ -8,7 +8,7 @@
 //! [`withdraw`] when the agent's call goes away first. One question is open at
 //! a time; the gate there sees to that.
 
-use crate::mcp::approval::{Answer, ApprovalRequest, Asking};
+use crate::mcp::approval::{Answer, ApprovalRequest, Asking, ConnectClient};
 use crate::ui::confirm_dialog::{self, Confirmation, Detail, Severity};
 use crate::ui::confirm_text::ConfirmText;
 use gpui_kit::component::WindowExt as _;
@@ -24,6 +24,33 @@ pub(crate) const ID_PREFIX: &str = "agent-approval";
 
 /// The second allow choice for a connection (App#490).
 pub(crate) const ALLOW_FOR_CLIENT: &str = "Allow until this client exits";
+/// The first allow choice for a connection, as its button reads.
+const ALLOW_FOR_SESSION: &str = "Allow for this session";
+
+/// What a connection's question says when its client may start a session per
+/// request (App#534): it has started more than one session, which a
+/// per-request client does but so does a long-lived client that restarted its
+/// MCP server (App#548), so it says "may". For a per-request client, "for this
+/// session" would end with this one call, and the agent's next request would
+/// find the context disconnected. It names both buttons by their labels, and
+/// the client-wide one's key (`alternate_key`, from the live keymap), since
+/// Enter picks the other one. It states what each choice does without
+/// recommending either (security pass 2026-12-18, S2): the client-wide one has
+/// no time limit, so it is the user's call, not the dialog's.
+fn per_request_warning(alternate_key: &str) -> String {
+    format!(
+        " This client has already started more than one session, so it may start a new one for \
+         every request. If it does, {ALLOW_FOR_SESSION} ends the connection as soon as this call \
+         returns, and the agent's next request finds it disconnected. \
+         {ALLOW_FOR_CLIENT} ({alternate_key}) lets every session it starts use the connection \
+         without asking{CLIENT_LIFETIME}"
+    )
+}
+
+/// How long an allowance until the client exits lasts, ending the sentence
+/// that offers it (security pass 2026-12-18, S1): it has no time limit.
+const CLIENT_LIFETIME: &str = ", with no time limit: it ends when the client exits or you end it \
+     in the Connections window.";
 
 /// An open question: where its dialog is, and which one it is.
 #[derive(Debug)]
@@ -135,11 +162,11 @@ fn open_in(
         }
     };
     let (allow, allow_for_client, deny) = (answer.clone(), answer.clone(), answer);
-    let offers_client = matches!(request.asking, Asking::Connect { for_client: true });
-    let confirmation = confirmation(&request);
+    let offers_client = request.offers_client_scope();
     let details = details(&request);
     window
         .update(cx, move |_, window, cx| {
+            let confirmation = confirmation(&request, &confirm_dialog::alternate_key_text(window));
             window.activate_window();
             // The agent decides when this appears, and it takes focus: armed,
             // so a key the user was already pressing, or a click meant for
@@ -192,27 +219,33 @@ fn asking_window(cx: &App) -> Option<AnyWindowHandle> {
         .or_else(|| cx.windows().into_iter().find(is_main))
 }
 
-fn confirmation(request: &ApprovalRequest) -> Confirmation {
+/// The question for `request`. `alternate_key` is how the client-wide allow
+/// choice's key reads, for a question that names it.
+fn confirmation(request: &ApprovalRequest, alternate_key: &str) -> Confirmation {
     let body = match request.asking {
         Asking::Action { .. } => ConfirmText::from("An agent connected to Fernrohr asks to ")
             .text(&request.confirm.to_lowercase())
             .text(" in ")
             .name(&request.context)
             .text(". Nothing changes unless you allow it."),
-        Asking::Connect { for_client } => {
+        Asking::Connect { client } => {
             let text = ConfirmText::from("An agent connected to Fernrohr asks to connect ")
                 .name(&request.context)
                 .text(
                     ". Once connected, the agent can read this cluster. Nothing connects unless \
-                     you allow it. Allowed for this session, its next session asks again.",
+                     you allow it.",
                 );
-            if for_client {
-                text.text(
-                    " Allowed until this client exits, every session it starts can use it \
-                     without asking - for an MCP gateway that starts a session per request.",
-                )
-            } else {
-                text
+            match client {
+                ConnectClient::Unknown => {
+                    text.text(" Allowed for this session, its next session asks again.")
+                }
+                ConnectClient::Known => text
+                    .text(
+                        " Allowed for this session, its next session asks again. Allowed until \
+                         this client exits, every session it starts can use it without asking",
+                    )
+                    .text(CLIENT_LIFETIME),
+                ConnectClient::PerRequest => text.text(&per_request_warning(alternate_key)),
             }
         }
         Asking::ReplaceLayout => ConfirmText::from(

@@ -34,6 +34,7 @@ fn row(name: &str, namespace: Option<&str>, age_secs: i64, now: Timestamp) -> Li
             conditions: Default::default(),
             facts: Default::default(),
             owners: Vec::new(),
+            controlled_by: Vec::new(),
         },
         now,
     )
@@ -55,7 +56,8 @@ fn a_namespaced_kind_has_name_namespace_and_age() {
         ids(&ListColumn::for_kind(
             &kind("Event", true),
             Default::default(),
-            None
+            None,
+            false
         )),
         ["name", "namespace", "age"]
     );
@@ -67,7 +69,8 @@ fn a_cluster_scoped_kind_has_no_namespace_column() {
         ids(&ListColumn::for_kind(
             &kind("ComponentStatus", false),
             Default::default(),
-            None
+            None,
+            false
         )),
         ["name", "age"]
     );
@@ -82,6 +85,7 @@ fn age_sorts_by_seconds_not_by_text() {
         &kind("Event", true),
         Default::default(),
         None,
+        false,
     ));
     delegate.set_rows(vec![
         row("two-hours", Some("a"), 7200, now),
@@ -125,6 +129,7 @@ fn name_sorts_alphabetically_and_survives_new_rows() {
         &kind("Node", false),
         Default::default(),
         None,
+        false,
     ));
     delegate.set_rows(vec![
         row("node-c", None, 1, now),
@@ -150,6 +155,7 @@ fn the_selection_follows_its_object_across_a_sort() {
         &kind("Event", true),
         Default::default(),
         None,
+        false,
     ));
     delegate.set_rows(vec![
         row("b", Some("x"), 1, now),
@@ -171,7 +177,7 @@ fn the_selection_follows_its_object_across_a_sort() {
 
 #[test]
 fn a_saved_layout_restores_order_and_widths_and_tolerates_change() {
-    let columns = ListColumn::for_kind(&kind("Event", true), Default::default(), None);
+    let columns = ListColumn::for_kind(&kind("Event", true), Default::default(), None, false);
     let saved = vec![
         SavedColumn {
             id: "age".into(),
@@ -231,6 +237,7 @@ fn deployment_row(name: &str, available: i64, now: Timestamp) -> ListRow {
             conditions: Default::default(),
             facts: Default::default(),
             owners: Vec::new(),
+            controlled_by: Vec::new(),
         },
         now,
     )
@@ -241,7 +248,7 @@ fn deployment_row(name: &str, available: i64, now: Timestamp) -> ListRow {
 /// sorting by Available orders by the count, not its text.
 #[test]
 fn a_deployments_list_shows_and_sorts_its_own_columns_numerically() {
-    let columns = ListColumn::for_kind(&deployments(), Default::default(), None);
+    let columns = ListColumn::for_kind(&deployments(), Default::default(), None, false);
     assert_eq!(
         ids(&columns),
         [
@@ -298,7 +305,7 @@ fn a_layout_saved_before_the_kinds_own_columns_still_restores() {
     ];
 
     let columns = apply_layout(
-        ListColumn::for_kind(&deployments(), Default::default(), None),
+        ListColumn::for_kind(&deployments(), Default::default(), None, false),
         &saved,
     );
 
@@ -344,11 +351,16 @@ fn a_kind_in_the_table_gains_no_condition_columns() {
         verbs: Default::default(),
     };
     assert_eq!(
-        ids(&ListColumn::for_kind(&jobs, every_condition(), None)),
-        ids(&ListColumn::for_kind(&jobs, Default::default(), None)),
+        ids(&ListColumn::for_kind(&jobs, every_condition(), None, false)),
+        ids(&ListColumn::for_kind(
+            &jobs,
+            Default::default(),
+            None,
+            false
+        )),
     );
     assert_eq!(
-        ids(&ListColumn::for_kind(&jobs, every_condition(), None)),
+        ids(&ListColumn::for_kind(&jobs, every_condition(), None, false)),
         [
             "name",
             "namespace",
@@ -380,6 +392,7 @@ fn condition_columns_sort_resize_and_reorder() {
         &kustomizations(),
         every_condition(),
         None,
+        false,
     ));
     assert_eq!(
         ids(delegate.columns()),
@@ -413,7 +426,7 @@ fn condition_columns_sort_resize_and_reorder() {
 fn condition_columns_join_and_leave_an_arranged_table() {
     let kind = kustomizations();
     let mut delegate =
-        ObjectTableDelegate::new(ListColumn::for_kind(&kind, Default::default(), None));
+        ObjectTableDelegate::new(ListColumn::for_kind(&kind, Default::default(), None, false));
     delegate.reorder_columns(2, 0);
     assert_eq!(ids(delegate.columns()), ["age", "name", "namespace"]);
     let saved = vec![SavedColumn {
@@ -426,14 +439,20 @@ fn condition_columns_join_and_leave_an_arranged_table() {
         ready: false,
         transition: false,
     };
-    assert!(delegate.set_column_set(ListColumn::for_kind(&kind, message_only, None), &saved));
+    assert!(delegate.set_column_set(
+        ListColumn::for_kind(&kind, message_only, None, false),
+        &saved
+    ));
     assert_eq!(
         ids(delegate.columns()),
         ["age", "name", "namespace", "message"]
     );
     assert_eq!(delegate.columns()[3].width, px(420.));
 
-    assert!(delegate.set_column_set(ListColumn::for_kind(&kind, every_condition(), None), &saved));
+    assert!(delegate.set_column_set(
+        ListColumn::for_kind(&kind, every_condition(), None, false),
+        &saved
+    ));
     assert_eq!(
         ids(delegate.columns()),
         [
@@ -446,12 +465,15 @@ fn condition_columns_join_and_leave_an_arranged_table() {
         ]
     );
     assert!(
-        !delegate.set_column_set(ListColumn::for_kind(&kind, every_condition(), None), &saved),
+        !delegate.set_column_set(
+            ListColumn::for_kind(&kind, every_condition(), None, false),
+            &saved
+        ),
         "the same set changes nothing"
     );
 
     assert!(delegate.set_column_set(
-        ListColumn::for_kind(&kind, Default::default(), None),
+        ListColumn::for_kind(&kind, Default::default(), None, false),
         &saved
     ));
     assert_eq!(ids(delegate.columns()), ["age", "name", "namespace"]);

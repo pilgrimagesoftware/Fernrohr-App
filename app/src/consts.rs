@@ -137,6 +137,12 @@ pub(crate) const LABEL_LOGS_POD_HUES: [f32; 8] = [
 /// with a problem to show.
 pub(crate) const STATUS_TICK_INTERVAL: Duration = Duration::from_secs(1);
 
+/// How often the Connections window redraws while a row shows how long a
+/// client-scoped allowance has been held (security pass 2026-12-18, S1). The
+/// age reads in whole minutes, so a tick every 30 s keeps it at most one
+/// minute behind, and the window ticks only while such a row is listed.
+pub(crate) const CONNECTIONS_AGE_TICK: Duration = Duration::from_secs(30);
+
 /// `unwatchable-kinds`: how often a list panel re-lists a kind it can't watch -
 /// one whose discovery has no `watch` verb, or whose list carries no
 /// `resourceVersion` to start a watch from (`componentstatuses`).

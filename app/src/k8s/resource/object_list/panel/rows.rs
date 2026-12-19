@@ -20,6 +20,7 @@ impl ObjectListPanel {
             &self.kind,
             self.listed_conditions(cx),
             self.listed_printer_columns(cx),
+            self.listed_owned(cx),
         )
     }
 

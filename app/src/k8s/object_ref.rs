@@ -8,7 +8,7 @@
 //! `ui::nav::viewer_for`'s, which is the one place that knows which kinds have
 //! a panel.
 
-use k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::{ObjectMeta, OwnerReference};
 
 /// One referenced object: which kind, and which object of it.
 ///
@@ -93,9 +93,30 @@ impl ObjectRef {
         }
     }
 
+    /// Every owner `meta.ownerReferences` names, in the order it lists them -
+    /// what a detail view's "Controlled By" and a list's column show.
+    pub fn owners_of(meta: &ObjectMeta) -> Vec<Self> {
+        let namespace = meta.namespace.as_deref();
+        meta.owner_references
+            .iter()
+            .flatten()
+            .map(|owner| Self::from_owner(owner, namespace))
+            .collect()
+    }
+
     /// `Kind/name`, the kubectl-style form a list of mixed kinds reads as.
     pub fn qualified_name(&self) -> String {
         format!("{}/{}", self.kind, self.name)
+    }
+}
+
+/// `owners` as one list cell reads: the first as `Kind/name`, and how many
+/// more there are after it (`ReplicaSet/web +1`); empty for none.
+pub fn owners_text(owners: &[ObjectRef]) -> String {
+    match owners {
+        [] => String::new(),
+        [only] => only.qualified_name(),
+        [first, rest @ ..] => format!("{} +{}", first.qualified_name(), rest.len()),
     }
 }
 
@@ -155,6 +176,26 @@ mod tests {
         let config_map = ObjectRef::core("ConfigMap", "staging", "app-config");
         assert_eq!(config_map.namespace.as_deref(), Some("staging"));
         assert_eq!(config_map.qualified_name(), "ConfigMap/app-config");
+    }
+
+    #[test]
+    fn owners_keep_their_listed_order_and_read_as_one_cell() {
+        use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+        let meta = ObjectMeta {
+            namespace: Some("ns".into()),
+            owner_references: Some(vec![
+                owner("apps/v1", "ReplicaSet", "web-1"),
+                owner("example.com/v1", "Widget", "w"),
+            ]),
+            ..Default::default()
+        };
+        let owners = ObjectRef::owners_of(&meta);
+        assert_eq!(owners[0].qualified_name(), "ReplicaSet/web-1");
+        assert_eq!(owners[1].group, "example.com");
+        assert_eq!(super::owners_text(&owners), "ReplicaSet/web-1 +1");
+        assert_eq!(super::owners_text(&owners[..1]), "ReplicaSet/web-1");
+        assert_eq!(super::owners_text(&[]), "");
+        assert!(ObjectRef::owners_of(&ObjectMeta::default()).is_empty());
     }
 
     #[test]

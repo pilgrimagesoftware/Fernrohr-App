@@ -18,7 +18,7 @@
 //! hears each toggle as the selection that results ([`OnPick`]). That keeps it
 //! usable both in the title bar's picker and inline in another editor.
 
-use crate::config::namespaces::NamespaceSetConfig;
+use crate::config::namespaces::{NamespaceSetConfig, SetId};
 use crate::ui::list_search::Query;
 use crate::ui::namespace_sets::store::NamespaceSets;
 use crate::ui::panel_title::namespaces_offered;
@@ -35,8 +35,9 @@ pub const ALL_NAMESPACES: &str = "All namespaces";
 /// What the list says when the filter matches no namespace.
 pub const NO_MATCH: &str = "No matching namespaces";
 
-/// What a toggle reports: the selection it leads to.
-pub type OnPick = Rc<dyn Fn(Vec<String>, &mut Window, &mut App)>;
+/// What a toggle reports: the selection it leads to, and - when it was a
+/// saved group picked whole - that group's id (`namespace-set-reference`).
+pub type OnPick = Rc<dyn Fn(Vec<String>, Option<SetId>, &mut Window, &mut App)>;
 
 /// What a filter change runs: the host draws the list again for the new text.
 pub type OnQuery = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -45,12 +46,12 @@ pub type OnQuery = Rc<dyn Fn(&mut Window, &mut App)>;
 /// host, and a filter change redraws it. Each does nothing once the host is gone.
 pub fn host_callbacks<V: 'static>(
     host: gpui_kit::WeakEntity<V>,
-    pick: fn(&mut V, Vec<String>, &mut gpui_kit::Context<V>),
+    pick: fn(&mut V, Vec<String>, Option<SetId>, &mut gpui_kit::Context<V>),
 ) -> (OnPick, OnQuery) {
     let on_pick: OnPick = Rc::new({
         let host = host.clone();
-        move |next, _window, cx| {
-            let _ = host.update(cx, |host, cx| pick(host, next, cx));
+        move |next, set, _window, cx| {
+            let _ = host.update(cx, |host, cx| pick(host, next, set, cx));
         }
     });
     let on_query: OnQuery = Rc::new(move |_window, cx| {
@@ -318,13 +319,15 @@ impl NamespaceFilter {
                 };
                 // A click chooses its row, as the arrows do.
                 confirmed_row.set(Some(row));
-                let next = match listed.get(row) {
-                    Some(Entry::All) => toggled(&selected, None),
-                    Some(Entry::Namespace(namespace)) => toggled(&selected, Some(namespace)),
-                    Some(Entry::Group(group)) => group.namespaces.clone(),
+                let (next, set) = match listed.get(row) {
+                    Some(Entry::All) => (toggled(&selected, None), None),
+                    Some(Entry::Namespace(namespace)) => {
+                        (toggled(&selected, Some(namespace)), None)
+                    }
+                    Some(Entry::Group(group)) => (group.namespaces.clone(), Some(group.id)),
                     None => return,
                 };
-                on_pick(next, window, cx);
+                on_pick(next, set, window, cx);
             });
         div()
             .flex()

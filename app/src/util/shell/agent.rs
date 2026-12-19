@@ -228,9 +228,10 @@ pub(crate) fn open_context_in_window(context_name: String, cx: &mut App) {
     .detach_and_log_err(cx);
 }
 
-/// Every workspace window that holds `context_name`, frontmost first, with its
-/// title: how the Connections window names a window holder.
-pub(crate) fn windows_holding(context_name: &str, cx: &App) -> Vec<(AnyWindowHandle, String)> {
+/// Every workspace window that holds `context_name`, frontmost first, with
+/// every context it shows: how the Connections window tells window holders
+/// apart (App#543).
+pub(crate) fn windows_holding(context_name: &str, cx: &App) -> Vec<(AnyWindowHandle, Vec<String>)> {
     workspace_windows(cx)
         .into_iter()
         .filter(|(_, main)| {
@@ -239,7 +240,7 @@ pub(crate) fn windows_holding(context_name: &str, cx: &App) -> Vec<(AnyWindowHan
                 .iter()
                 .any(|held| held == context_name)
         })
-        .map(|(handle, main)| (handle, window_title::title_for(&main.read(cx).mode)))
+        .map(|(handle, main)| (handle, main.read(cx).contexts()))
         .collect()
 }
 

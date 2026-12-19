@@ -30,7 +30,8 @@ actions!(
         StopPortForward,
         OpenInBackground,
         OpenInNewPanel,
-        EditPod
+        EditPod,
+        GoToOwner
     ]
 );
 
@@ -63,6 +64,8 @@ pub(super) const NAMESPACE_KEY: &str = "w";
 /// shifted for every list in the context.
 pub(super) const WARP_ALL_KEY: &str = "shift-w";
 pub(super) const DESCRIBE_KEY: &str = "d";
+/// Go to the selected pod's owner (#535): the detail views' Go to key.
+pub(super) const GO_TO_OWNER_KEY: &str = "g";
 /// Open in Background: the platform modifier with Enter (`cmd-enter` on macOS).
 pub(super) const OPEN_IN_BACKGROUND_KEY: &str = "secondary-enter";
 /// Open in New Panel (`open-panel-new-instance`): Shift with Enter.
@@ -203,6 +206,13 @@ pub fn register_commands(registry: &mut CommandRegistry) {
         "Pods: Warp All to Selected Pod's Namespace",
         WARP_ALL_KEY,
         Box::new(WarpAllToNamespace),
+        None,
+    );
+    register(
+        "pods.go_to_owner",
+        "Pods: Go to Selected Pod's Owner…",
+        GO_TO_OWNER_KEY,
+        Box::new(GoToOwner),
         None,
     );
     register(

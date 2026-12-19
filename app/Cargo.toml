@@ -1,6 +1,6 @@
 [package]
 name = "fernrohr"
-version = "0.23.0"
+version = "0.24.0"
 edition = "2024"
 
 [lints.rust]
@@ -19,7 +19,7 @@ gpui-kit = "=0.13.0"
 # (`k8s::resource::exec`). The user's own crate, extracted from Knot; its `pty`
 # feature is off, since the session is a remote kube exec, not a local process.
 gpui-terminal = { git = "https://github.com/pilgrimagesoftware/gpui-terminal", tag = "v0.5.0", default-features = false }
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "sync", "net", "io-util", "process", "time", "signal"] }
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "macros", "sync", "net", "io-util", "process", "time", "signal"] }
 kube = { version = "=5.2.0", features = ["client", "config", "runtime", "aws-lc-rs", "ws", "http-proxy"] }
 kube-runtime = "=5.2.0"
 k8s-openapi = { version = "=0.29.0", features = ["v1_36"] }
@@ -46,7 +46,7 @@ image = { version = "=0.25.10", default-features = false, features = ["png", "we
 # (`k8s::cluster::oidc`, #188): requests for kube's own client, and the JWT and
 # Basic-auth encodings. Both already in the build through kube-client; pinned
 # to those same versions.
-http = "=1.5.0"
+http = "=1.6.0"
 # Open Host builds and checks its https URL with it (`resource-specific-actions`);
 # already in the tree through kube and reqwest.
 url = "=2.5.9"
@@ -64,10 +64,14 @@ flate2 = "=1.1.11"
 # MCP SDK, for protocol negotiation and JSON-RPC framing. Only its server role
 # and stdio transport; its schemars, uuid, chrono and tracing are already in the
 # build, so it adds itself, its macros crate and their proc-macro helpers.
-rmcp = { version = "=3.12.1", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "=3.15.0", default-features = false, features = ["server", "transport-io"] }
 # The MCP endpoint's per-launch token (`mcp::endpoint`). Already in the build
 # through ahash and rand_core; pinned to that same version.
-getrandom = "=0.4.3"
+getrandom = "=0.4.4"
+# Namespace set ids (`config::namespaces::SetId`, App#559): random v4 ids, so
+# no counter to overflow or reuse. Already in the build through accesskit and
+# rmcp with these features; pinned to that same version.
+uuid = { version = "=1.26.1", features = ["v4", "serde"] }
 # The MCP tools' input schemas, derived from their typed inputs
 # (`mcp::tools::ToolSpec::for_input`). Already in the build through gpui-base
 # and rmcp, with its derive; pinned to that same version.
@@ -126,7 +130,7 @@ windows-sys = { version = "=0.61.2", features = ["Win32_Graphics_Dwm"] }
 [dev-dependencies]
 gpui-kit = { version = "=0.13.0", features = ["test-support"] }
 rcgen = "=0.14.12"
-rustls = "=0.23.48"
+rustls = "=0.23.49"
 tokio-rustls = "=0.26.6"
 tokio-tungstenite = "=0.30.0"
 

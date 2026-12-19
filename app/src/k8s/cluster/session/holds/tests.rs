@@ -360,6 +360,53 @@ async fn a_lingering_hold_ending_leaves_a_windows_hold(cx: &mut TestAppContext) 
     );
 }
 
+/// App#543: an ended session's lingering hold remembers its client's name and
+/// grace period - through the real end path, which forgets the agent first -
+/// and forgets them with the hold, even while a window keeps the session.
+#[gpui_kit::test]
+async fn a_lingering_hold_remembers_its_client_until_it_goes(cx: &mut TestAppContext) {
+    use crate::k8s::cluster::session::{AgentId, Holder, LingerUntil, Lingered, LiveAgents};
+    use std::time::Duration;
+    cx.executor().allow_parking();
+    cx.update(crate::runtime::init);
+    let client = test_client(cx);
+    cx.update(|cx| {
+        ClusterRegistry::insert_test_session(cx, "kind-dev", ConnectionState::Connected(client))
+    });
+    let agent = AgentId::next();
+    let grace = Duration::from_secs(30);
+    cx.update(|cx| {
+        LiveAgents::open(cx, agent, Some("assistant".into()));
+        ClusterRegistry::hold(cx, "kind-dev", agent);
+        ClusterRegistry::hold(cx, "kind-dev", WindowId::from(3));
+        LiveAgents::end(cx, agent, grace);
+    });
+    let hold = cx.update(|cx| {
+        ClusterRegistry::holders(cx, "kind-dev")
+            .into_iter()
+            .find_map(|holder| match holder {
+                Holder::Lingering(hold) => Some(hold),
+                _ => None,
+            })
+            .expect("the agent's hold lingers")
+    });
+    assert_eq!(
+        cx.update(|cx| ClusterRegistry::lingered(cx, "kind-dev", hold)),
+        Some(Lingered {
+            name: Some("assistant".into()),
+            until: LingerUntil::Grace(grace),
+        })
+    );
+
+    cx.executor().advance_clock(grace + Duration::from_secs(1));
+    cx.run_until_parked();
+    assert_eq!(
+        cx.update(|cx| ClusterRegistry::lingered(cx, "kind-dev", hold)),
+        None,
+        "forgotten with the hold; the window keeps the session"
+    );
+}
+
 /// Review of App#434, F1: an agent that isn't live - its session ended, or
 /// never reached the main thread - can't take a hold, and nothing connects.
 #[gpui_kit::test]

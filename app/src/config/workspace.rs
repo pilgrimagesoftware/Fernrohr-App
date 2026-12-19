@@ -10,6 +10,13 @@ pub struct WorkspaceConfig {
     /// scoped to it. A list, so a set of namespaces can be a default too. Absent
     /// from older files, and for any context never warped.
     pub namespace_defaults: std::collections::BTreeMap<String, Vec<String>>,
+    /// The namespace set each context's default follows, for a context a set
+    /// was applied to (`namespace-set-reference` D2). Beside
+    /// `namespace_defaults`, which still holds the set's namespaces as last
+    /// resolved, so an older build - which ignores this - reads a static list,
+    /// and a set deleted while the app was closed falls back to that list.
+    pub namespace_default_sets:
+        std::collections::BTreeMap<String, crate::config::namespaces::SetId>,
     /// The sort the user last chose for each kind of list (`remembered-list-sort`
     /// D1), keyed by group and kind (`apps/Deployment`, `/Pod`) or `events`, its
     /// column by id: a new list of that kind starts with it. Absent from older
@@ -178,6 +185,33 @@ mod tests {
     }
 
     #[test]
+    fn namespace_default_sets_round_trip_and_an_older_file_loads_without_them() {
+        use crate::config::namespaces::SetId;
+        let config = WorkspaceConfig {
+            namespace_defaults: [("cluster-a".to_string(), vec!["team-a".to_string()])].into(),
+            namespace_default_sets: [("cluster-a".to_string(), SetId::random())].into(),
+            ..WorkspaceConfig::default()
+        };
+        let text = toml::to_string(&config).unwrap();
+        let parsed: WorkspaceConfig = toml::from_str(&text).unwrap();
+        assert_eq!(parsed, config);
+
+        // A file written before set references: the default is a static list.
+        let older = "windows = []\n\n[namespace_defaults]\ncluster-a = [\"team-a\"]\n";
+        let parsed: WorkspaceConfig = toml::from_str(older).unwrap();
+        assert_eq!(parsed.namespace_defaults["cluster-a"], ["team-a"]);
+        assert!(parsed.namespace_default_sets.is_empty());
+
+        // App#559: a numeric set id from an unreleased develop build reads as
+        // no id rather than failing the workspace; the default loads static.
+        let numeric = "windows = []\n\n[namespace_defaults]\ncluster-a = [\"team-a\"]\n\n\
+                       [namespace_default_sets]\ncluster-a = 3\n";
+        let parsed: WorkspaceConfig = toml::from_str(numeric).unwrap();
+        assert_eq!(parsed.namespace_defaults["cluster-a"], ["team-a"]);
+        assert!(!parsed.namespace_default_sets["cluster-a"].is_assigned());
+    }
+
+    #[test]
     fn namespace_defaults_round_trip() {
         let config = WorkspaceConfig {
             namespace_defaults: [("cluster-a".to_string(), vec!["team-a".to_string()])].into(),
@@ -194,6 +228,7 @@ mod tests {
     fn round_trips_through_toml() {
         let config = WorkspaceConfig {
             namespace_defaults: Default::default(),
+            namespace_default_sets: Default::default(),
             sort_defaults: Default::default(),
             resource_groups: Default::default(),
             windows: vec![WindowLayout {
@@ -242,6 +277,7 @@ mod tests {
     fn round_trips_a_two_context_window() {
         let config = WorkspaceConfig {
             namespace_defaults: Default::default(),
+            namespace_default_sets: Default::default(),
             sort_defaults: Default::default(),
             resource_groups: Default::default(),
             windows: vec![WindowLayout {
@@ -286,6 +322,7 @@ mod tests {
     fn round_trips_a_window_whose_second_context_has_no_panels() {
         let config = WorkspaceConfig {
             namespace_defaults: Default::default(),
+            namespace_default_sets: Default::default(),
             sort_defaults: Default::default(),
             resource_groups: Default::default(),
             windows: vec![WindowLayout {

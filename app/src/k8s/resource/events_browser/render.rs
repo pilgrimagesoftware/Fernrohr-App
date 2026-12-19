@@ -327,9 +327,9 @@ impl Render for EventsPanel {
         let namespace_bar = self.namespace_picker.element(
             &self.scope,
             &namespaces,
-            move |namespaces, cx| {
+            move |namespaces, set, cx| {
                 let _ = this.update(cx, |this: &mut Self, cx| {
-                    this.scope = this.scope.scoped_to(namespaces.clone());
+                    this.scope = this.scope.bound_to(namespaces.clone(), set);
                     cx.emit(ScopeEvent::NamespacesChanged(namespaces));
                     cx.notify();
                 });

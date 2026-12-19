@@ -222,7 +222,8 @@ impl Render for PodsPanel {
                         let target = &popover.read(cx).target;
                         table.read(cx).delegate().index_of(target).is_none()
                     });
-                    let shortcuts = self.render_hints(shellable, window, cx);
+                    let owned = self.listed_owned(cx);
+                    let shortcuts = self.render_hints(shellable, owned, window, cx);
                     // The same gap between every row, the search row and the
                     // table included, as the other list panels (#252).
                     div()
@@ -281,9 +282,11 @@ impl Render for PodsPanel {
             self.namespace_picker.element(
                 &self.scope,
                 &namespaces,
-                move |namespaces, cx| {
+                move |namespaces, set, cx| {
                     let _ = this.update(cx, |this: &mut Self, cx| {
-                        this.set_namespaces(namespaces, cx)
+                        this.set_namespaces(namespaces, cx);
+                        // A set picked whole is followed; anything else left it static.
+                        this.scope.set = set;
                     });
                 },
                 window,
@@ -335,6 +338,7 @@ impl Render for PodsPanel {
                 },
             ))
             .on_action(cx.listener(Self::on_action_describe_pod))
+            .on_action(cx.listener(Self::on_action_go_to_owner))
             .on_action(cx.listener(Self::on_action_open_in_background))
             .on_action(cx.listener(Self::on_action_open_in_new_panel))
             .on_action(cx.listener(Self::on_action_show_pod_logs))

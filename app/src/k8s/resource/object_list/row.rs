@@ -31,6 +31,9 @@ pub struct ObjectRow {
     /// The uids its `ownerReferences` name - how a detail panel finds the
     /// objects its own object controls (#209) without the whole object.
     pub owners: Vec<String>,
+    /// The same owners as references, in their listed order - the Controlled
+    /// By column's text and where `g` goes from the row (#535).
+    pub controlled_by: Vec<crate::k8s::object_ref::ObjectRef>,
 }
 
 impl ObjectRow {
@@ -54,6 +57,7 @@ impl ObjectRow {
                 .flatten()
                 .map(|owner| owner.uid.clone())
                 .collect(),
+            controlled_by: crate::k8s::object_ref::ObjectRef::owners_of(meta),
         }
     }
 
