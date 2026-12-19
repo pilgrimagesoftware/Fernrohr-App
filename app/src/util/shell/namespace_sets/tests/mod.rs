@@ -78,13 +78,7 @@ pub(super) fn harness_with(
         }
         let cluster = cx.new(|_| NamespaceList::with_names(&CLUSTER));
         NamespaceRegistry::set_for_test(cx, "demo", cluster);
-        NamespaceSets::set_for_test(
-            NamespaceSetsConfig {
-                sets,
-                ..Default::default()
-            },
-            cx,
-        );
+        NamespaceSets::set_for_test(NamespaceSetsConfig { sets }, cx);
     });
     let mut built = None;
     let window = cx.add_window(|window, cx| {

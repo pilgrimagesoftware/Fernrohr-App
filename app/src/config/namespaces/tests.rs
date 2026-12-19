@@ -17,14 +17,23 @@ fn team() -> NamespaceSetsConfig {
 #[test]
 fn a_created_set_keeps_its_namespaces_sorted() {
     let sets = team();
+    let set = sets.find("team-workloads").unwrap();
     assert_eq!(
-        sets.find("team-workloads"),
-        Some(&NamespaceSetConfig {
-            id: SetId(1),
+        set,
+        &NamespaceSetConfig {
+            id: set.id,
             name: "team-workloads".into(),
             namespaces: names(&["team-a", "team-b"]),
-        })
+        }
     );
+}
+
+/// App#559: a new set's id is a random UUID v4, never the nil placeholder.
+#[test]
+fn a_new_set_gets_a_uuid_v4() {
+    let id = team().find("team-workloads").unwrap().id;
+    assert!(id.is_assigned());
+    assert_eq!(id.0.get_version_num(), 4, "{id:?}");
 }
 
 #[test]
@@ -90,8 +99,9 @@ fn removing_a_set() {
     assert!(sets.sets.is_empty());
 }
 
-/// `namespace-set-reference` 1.1: a rename keeps a set's id, and a new set
-/// never takes an id a set still holds.
+/// `namespace-set-reference` 1.1 and App#559: a rename keeps a set's id, and
+/// no set - created after any number of deletes - ever takes an id another set
+/// held, past a save and load too.
 #[test]
 fn a_rename_keeps_the_id_and_a_new_set_never_reuses_one() {
     let mut sets = team();
@@ -100,50 +110,64 @@ fn a_rename_keeps_the_id_and_a_new_set_never_reuses_one() {
     assert_eq!(sets.find("platform").unwrap().id, first);
     assert_eq!(sets.find_by_id(first).unwrap().name, "platform");
 
-    let second = sets.create("payments", names(&["payments"])).unwrap();
-    let third = sets.create("billing", names(&["billing"])).unwrap();
-    assert!(first < second && second < third);
-    // Deleting a set frees nothing a later create would take - the newest
-    // one included.
-    assert!(sets.remove_set("payments"));
-    assert!(sets.remove_set("billing"));
-    let fourth = sets.create("audit", names(&["audit"])).unwrap();
-    assert!(fourth > third, "{fourth:?} after {third:?}");
+    let mut handed_out = std::collections::HashSet::from([first]);
+    for round in 0..50 {
+        let id = sets.create("churn", names(&["churn"])).unwrap();
+        assert!(handed_out.insert(id), "round {round} reused {id:?}");
+        assert!(sets.remove_set("churn"));
+        assert_eq!(
+            sets.find_by_id(id),
+            None,
+            "a deleted set's id finds nothing"
+        );
+    }
 
-    // And past a save and load.
     let reloaded: NamespaceSetsConfig = toml::from_str(&toml::to_string(&sets).unwrap()).unwrap();
-    assert!(reloaded.last_id >= fourth);
-    assert_eq!(
-        sets.find_by_id(second),
-        None,
-        "a deleted set's id finds nothing"
-    );
+    assert_eq!(reloaded, sets, "ids survive a save and load");
+    assert_eq!(reloaded.find_by_id(first).unwrap().name, "platform");
     assert_eq!(sets.find_by_id(SetId::UNASSIGNED), None);
 }
 
-/// `namespace-set-reference` 1.2: a file from before ids loads with unique
-/// ids in file order; a hand-copied duplicate id gets a fresh one; and the
-/// file written back still parses with the struct older builds have.
+/// `namespace-set-reference` 1.2 and App#559: a file from before ids loads
+/// with a fresh id for each set; a UUID already there is kept; a numeric id
+/// (from an unreleased develop build, `u32::MAX` included) or a malformed one
+/// reads as none rather than failing the file; a hand-copied duplicate gets a
+/// fresh id; and the file written back still parses with the struct older
+/// builds have.
 #[test]
-fn sets_without_ids_get_them_in_file_order_and_stay_readable_by_older_builds() {
-    let older = "[[sets]]\nname = \"b\"\nnamespaces = [\"team-b\"]\n\n\
-                 [[sets]]\nname = \"a\"\nnamespaces = [\"team-a\"]\n\n\
-                 [[sets]]\nid = 1\nname = \"c\"\nnamespaces = [\"team-c\"]\n";
-    let mut sets: NamespaceSetsConfig = toml::from_str(older).unwrap();
+fn sets_without_usable_ids_get_them_and_stay_readable_by_older_builds() {
+    let kept = "6f1c1d1e-5b0a-4c39-9d43-0b3c0b8f2a11";
+    let older = format!(
+        "last_id = 4294967295\n\n\
+         [[sets]]\nname = \"b\"\nnamespaces = [\"team-b\"]\n\n\
+         [[sets]]\nid = 4294967295\nname = \"a\"\nnamespaces = [\"team-a\"]\n\n\
+         [[sets]]\nid = \"{kept}\"\nname = \"c\"\nnamespaces = [\"team-c\"]\n\n\
+         [[sets]]\nid = \"not-a-uuid\"\nname = \"d\"\nnamespaces = [\"team-d\"]\n"
+    );
+    let mut sets: NamespaceSetsConfig = toml::from_str(&older).unwrap();
+    let read: Vec<_> = sets.sets.iter().map(|set| set.id.is_assigned()).collect();
+    assert_eq!(
+        read,
+        [false, false, true, false],
+        "only the UUID reads as an id"
+    );
     assert!(sets.assign_ids(), "ids were missing");
-    let ids: Vec<_> = sets.sets.iter().map(|set| set.id).collect();
-    // `c` kept the 1 it had; `b` and `a` follow it, in file order.
-    assert_eq!(ids, [SetId(2), SetId(3), SetId(1)]);
+    assert_eq!(sets.sets[2].id.0.to_string(), kept, "a UUID is kept");
+    let ids: std::collections::HashSet<_> = sets.sets.iter().map(|set| set.id).collect();
+    assert_eq!(ids.len(), 4, "every set has its own id");
+    assert!(ids.iter().all(|id| id.is_assigned()));
     assert!(!sets.assign_ids(), "a second pass changes nothing");
 
     let mut duplicated = sets.clone();
-    duplicated.sets[1].id = SetId(2);
+    duplicated.sets[1].id = duplicated.sets[0].id;
     assert!(duplicated.assign_ids());
-    // Past every id handed out so far (3), not just those held (2).
     assert_eq!(
-        duplicated.sets[1].id,
-        SetId(4),
-        "the second holder of 2 moves"
+        duplicated.sets[0].id, sets.sets[0].id,
+        "the first holder keeps it"
+    );
+    assert_ne!(
+        duplicated.sets[1].id, sets.sets[0].id,
+        "the second holder moves"
     );
 
     /// A set as builds before `namespace-set-reference` read it.
@@ -157,6 +181,8 @@ fn sets_without_ids_get_them_in_file_order_and_stay_readable_by_older_builds() {
         sets: Vec<OlderSet>,
     }
     let written = toml::to_string(&sets).unwrap();
+    assert!(!written.contains("last_id"), "{written}");
+    assert!(written.contains(&format!("id = \"{kept}\"")), "{written}");
     let read: OlderSets = toml::from_str(&written).unwrap();
     let read: Vec<_> = read
         .sets
@@ -168,7 +194,8 @@ fn sets_without_ids_get_them_in_file_order_and_stay_readable_by_older_builds() {
         [
             ("b", names(&["team-b"])),
             ("a", names(&["team-a"])),
-            ("c", names(&["team-c"]))
+            ("c", names(&["team-c"])),
+            ("d", names(&["team-d"]))
         ]
     );
 }

@@ -22,7 +22,7 @@ fn a_live_set_gives_its_current_namespaces_and_keeps_its_id() {
 fn a_missing_set_gives_the_saved_namespaces_with_no_id() {
     let sets = NamespaceSetsConfig::default();
     assert_eq!(
-        resolve(Some(SetId(7)), &names(&["team-a"]), &sets),
+        resolve(Some(SetId::random()), &names(&["team-a"]), &sets),
         (names(&["team-a"]), None)
     );
 }

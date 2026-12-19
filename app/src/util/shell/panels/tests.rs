@@ -87,7 +87,8 @@ fn a_panel_following_a_set_and_a_static_one_are_different_keys() {
 
     let names = vec!["team-a".to_string(), "team-b".to_string()];
     let base = PanelScope::new(NavTarget::pods(), "kind-dev".into());
-    let following = super::PanelKey::from(&base.bound_to(names.clone(), Some(SetId(4))));
+    let id = SetId::random();
+    let following = super::PanelKey::from(&base.bound_to(names.clone(), Some(id)));
     let fixed = super::PanelKey::from(&base.scoped_to(names.clone()));
     assert!(!following.same_resource(&fixed));
     assert_ne!(following, fixed);
@@ -99,7 +100,7 @@ fn a_panel_following_a_set_and_a_static_one_are_different_keys() {
         info: PanelInfo::Panel(serde_json::json!({
             "context_name": "kind-dev",
             "namespaces": names,
-            "namespace_set": 4,
+            "namespace_set": id.0.to_string(),
         })),
     };
     let keys = super::restored_panel_keys(&state);
