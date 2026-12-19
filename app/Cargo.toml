@@ -46,7 +46,7 @@ image = { version = "=0.25.10", default-features = false, features = ["png", "we
 # (`k8s::cluster::oidc`, #188): requests for kube's own client, and the JWT and
 # Basic-auth encodings. Both already in the build through kube-client; pinned
 # to those same versions.
-http = "=1.5.0"
+http = "=1.6.0"
 # Open Host builds and checks its https URL with it (`resource-specific-actions`);
 # already in the tree through kube and reqwest.
 url = "=2.5.9"
