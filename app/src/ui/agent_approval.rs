@@ -34,16 +34,23 @@ const ALLOW_FOR_SESSION: &str = "Allow for this session";
 /// session" would end with this one call, and the agent's next request would
 /// find the context disconnected. It names both buttons by their labels, and
 /// the client-wide one's key (`alternate_key`, from the live keymap), since
-/// Enter picks the other one.
+/// Enter picks the other one. It states what each choice does without
+/// recommending either (security pass 2026-12-18, S2): the client-wide one has
+/// no time limit, so it is the user's call, not the dialog's.
 fn per_request_warning(alternate_key: &str) -> String {
     format!(
         " This client has already started more than one session, so it may start a new one for \
-         every request. If it does, and you choose {ALLOW_FOR_SESSION}, the connection ends as \
-         soon as this call returns, and the agent's next request finds it disconnected. To let \
-         the agent keep using it, choose {ALLOW_FOR_CLIENT} ({alternate_key}): every session it \
-         starts can then use it without asking, until the client exits."
+         every request. If it does, {ALLOW_FOR_SESSION} ends the connection as soon as this call \
+         returns, and the agent's next request finds it disconnected. \
+         {ALLOW_FOR_CLIENT} ({alternate_key}) lets every session it starts use the connection \
+         without asking{CLIENT_LIFETIME}"
     )
 }
+
+/// How long an allowance until the client exits lasts, ending the sentence
+/// that offers it (security pass 2026-12-18, S1): it has no time limit.
+const CLIENT_LIFETIME: &str = ", with no time limit: it ends when the client exits or you end it \
+     in the Connections window.";
 
 /// An open question: where its dialog is, and which one it is.
 #[derive(Debug)]
@@ -232,11 +239,12 @@ fn confirmation(request: &ApprovalRequest, alternate_key: &str) -> Confirmation 
                 ConnectClient::Unknown => {
                     text.text(" Allowed for this session, its next session asks again.")
                 }
-                ConnectClient::Known => text.text(
-                    " Allowed for this session, its next session asks again. Allowed until \
-                     this client exits, every session it starts can use it without asking - \
-                     for an MCP gateway that starts a session per request.",
-                ),
+                ConnectClient::Known => text
+                    .text(
+                        " Allowed for this session, its next session asks again. Allowed until \
+                         this client exits, every session it starts can use it without asking",
+                    )
+                    .text(CLIENT_LIFETIME),
                 ConnectClient::PerRequest => text.text(&per_request_warning(alternate_key)),
             }
         }

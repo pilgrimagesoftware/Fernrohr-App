@@ -123,7 +123,7 @@ Connects a kubeconfig context for the agent that asks, after you approve it in t
 |---|---|---|---|
 | `context` | string | required | The kubeconfig context to connect. |
 
-After approval it waits up to 20 seconds for the connection to settle. Returns `context`, `state`, `already_open`, and `reason` when the connection failed. A connection you approved also returns `scope`: `session` or `client`, the choice you made. When you allowed it for this session only and the client has started more than one session, a `note` says the client may start a session per request. If it does, the connection ends when this call returns, and the agent should have you connect it again with **Allow until this client exits**. `state` is one of:
+After approval it waits up to 20 seconds for the connection to settle. Returns `context`, `state`, `already_open`, and `reason` when the connection failed. A connection you approved also returns `scope`: `session` or `client`, the choice you made. When you allowed it for this session only and the client has started more than one session, a `note` says the client may start a session per request. If it does, the connection ends when this call returns, and you can connect it again. The note doesn't tell the agent which choice to ask you for. `state` is one of:
 
 - `connected`
 - `waiting_for_tunnel`

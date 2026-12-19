@@ -17,28 +17,39 @@
 //! session to take back (App#534). A watcher ([`client_watch`]) notices the
 //! client exit and starts the hold's grace period. A hold allowed "for this
 //! session" - the default - is that session's alone, as before.
+//!
+//! A client-scoped allowance also carries when the user granted it, from the
+//! session that asked to its kept hold and on to every later session of the
+//! client that takes it back, so the Connections window can show how long an
+//! allowance with no time limit has been open (security pass 2026-12-18, S1).
+//! Wall-clock time ([`SystemTime`]), not [`std::time::Instant`]: on macOS an
+//! `Instant` stops while the machine sleeps, and an allowance open over several
+//! nights would read hours short.
 
 use super::{AgentId, ClientProcess, ClusterRegistry, LingerId, LingerUntil};
 use gpui_kit::{App, Global};
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// A live agent: its self-reported name, who launched its adapter, and the
 /// contexts it holds for that whole client rather than for itself.
 struct Agent {
     name: Option<String>,
     client: Option<ClientProcess>,
-    /// Contexts whose hold the user allowed until the client exits.
-    for_client: HashSet<String>,
+    /// Contexts whose hold the user allowed until the client exits, each with
+    /// when the user granted that allowance.
+    for_client: HashMap<String, SystemTime>,
 }
 
-/// A lingering hold kept for a running client: whose, on which context, and
-/// the grace period it gets once the client exits.
+/// A lingering hold kept for a running client: whose, on which context, the
+/// grace period it gets once the client exits, and when the user granted the
+/// allowance it carries.
 #[derive(Clone)]
 struct Kept {
     client: ClientProcess,
     context: String,
     grace: Duration,
+    granted: SystemTime,
 }
 
 /// The live agents, and the lingering holds a later session may take back.
@@ -82,12 +93,15 @@ impl LiveAgents {
             live.reclaimable.retain(|hold, kept| {
                 let mine = kept.client == client;
                 if mine {
-                    taken.push((*hold, kept.context.clone()));
+                    taken.push((*hold, kept.context.clone(), kept.granted));
                 }
                 !mine
             });
         }
-        let for_client = taken.iter().map(|(_, context)| context.clone()).collect();
+        let for_client = taken
+            .iter()
+            .map(|(_, context, granted)| (context.clone(), *granted))
+            .collect();
         live.agents.insert(
             agent,
             Agent {
@@ -96,7 +110,7 @@ impl LiveAgents {
                 for_client,
             },
         );
-        let holds: Vec<LingerId> = taken.into_iter().map(|(hold, _)| hold).collect();
+        let holds: Vec<LingerId> = taken.into_iter().map(|(hold, _, _)| hold).collect();
         ClusterRegistry::reclaim(cx, &holds, agent);
     }
 
@@ -131,10 +145,10 @@ impl LiveAgents {
             (Some(client), Some(Agent { for_client, .. })) if !for_client.is_empty() => {
                 (Some(client), for_client)
             }
-            _ => (None, HashSet::new()),
+            _ => (None, HashMap::new()),
         };
         let lingering = ClusterRegistry::linger_agent_by(cx, agent, name, |context| {
-            if for_client.contains(context) {
+            if for_client.contains_key(context) {
                 LingerUntil::ClientExits
             } else {
                 LingerUntil::Grace(grace)
@@ -144,21 +158,19 @@ impl LiveAgents {
             return;
         };
         let live = cx.default_global::<Self>();
-        live.reclaimable.extend(
-            lingering
-                .into_iter()
-                .filter(|(context, _)| for_client.contains(context))
-                .map(|(context, hold)| {
-                    (
-                        hold,
-                        Kept {
-                            client,
-                            context,
-                            grace,
-                        },
-                    )
-                }),
-        );
+        live.reclaimable
+            .extend(lingering.into_iter().filter_map(|(context, hold)| {
+                let granted = *for_client.get(&context)?;
+                Some((
+                    hold,
+                    Kept {
+                        client,
+                        context,
+                        grace,
+                        granted,
+                    },
+                ))
+            }));
         Self::watch(cx, client);
     }
 
@@ -213,19 +225,73 @@ impl LiveAgents {
     }
 
     /// Marks live `agent`'s hold on `context` as allowed until its client
-    /// exits. A no-op for an agent with no known client.
+    /// exits. A no-op for an agent with no known client. The allowance keeps
+    /// the time it was first granted: a session taking up an allowance its
+    /// client already has (a sibling's, or a kept hold) carries that one's
+    /// time, and only a fresh approval starts the clock now.
     pub fn hold_for_client(cx: &mut App, agent: AgentId, context: &str) {
         if !cx.has_global::<Self>() {
             return;
         }
-        if let Some(agent) = cx
-            .global_mut::<Self>()
-            .agents
-            .get_mut(&agent)
-            .filter(|agent| agent.client.is_some())
-        {
-            agent.for_client.insert(context.to_string());
+        let live = cx.global_mut::<Self>();
+        let Some(client) = live.agents.get(&agent).and_then(|agent| agent.client) else {
+            return;
+        };
+        let granted = live
+            .client_granted(client, context)
+            .unwrap_or_else(SystemTime::now);
+        if let Some(agent) = live.agents.get_mut(&agent) {
+            agent
+                .for_client
+                .entry(context.to_string())
+                .or_insert(granted);
         }
+    }
+
+    /// When `client`'s allowance on `context` was granted: the earliest among
+    /// its live sessions and kept holds, as one allowance can be on several.
+    fn client_granted(&self, client: ClientProcess, context: &str) -> Option<SystemTime> {
+        let live = self
+            .agents
+            .values()
+            .filter(|agent| agent.client == Some(client))
+            .filter_map(|agent| agent.for_client.get(context).copied());
+        let kept = self
+            .reclaimable
+            .values()
+            .filter(|kept| kept.client == client && kept.context == context)
+            .map(|kept| kept.granted);
+        live.chain(kept).min()
+    }
+
+    /// When the user allowed live `agent`'s hold on `context` until its client
+    /// exits: `None` for a hold the agent has for its session only.
+    pub fn allowed_since(cx: &App, agent: AgentId, context: &str) -> Option<SystemTime> {
+        cx.try_global::<Self>()
+            .and_then(|live| live.agents.get(&agent))
+            .and_then(|agent| agent.for_client.get(context).copied())
+    }
+
+    /// When the user granted the allowance lingering `hold` is kept for: `None`
+    /// once it isn't kept for a running client any more.
+    pub fn kept_since(cx: &App, hold: LingerId) -> Option<SystemTime> {
+        cx.try_global::<Self>()
+            .and_then(|live| live.reclaimable.get(&hold))
+            .map(|kept| kept.granted)
+    }
+
+    /// Test-only: moves every allowance's grant time `by` into the past, as if
+    /// it had been granted that long ago.
+    #[cfg(test)]
+    pub fn backdate(cx: &mut App, by: Duration) {
+        let live = cx.default_global::<Self>();
+        let back = |time: &mut SystemTime| *time = time.checked_sub(by).unwrap_or(*time);
+        for agent in live.agents.values_mut() {
+            agent.for_client.values_mut().for_each(back);
+        }
+        live.reclaimable
+            .values_mut()
+            .for_each(|kept| back(&mut kept.granted));
     }
 
     /// Whether live `agent` may use `holder`'s hold on `context`: `holder`
@@ -240,7 +306,7 @@ impl LiveAgents {
         else {
             return false;
         };
-        holder.for_client.contains(context)
+        holder.for_client.contains_key(context)
             && holder.client.is_some()
             && holder.client == agent.client
     }
@@ -302,7 +368,7 @@ impl LiveAgents {
         let mut contexts: Vec<String> = cx
             .try_global::<Self>()
             .and_then(|live| live.agents.get(&agent))
-            .map(|agent| agent.for_client.iter().cloned().collect())
+            .map(|agent| agent.for_client.keys().cloned().collect())
             .unwrap_or_default();
         contexts.sort();
         contexts
