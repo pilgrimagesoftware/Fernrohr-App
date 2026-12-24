@@ -6,7 +6,8 @@
 //! checked with one GET - when the tab first opens and again on a new
 //! deployed revision. Only object references leave the manifest; its text is
 //! never kept. Hook resources aren't in a release's manifest, so they aren't
-//! listed, which matches `helm get manifest`. Drawing the tab is `render`'s.
+//! listed, which matches `helm get manifest`. [`columns`] is what the tab's
+//! table shows of them (#567), and [`view`] draws it and opens the selected one.
 
 use super::panel::HelmReleasePanel;
 use crate::consts::HELM_RESOURCE_CHECKS;
@@ -14,8 +15,6 @@ use crate::k8s::cluster::discovery::DiscoveredKind;
 use crate::k8s::object_ref::ObjectRef;
 use crate::k8s::resource::helm::decode_release;
 use crate::k8s::resource::helm::table::ReleaseKey;
-use crate::ui::link::FollowReference;
-use crate::ui::nav::OpenMode;
 use futures_util::StreamExt as _;
 use gpui_kit::*;
 use k8s_openapi::api::core::v1::Secret;
@@ -39,6 +38,22 @@ pub(crate) struct ResourceRow {
     pub(crate) presence: Presence,
 }
 
+/// The objects a manifest declares, each one once.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Listed {
+    pub(crate) rows: Vec<ResourceRow>,
+    /// How many of the manifest's documents couldn't be read: the list says
+    /// it may be incomplete rather than pass for whole.
+    pub(crate) unreadable: usize,
+}
+
+impl Listed {
+    /// Whether there is nothing to show, not even an unreadable document.
+    fn is_empty(&self) -> bool {
+        self.rows.is_empty() && self.unreadable == 0
+    }
+}
+
 /// The tab's data, for the deployed revision Secret it was read from.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Resources {
@@ -46,13 +61,14 @@ pub(crate) enum Resources {
     NotFetched,
     Loading {
         source: (String, String),
+        /// The previous deployed revision's objects, which stay on screen
+        /// until this one's are read: an upgrade mustn't take the table, and
+        /// the focus in it, away from the user.
+        previous: Option<Listed>,
     },
     Ready {
         source: (String, String),
-        rows: Vec<ResourceRow>,
-        /// How many of the manifest's documents couldn't be read: the list
-        /// says it may be incomplete rather than pass for whole.
-        unreadable: usize,
+        listed: Listed,
     },
     Unreadable {
         source: (String, String),
@@ -65,9 +81,18 @@ impl Resources {
     fn source(&self) -> Option<&(String, String)> {
         match self {
             Self::NotFetched => None,
-            Self::Loading { source }
+            Self::Loading { source, .. }
             | Self::Ready { source, .. }
             | Self::Unreadable { source, .. } => Some(source),
+        }
+    }
+
+    /// The objects on screen, if any have been read.
+    fn listed(&self) -> Option<&Listed> {
+        match self {
+            Self::Ready { listed, .. } => Some(listed),
+            Self::Loading { previous, .. } => previous.as_ref(),
+            Self::NotFetched | Self::Unreadable { .. } => None,
         }
     }
 }
@@ -157,11 +182,8 @@ fn fetch(
     secret: String,
     kinds: Vec<DiscoveredKind>,
     panel: WeakEntity<HelmReleasePanel>,
-    done: impl FnOnce(
-        &mut HelmReleasePanel,
-        Result<(Vec<ResourceRow>, usize), String>,
-        &mut Context<HelmReleasePanel>,
-    ) + 'static,
+    done: impl FnOnce(&mut HelmReleasePanel, Result<Listed, String>, &mut Context<HelmReleasePanel>)
+    + 'static,
     cx: &mut App,
 ) {
     let rx = crate::runtime::spawn_stream(cx, 1, move |tx| async move {
@@ -185,7 +207,7 @@ async fn read(
     release: &ReleaseKey,
     secret: &str,
     kinds: &[DiscoveredKind],
-) -> Result<(Vec<ResourceRow>, usize), String> {
+) -> Result<Listed, String> {
     let namespace = release.namespace.as_str();
     let api: Api<Secret> = Api::namespaced(client.clone(), namespace);
     let secret = match api.get(secret).await {
@@ -215,9 +237,17 @@ async fn read(
     .ok()
     .flatten()
     .ok_or_else(|| "the deployed revision's manifest couldn't be read".to_string())?;
-    let checks = parsed.targets.into_iter().map(|target| {
+    // Each object once: a manifest that names one twice still declares one, and
+    // the table selects rows by object.
+    let mut seen = std::collections::HashSet::new();
+    let targets: Vec<ObjectRef> = parsed
+        .targets
+        .into_iter()
+        .map(|target| scoped(target, kinds))
+        .filter(|target| seen.insert(target.clone()))
+        .collect();
+    let checks = targets.into_iter().map(|target| {
         let client = client.clone();
-        let target = scoped(target, kinds);
         let kind = kind_of(&target, kinds).cloned();
         async move {
             let presence = match kind {
@@ -232,7 +262,10 @@ async fn read(
         .buffered(HELM_RESOURCE_CHECKS)
         .collect()
         .await;
-    Ok((rows, parsed.unreadable))
+    Ok(Listed {
+        rows,
+        unreadable: parsed.unreadable,
+    })
 }
 
 /// Whether `target`, of `kind`, exists: a GET, its 404 meaning missing.
@@ -256,10 +289,9 @@ async fn presence(client: Client, kind: &DiscoveredKind, target: &ObjectRef) -> 
 impl HelmReleasePanel {
     /// The listed objects, once read.
     pub(crate) fn resource_rows(&self) -> &[ResourceRow] {
-        match &self.resources {
-            Resources::Ready { rows, .. } => rows,
-            _ => &[],
-        }
+        self.resources
+            .listed()
+            .map_or(&[], |listed| listed.rows.as_slice())
     }
 
     /// Reads the deployed revision's objects, unless they were read from it
@@ -282,6 +314,7 @@ impl HelmReleasePanel {
         };
         self.resources = Resources::Loading {
             source: source.clone(),
+            previous: self.resources.listed().cloned(),
         };
         fetch(
             client,
@@ -289,55 +322,24 @@ impl HelmReleasePanel {
             source.0.clone(),
             kinds,
             cx.weak_entity(),
-            move |this, rows, cx| {
+            move |this, listed, cx| {
                 if this.resources.source() != Some(&source) {
                     return;
                 }
-                this.resources = match rows {
-                    Ok((rows, unreadable)) => Resources::Ready {
-                        source,
-                        rows,
-                        unreadable,
-                    },
+                this.resources = match listed {
+                    Ok(listed) => Resources::Ready { source, listed },
                     Err(reason) => Resources::Unreadable { source, reason },
                 };
-                let last = this.resource_rows().len().saturating_sub(1);
-                this.selected_resource = this.selected_resource.min(last);
                 cx.notify();
             },
             cx,
         );
     }
-
-    /// Moves the Resources selection `by` rows (negative is up).
-    pub(super) fn move_resource_selection(&mut self, by: isize, cx: &mut Context<Self>) {
-        let count = self.resource_rows().len() as isize;
-        if count == 0 {
-            return;
-        }
-        self.selected_resource =
-            (self.selected_resource as isize + by).clamp(0, count - 1) as usize;
-        cx.notify();
-    }
-
-    /// Follows the selected object to its panel - a `resource-links`
-    /// reference, so a missing one opens the not-found panel and a kind
-    /// discovery doesn't know opens nothing.
-    pub(super) fn open_resource(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(row) = self.resource_rows().get(self.selected_resource) else {
-            return;
-        };
-        window.dispatch_action(
-            Box::new(FollowReference {
-                context_name: self.scope.context_name.clone(),
-                target: row.target.clone(),
-                mode: OpenMode::Foreground,
-            }),
-            cx,
-        );
-    }
 }
 
+mod columns;
 #[cfg(test)]
 mod tests;
 mod view;
+
+pub(super) use columns::ResourceColumn;

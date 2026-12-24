@@ -3,8 +3,8 @@
 //! current revision when that is what's selected - and which revision's
 //! manifest Uninstall counts. Confirming and running are `helm::actions`'.
 
-use super::commands::{PANEL_KEY_CONTEXT, ViewManifest, ViewValues};
-use super::panel::HelmReleasePanel;
+use super::commands::{OpenResource, PANEL_KEY_CONTEXT, ViewManifest, ViewValues};
+use super::panel::{HelmReleasePanel, ReleaseTab};
 use crate::helm_cli;
 use crate::k8s::resource::helm::actions::{
     self, ActionHost, ActionState, RevisionLine, Rollback, RollbackRelease, UninstallRelease,
@@ -44,9 +44,9 @@ impl HelmReleasePanel {
             .map(|why| why.to_string())
     }
 
-    /// Tells the palette when Rollback, Uninstall, or viewing a revision can't
-    /// run from this panel, and why (#406), with the reasons their handlers
-    /// would refuse with.
+    /// Tells the palette when Rollback, Uninstall, viewing a revision, or
+    /// opening an object can't run from this panel, and why (#406), with the
+    /// reasons their handlers would refuse with.
     pub(super) fn register_unavailable_reasons(&self, cx: &mut Context<Self>) {
         let panel = cx.weak_entity();
         crate::command::unavailable::register(
@@ -60,6 +60,14 @@ impl HelmReleasePanel {
                     let hidden = panel.selected_revision(cx).is_some()
                         && panel.shown_selection(cx).is_none();
                     return hidden.then(|| SELECTION_HIDDEN.into());
+                }
+                if action.is::<OpenResource>() {
+                    let panel = panel.upgrade()?;
+                    let panel = panel.read(cx);
+                    if panel.tab != ReleaseTab::Resources {
+                        return None;
+                    }
+                    return panel.resource_to_open(cx).err().map(Into::into);
                 }
                 if !rollback && !action.is::<UninstallRelease>() {
                     return None;

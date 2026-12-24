@@ -2,16 +2,17 @@
 //! revisions compare on it.
 
 use crate::k8s::resource::helm::detail::fetch::Fetched;
-use crate::k8s::resource::helm::list::Chart;
+use crate::k8s::resource::helm::detail::tab_table::TabColumn;
+use crate::k8s::resource::helm::list::{Chart, status_icon, status_tone};
 use crate::k8s::resource::helm::{HelmStatus, Revision};
-use crate::ui::list_search::Query;
+use gpui_kit::*;
 use jiff::Timestamp;
 use std::cmp::Ordering;
 
 /// One revision as History shows it: its labels, and - once fetched - what its
 /// payload says.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct RevisionRow {
+pub(in crate::k8s::resource::helm::detail) struct RevisionRow {
     pub(super) version: u32,
     /// As Helm last labelled it.
     pub(super) status: String,
@@ -45,11 +46,6 @@ impl RevisionRow {
         row
     }
 
-    /// Whether any column's text contains `query`.
-    pub(super) fn matches(&self, query: &Query) -> bool {
-        query.matches_any(HistoryColumn::DEFAULT_ORDER.map(|column| column.text(self)))
-    }
-
     fn deployed_at(&self) -> Option<Timestamp> {
         self.updated.parse().ok()
     }
@@ -58,7 +54,7 @@ impl RevisionRow {
 /// One column. A closed enum, so a new column fails to compile wherever it
 /// isn't handled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum HistoryColumn {
+pub(in crate::k8s::resource::helm::detail) enum HistoryColumn {
     Revision,
     Status,
     Updated,
@@ -67,8 +63,11 @@ pub(super) enum HistoryColumn {
     Description,
 }
 
-impl HistoryColumn {
-    pub(super) const DEFAULT_ORDER: [HistoryColumn; 6] = [
+impl TabColumn for HistoryColumn {
+    type Row = RevisionRow;
+    type RowId = u32;
+
+    const DEFAULT_ORDER: &'static [HistoryColumn] = &[
         HistoryColumn::Revision,
         HistoryColumn::Status,
         HistoryColumn::Updated,
@@ -76,8 +75,23 @@ impl HistoryColumn {
         HistoryColumn::AppVersion,
         HistoryColumn::Description,
     ];
+    /// Newest first.
+    const DEFAULT_SORT: (HistoryColumn, bool) = (HistoryColumn::Revision, true);
+    const SORT_KEY: &'static str = crate::ui::list_sort::HELM_HISTORY_KEY;
 
-    pub(super) fn id(self) -> &'static str {
+    fn row_id(row: &RevisionRow) -> u32 {
+        row.version
+    }
+
+    fn row_selector(row: &RevisionRow) -> String {
+        format!("helm-history-{}", row.version)
+    }
+
+    fn is_read(row: &RevisionRow) -> bool {
+        row.chart != Chart::Loading
+    }
+
+    fn id(self) -> &'static str {
         match self {
             HistoryColumn::Revision => "revision",
             HistoryColumn::Status => "status",
@@ -88,7 +102,7 @@ impl HistoryColumn {
         }
     }
 
-    pub(super) fn title(self) -> &'static str {
+    fn title(self) -> &'static str {
         match self {
             HistoryColumn::Revision => "Revision",
             HistoryColumn::Status => "Status",
@@ -99,7 +113,7 @@ impl HistoryColumn {
         }
     }
 
-    pub(super) fn default_width(self) -> f32 {
+    fn default_width(self) -> f32 {
         match self {
             HistoryColumn::Revision => 80.,
             HistoryColumn::Status => 170.,
@@ -110,14 +124,9 @@ impl HistoryColumn {
         }
     }
 
-    /// The column an id names - a remembered sort may name one this build lacks.
-    pub(super) fn from_id(id: &str) -> Option<Self> {
-        Self::DEFAULT_ORDER.into_iter().find(|col| col.id() == id)
-    }
-
     /// The text `row` shows here. The deployed revision's status carries a
     /// marker, so it stands out without color.
-    pub(super) fn text(self, row: &RevisionRow) -> String {
+    fn text(self, row: &RevisionRow) -> String {
         match self {
             HistoryColumn::Revision => row.version.to_string(),
             HistoryColumn::Status => match HelmStatus::parse(&row.status) {
@@ -137,7 +146,7 @@ impl HistoryColumn {
 
     /// How `a` and `b` compare here, ascending: Revision as a number, Updated
     /// as a time (oldest first, undated before any), the rest as text.
-    pub(super) fn compare(self, a: &RevisionRow, b: &RevisionRow) -> Ordering {
+    fn compare(self, a: &RevisionRow, b: &RevisionRow) -> Ordering {
         match self {
             HistoryColumn::Revision => a.version.cmp(&b.version),
             HistoryColumn::Updated => a.deployed_at().cmp(&b.deployed_at()),
@@ -145,6 +154,37 @@ impl HistoryColumn {
             | HistoryColumn::Chart
             | HistoryColumn::AppVersion
             | HistoryColumn::Description => self.text(a).cmp(&self.text(b)),
+        }
+    }
+    /// Drawn as the Helm Releases list draws its cells: a status in its tone,
+    /// with an icon for a failed or in-progress one, and an unreadable chart in
+    /// the bad tone.
+    fn draw(self, row: &RevisionRow, cell: Div, cx: &App) -> Div {
+        use crate::ui::style::{self, Tone};
+        use gpui_kit::component::{Icon, Sizable as _};
+        let text = self.text(row);
+        match self {
+            HistoryColumn::Status => cell
+                .text_color(style::status(status_tone(&row.status), cx))
+                .children(status_icon(&row.status).map(|icon| Icon::new(icon).xsmall()))
+                .child(text),
+            HistoryColumn::Chart if row.chart == Chart::Unreadable => {
+                cell.text_color(style::status(Tone::Bad, cx)).child(text)
+            }
+            HistoryColumn::Revision
+            | HistoryColumn::Updated
+            | HistoryColumn::Chart
+            | HistoryColumn::AppVersion
+            | HistoryColumn::Description => cell.child(text),
+        }
+    }
+
+    /// The Status cell's icon.
+    fn adornment(self, row: &RevisionRow, rem: Pixels, _cx: &App) -> Pixels {
+        if self == HistoryColumn::Status && status_icon(&row.status).is_some() {
+            crate::ui::table_fit::status_icon_adornment(rem)
+        } else {
+            Pixels::ZERO
         }
     }
 }
