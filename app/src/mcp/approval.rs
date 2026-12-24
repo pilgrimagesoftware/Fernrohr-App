@@ -13,7 +13,7 @@
 //! hanging up, drops the waiting future, and the dialog closes with it.
 
 use super::error::ToolError;
-use super::foreground::Foreground;
+use super::foreground::{Foreground, Posted};
 use crate::config::tunnels::TunnelKind;
 use crate::consts::MCP_APPROVAL_TIMEOUT;
 use futures_util::FutureExt;
@@ -339,8 +339,18 @@ impl Drop for Withdraw {
     fn drop(&mut self) {
         let asked = std::mem::replace(&mut *self.asked.lock(), Asked::Gone);
         if let Asked::Open(question) = asked {
-            self.foreground
+            let id = question.id();
+            let posted = self
+                .foreground
                 .post(move |cx| crate::ui::agent_approval::withdraw(question, cx));
+            match posted {
+                Posted::QueueFull => log::warn!(
+                    "approval question {id}: not withdrawn, the main thread's queue is full; its \
+                     dialog stays open"
+                ),
+                // Quitting takes the dialog with it.
+                Posted::Queued | Posted::Quitting => {}
+            }
         }
     }
 }

@@ -94,3 +94,75 @@ async fn a_call_that_waits_hears_the_answer(cx: &mut TestAppContext) {
     assert_eq!((&mut call).now_or_never(), Some(Ok(Answer::Deny)));
     assert_eq!(dialogs(cx), 0);
 }
+
+/// One call goes away at a varying point while its question opens, and the
+/// next asks at once: the first leaves no dialog behind, and the second is
+/// asked and hears its own answer.
+#[gpui_kit::test(iterations = 32)]
+async fn second_question_right_after_a_cancelled_one(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static ITERATION: AtomicUsize = AtomicUsize::new(0);
+    let steps = ITERATION.fetch_add(1, Ordering::Relaxed) % 8;
+
+    let (approver, mut jobs) = approver(cx);
+    cx.update(crate::util::shell::ensure_main_window).await;
+    cx.run_until_parked();
+    let mut first = approver.ask(request());
+    assert!((&mut first).now_or_never().is_none());
+    // Its job starts, and what that spawned gets `steps` turns.
+    while let Ok(job) = jobs.try_recv() {
+        cx.update(job);
+    }
+    for _ in 0..steps {
+        cx.executor().tick();
+    }
+    drop(first);
+
+    let mut second = approver.ask(request());
+    assert!((&mut second).now_or_never().is_none());
+    while let Ok(job) = jobs.try_recv() {
+        cx.update(job);
+    }
+    cx.run_until_parked();
+    assert!((&mut second).now_or_never().is_none(), "unanswered");
+    run_jobs(&mut jobs, cx);
+
+    let window = cx.update(|cx| cx.windows())[0];
+    let mut vcx = VisualTestContext::from_window(window, cx);
+    crate::ui::confirm_dialog::deliver_first_frame(&mut vcx);
+    assert!(
+        vcx.update(|window, cx| window.has_active_dialog(cx)),
+        "the second is asked, {steps} steps in"
+    );
+    vcx.simulate_keystrokes("escape");
+    vcx.run_until_parked();
+    crate::ui::confirm_dialog::deliver_first_frame(&mut vcx);
+    assert_eq!((&mut second).now_or_never(), Some(Ok(Answer::Deny)));
+    assert_eq!(dialogs(cx), 0, "the first left nothing, {steps} steps in");
+}
+
+/// With the main thread too far behind to take the withdrawal, the dialog
+/// stays, and the log says why.
+#[gpui_kit::test]
+async fn a_withdrawal_lost_to_a_full_queue_is_logged(cx: &mut TestAppContext) {
+    let lines = crate::util::test_log::captured_logs();
+    let (approver, _jobs) = approver(cx);
+    let (reply, _answer) = oneshot::channel();
+    let question = cx
+        .update(|cx| crate::ui::agent_approval::open(request(), reply, cx))
+        .await
+        .expect("the question opens");
+    let warning = format!("approval question {}: not withdrawn", question.id());
+    let withdraw = Withdraw {
+        foreground: approver.foreground.clone(),
+        asked: Arc::new(parking_lot::Mutex::new(Asked::Open(question))),
+    };
+    while approver.foreground.post(|_| {}) == Posted::Queued {}
+    drop(withdraw);
+    let warnings = lines
+        .lock()
+        .iter()
+        .filter(|line| line.contains(&warning))
+        .count();
+    assert_eq!(warnings, 1);
+}
