@@ -12,6 +12,7 @@ use crate::mcp::approval::{Answer, ApprovalRequest, Asking, ConnectClient};
 use crate::ui::confirm_dialog::{self, Confirmation, Detail, Severity};
 use crate::ui::confirm_text::ConfirmText;
 use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::dialog::DialogId;
 use gpui_kit::*;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -56,6 +57,7 @@ const CLIENT_LIFETIME: &str = ", with no time limit: it ends when the client exi
 #[derive(Debug)]
 pub(crate) struct Question {
     window: AnyWindowHandle,
+    dialog: DialogId,
     id: u64,
 }
 
@@ -172,7 +174,7 @@ fn open_in(
     let (allow, allow_for_client, deny) = (answer.clone(), answer.clone(), answer);
     let offers_client = request.offers_client_scope();
     let details = details(&request);
-    window
+    let dialog = window
         .update(cx, move |_, window, cx| {
             let confirmation = confirmation(&request, &confirm_dialog::alternate_key_text(window));
             window.activate_window();
@@ -190,11 +192,11 @@ fn open_in(
                 }),
                 on_cancel: Rc::new(move |_: &mut Window, cx: &mut App| deny(Answer::Deny, cx)),
             };
-            confirm_dialog::open_armed(confirmation, details, answers, window, cx);
+            confirm_dialog::open_armed(confirmation, details, answers, window, cx)
         })
         .ok()?;
     cx.set_global(OpenQuestion(Some(id)));
-    Some(Question { window, id })
+    Some(Question { window, dialog, id })
 }
 
 /// Closes `question`'s dialog if it is still the one open, unanswered, and
@@ -208,13 +210,10 @@ pub(crate) fn withdraw(question: Question, cx: &mut App) {
         return;
     }
     cx.set_global(OpenQuestion(None));
-    // Closes the window's active dialog, not this one by handle: gpui-kit offers no
-    // per-dialog close. That is safe only because the `OpenQuestion` check above
-    // proves this question is the one open, and it is cleared first.
+    // By its own id: the user may have opened another dialog over it, which
+    // stays. The update fails only when the window has closed, dialog and all.
     let _ = question.window.update(cx, |_, window, cx| {
-        if window.has_active_dialog(cx) {
-            window.close_dialog(cx);
-        }
+        window.close_dialog_by_id(question.dialog, cx);
     });
 }
 
