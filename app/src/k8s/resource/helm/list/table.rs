@@ -342,7 +342,9 @@ impl FitColumns for HelmTableDelegate {
 }
 
 /// The icon a Status cell draws before its text, by the status's tone.
-pub(super) fn status_icon(status: &str) -> Option<gpui_kit::assets::IconName> {
+pub(in crate::k8s::resource::helm) fn status_icon(
+    status: &str,
+) -> Option<gpui_kit::assets::IconName> {
     use crate::ui::style::Tone;
     use gpui_kit::assets::IconName;
     match status_tone(status) {

@@ -109,11 +109,13 @@ impl HelmReleasePanel {
         cx.notify();
     }
 
-    /// From History: switches to `tab` on the selected revision.
+    /// From History: switches to `tab` on the selected revision. Nothing, while
+    /// the filter hides that revision: no row is highlighted then.
     pub(super) fn view(&mut self, tab: ReleaseTab, cx: &mut Context<Self>) {
-        if let Some(version) = self.selected_revision(cx) {
-            self.selected = Some(version);
-        }
+        let Some(version) = self.shown_selection(cx) else {
+            return;
+        };
+        self.selected = Some(version);
         self.show(tab, cx);
     }
 

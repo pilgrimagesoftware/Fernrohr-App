@@ -18,23 +18,29 @@ actions!(
         ViewManifest,
         CopyValues,
         CopyManifest,
-        OpenResource
+        OpenResource,
+        FocusHistorySearch
     ]
 );
 
 /// The panel's key context.
 pub(crate) const PANEL_KEY_CONTEXT: &str = "HelmReleasePanel";
+/// [`PANEL_KEY_CONTEXT`] outside History's search box, which needs these keys
+/// typed.
+pub(crate) const KEY_CONTEXT: &str = "HelmReleasePanel && !Input";
 /// On the panel's element only while the Values tab's text is revealed, and
 /// only while the Manifest tab's is. Never both, so each tab's Copy can have
 /// the same key.
 pub(super) const VALUES_REVEALED_KEY_CONTEXT: &str = "HelmValuesRevealed";
 pub(super) const MANIFEST_REVEALED_KEY_CONTEXT: &str = "HelmManifestRevealed";
 
-/// Every set of identifiers the panel's element can carry at once with text
-/// revealed, for `keymap::conflicts` (#331).
+/// Every set of identifiers the panel's element can carry at once - with text
+/// revealed, or with History's sortable table showing - for
+/// `keymap::conflicts` (#331).
 pub(crate) const KEY_CONTEXT_GROUPS: &[&[&str]] = &[
     &[PANEL_KEY_CONTEXT, VALUES_REVEALED_KEY_CONTEXT],
     &[PANEL_KEY_CONTEXT, MANIFEST_REVEALED_KEY_CONTEXT],
+    &[PANEL_KEY_CONTEXT, crate::ui::list_sort::KEY_CONTEXT],
 ];
 
 /// The tabs' default keys.
@@ -52,6 +58,8 @@ pub(super) const COPY_KEY: &str = crate::ui::copy::COPY_NAME_KEY;
 pub(super) const VIEW_VALUES_KEY: &str = "v";
 pub(super) const VIEW_MANIFEST_KEY: &str = "m";
 pub(super) const RESOURCES_KEY: &str = "6";
+/// Focuses History's search box.
+pub(super) const HISTORY_SEARCH_KEY: &str = "/";
 /// Opens the Resources tab's selected object (section 6).
 pub(super) const OPEN_RESOURCE_KEY: &str = "enter";
 
@@ -82,7 +90,7 @@ pub(crate) fn register_commands(registry: &mut CommandRegistry) {
         Box::new(CopyManifest),
     );
     let mut register = |id, title, default_binding, action| {
-        register_in(PANEL_KEY_CONTEXT, id, title, default_binding, action);
+        register_in(KEY_CONTEXT, id, title, default_binding, action);
     };
     register(
         "helm_release.overview",
@@ -143,5 +151,17 @@ pub(crate) fn register_commands(registry: &mut CommandRegistry) {
         "Helm Release: Open Selected Resource",
         OPEN_RESOURCE_KEY,
         Box::new(OpenResource),
+    );
+    register(
+        "helm_release.search_history",
+        "Helm Release: Search History",
+        HISTORY_SEARCH_KEY,
+        Box::new(FocusHistorySearch),
+    );
+    register(
+        "helm_release.fit_columns",
+        "Helm Release: Fit Columns to Contents",
+        crate::ui::table_fit::FIT_COLUMNS_KEY,
+        Box::new(crate::ui::table_fit::FitAllColumns),
     );
 }

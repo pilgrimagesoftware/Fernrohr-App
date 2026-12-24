@@ -161,6 +161,9 @@ pub(crate) const EVENTS_KEY: &str = "events";
 /// The Helm Releases list's key: a list of releases, not of a kind.
 pub(crate) const HELM_RELEASES_KEY: &str = "helm-releases";
 
+/// A Helm release's History table's key, one for every release.
+pub(crate) const HELM_HISTORY_KEY: &str = "helm-history";
+
 /// A header click on `col_ix`, from the delegate's `perform_sort`.
 pub(crate) fn header_clicked<D: SortableTable + 'static>(
     delegate: &mut D,

@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use std::io::Write as _;
 
 mod copy;
+mod history;
 
 const CONTEXT: &str = "kind-dev";
 
@@ -77,8 +78,11 @@ fn open(cx: &mut TestAppContext) -> Harness {
         crate::runtime::init(cx);
         let mut registry = CommandRegistry::new();
         super::register_commands(&mut registry);
+        crate::ui::list_sort::register_commands(&mut registry);
         let bindings = keymap::bindings(&registry, &KeymapConfig::default(), cx);
         cx.bind_keys(bindings);
+        let tab = crate::ui::panel::focus::tab_bindings(cx);
+        cx.bind_keys(tab);
     });
     let (cluster, client) = FakeCluster::start(cx);
     put(&cluster, 1, "superseded");

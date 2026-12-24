@@ -69,13 +69,32 @@ says it no longer exists.
 | Tab | Key | What it shows |
 | --- | --- | --- |
 | Overview | <kbd>1</kbd> | Name, namespace, status, revision, chart and app version, first and last deployed, and the last operation's description. |
-| History | <kbd>2</kbd> | Every revision, newest first, with its status, when it was deployed, its chart and app version, and its description. The deployed revision is marked. Move between revisions with <kbd>↓</kbd> and <kbd>↑</kbd>, or click one. |
+| History | <kbd>2</kbd> | Every revision, newest first, with its status, when it was deployed, its chart and app version, and its description. The deployed revision is marked. See [History](#history). |
 | Values | <kbd>3</kbd> | The values the release was installed or upgraded with, as `helm get values` prints them. Hidden until you reveal them. |
 | Manifest | <kbd>4</kbd> | The objects the chart rendered, as `helm get manifest` prints them. Hidden until you reveal it. |
 | Notes | <kbd>5</kbd> | The chart's notes, as `helm get notes` prints them. |
 | Resources | <kbd>6</kbd> | Every object the deployed revision's manifest declares: its kind, name and namespace, and whether it's missing from the cluster. |
 
 Click a tab to show it too. Each tab is also in the command palette while the panel has focus.
+
+### History
+
+Move between revisions with <kbd>↓</kbd> and <kbd>↑</kbd>, or click one. <kbd>V</kbd>, <kbd>M</kbd>
+and **Roll back** act on the highlighted revision, except that with the current revision highlighted,
+**Roll back** goes to the one before it. A revision you pick stays highlighted when you sort or when
+a new revision arrives.
+
+- **Sort** by any column: click the sort icon in its header, or press <kbd>⇧.</kbd> and
+  <kbd>⇧,</kbd> to move the sort to the next or previous column and <kbd>O</kbd> to step it through
+  ascending, descending and back to newest first.
+  Fernrohr remembers the sort for every release's history.
+- **Filter** with <kbd>/</kbd>: it matches the text in any column. Press <kbd>Tab</kbd> to move to the
+  table with the filter on, or <kbd>Esc</kbd> to clear it.
+- **Resize** a column by dragging its divider. Double-click the divider to fit that column, or press
+  <kbd>=</kbd> to fit them all. Drag a header to move its column.
+
+If the filter hides the selected revision, nothing is highlighted, and **Roll back**, <kbd>V</kbd>
+and <kbd>M</kbd> don't act until you select a revision that shows or clear the filter.
 
 ### Values and manifests
 
@@ -144,7 +163,8 @@ release gone after an uninstall. If `helm` fails, for example because a hook fai
 Without a usable `helm`, or while the context isn't connected, the buttons and the row's menu item
 are disabled and say why. The palette lists their entries dimmed with the same reason. It also
 dims **Helm Releases: Uninstall Release…** while no release is selected in the list, and
-**Helm Release: Roll Back…** while the release has no earlier revision.
+**Helm Release: Roll Back…** while the release has no earlier revision or History's filter hides
+the selected one.
 Pressing either action's key then shows the reason on the panel instead.
 
 ## Access

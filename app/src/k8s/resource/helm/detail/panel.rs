@@ -84,6 +84,8 @@ pub struct HelmReleasePanel {
     pub(crate) tab: ReleaseTab,
     /// The revision selected in History; `None` follows the deployed one.
     pub(super) selected: Option<u32>,
+    /// History's table and filter.
+    pub(super) history_tab: super::history::HistoryTab,
     /// Rollback's and Uninstall's progress and last refusal (section 8).
     pub(super) actions: crate::k8s::resource::helm::actions::ActionState,
     /// The Values or Manifest text revealed now, if any: one tab's, for one
@@ -137,6 +139,7 @@ impl HelmReleasePanel {
             notes: None,
             tab: ReleaseTab::default(),
             selected: None,
+            history_tab: Default::default(),
             actions: Default::default(),
             revealed: None,
             discovery,
@@ -224,20 +227,6 @@ impl HelmReleasePanel {
                 crate::k8s::resource::helm::current_revision(&history)
                     .map(|revision| revision.version)
             })
-    }
-
-    /// Moves History's selection `by` rows (negative is up, toward newer).
-    pub(super) fn move_selection(&mut self, by: isize, cx: &mut Context<Self>) {
-        let history = self.history(cx);
-        let Some(current) = self.selected_revision(cx) else {
-            return;
-        };
-        let index = history
-            .iter()
-            .position(|revision| revision.version == current)
-            .unwrap_or(0) as isize;
-        let next = (index + by).clamp(0, history.len() as isize - 1) as usize;
-        self.select(history[next].version, cx);
     }
 
     /// Selects revision `version` in History. Revealed text was another
