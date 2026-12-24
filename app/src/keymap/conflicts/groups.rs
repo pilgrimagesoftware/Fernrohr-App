@@ -37,6 +37,11 @@ fn collect() -> Vec<BTreeSet<&'static str>> {
         group(&[crate::k8s::resource::helm::list::KEY_CONTEXT_GROUP]),
         group(&[exec::KEY_CONTEXT_GROUP]),
     ];
+    groups.extend(
+        crate::k8s::resource::helm::detail::KEY_CONTEXT_GROUPS
+            .iter()
+            .map(|identifiers| group(&[identifiers])),
+    );
     // A kind action's gate joins its panel's element only with the gates its
     // object is offered with, never with every kind's (`OFFERED_TOGETHER`).
     let kind_actions = crate::ui::kind_actions::gate_sets;
@@ -71,14 +76,13 @@ pub(super) fn share_an_element<'a>(identifiers: impl IntoIterator<Item = &'a str
 #[cfg(test)]
 pub(super) const STANDALONE: &[&str] = &[
     "AddContextWindow",
+    "ClusterPicker",
     "ConnectionsWindow",
     // gpui-component's dialog's own context.
     "Dialog",
     "Dock",
     "ExecLibraryEntry",
     "ExecLibraryWindow",
-    // The Helm release detail panel's element carries only its own (#370).
-    "HelmReleasePanel",
     "KeyboardShortcuts",
     "NamespacedList",
     "NodePodsTable",

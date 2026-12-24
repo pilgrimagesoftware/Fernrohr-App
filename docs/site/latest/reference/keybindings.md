@@ -64,6 +64,9 @@ This list matches the commands registered in `app/src/command.rs`.
 | Connections: Open in Window | <kbd>↵</kbd> | `ConnectionsWindow` | — | `connections.open_in_window` |
 | Connections: Disconnect… | <kbd>D</kbd> | `ConnectionsWindow` | — | `connections.disconnect` |
 | Connections: End Agent's Hold | <kbd>E</kbd> | `ConnectionsWindow` | — | `connections.end_agent_hold` |
+| Scroll Connection Message Up | <kbd>⌥↑</kbd> | `ClusterPicker` | — | `picker.scroll_message_up` |
+| Scroll Connection Message Down | <kbd>⌥↓</kbd> | `ClusterPicker` | — | `picker.scroll_message_down` |
+| Copy Connection Error | <kbd>⌘⇧E</kbd> | `ClusterPicker` | — | `picker.copy_error` |
 | Add Context to Window… | — | Global | Context | `context.add` |
 | Disconnect Active Context… | — | Global | Context | `context.disconnect` |
 | Disconnect All Contexts… | — | Global | Context | `context.disconnect_all` |
@@ -371,8 +374,8 @@ Pods, Deployments, StatefulSets, DaemonSets and Services, in their lists and det
 | Helm Release: Reveal or Hide | <kbd>R</kbd> | `HelmReleasePanel` | — | `helm_release.reveal` |
 | Helm Release: View Revision's Values | <kbd>V</kbd> | `HelmReleasePanel` | — | `helm_release.view_values` |
 | Helm Release: View Revision's Manifest | <kbd>M</kbd> | `HelmReleasePanel` | — | `helm_release.view_manifest` |
-| Helm Release: Copy Values | — | `HelmReleasePanel` | — | `helm_release.copy_values` |
-| Helm Release: Copy Manifest | — | `HelmReleasePanel` | — | `helm_release.copy_manifest` |
+| Helm Release: Copy Values | <kbd>C</kbd> | `HelmValuesRevealed` | — | `helm_release.copy_values` |
+| Helm Release: Copy Manifest | <kbd>C</kbd> | `HelmManifestRevealed` | — | `helm_release.copy_manifest` |
 | Helm Release: Resources | <kbd>6</kbd> | `HelmReleasePanel` | — | `helm_release.resources` |
 | Helm Release: Open Selected Resource | <kbd>↵</kbd> | `HelmReleasePanel` | — | `helm_release.open_resource` |
 | Helm Release: Roll Back… | <kbd>⌃R</kbd> | `HelmReleasePanel` | — | `helm_release.rollback` |

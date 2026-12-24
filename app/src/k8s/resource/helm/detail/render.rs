@@ -3,10 +3,10 @@
 //! them.
 
 use super::commands::{
-    CopyManifest, CopyValues, HISTORY_KEY, MANIFEST_KEY, NOTES_KEY, OPEN_RESOURCE_KEY,
-    OVERVIEW_KEY, OpenResource, PANEL_KEY_CONTEXT, RESOURCES_KEY, REVEAL_KEY, ShowHistory,
-    ShowManifest, ShowNotes, ShowOverview, ShowResources, ShowValues, ToggleReveal, VALUES_KEY,
-    VIEW_MANIFEST_KEY, VIEW_VALUES_KEY, ViewManifest, ViewValues,
+    HISTORY_KEY, MANIFEST_KEY, NOTES_KEY, OPEN_RESOURCE_KEY, OVERVIEW_KEY, OpenResource,
+    PANEL_KEY_CONTEXT, RESOURCES_KEY, REVEAL_KEY, ShowHistory, ShowManifest, ShowNotes,
+    ShowOverview, ShowResources, ShowValues, ToggleReveal, VALUES_KEY, VIEW_MANIFEST_KEY,
+    VIEW_VALUES_KEY, ViewManifest, ViewValues,
 };
 use super::fetch::Fetched;
 use super::panel::{HelmReleasePanel, ReleaseTab};
@@ -210,7 +210,7 @@ impl HelmReleasePanel {
     fn notes_tab(&self, cx: &App) -> AnyElement {
         match self.notes(cx) {
             Some(notes) if !notes.trim().is_empty() => {
-                selectable_lines("helm-release-notes", notes)
+                selectable_lines("helm-release-notes", notes, cx)
                     .debug_selector(|| "helm-release-notes".into())
                     .into_any_element()
             }
@@ -286,6 +286,9 @@ impl HelmReleasePanel {
                 *label,
                 window,
             ));
+        }
+        if let Some(copy) = self.copy_hint(window, cx) {
+            hints = hints.hint(copy);
         }
         if self.tab == ReleaseTab::Resources {
             hints = hints.hint(
@@ -369,7 +372,7 @@ impl Render for HelmReleasePanel {
             });
         div()
             .size_full()
-            .key_context(PANEL_KEY_CONTEXT)
+            .key_context(self.key_context(cx))
             .track_focus(&self.focus_handle)
             .on_action(
                 cx.listener(|this, _: &ShowOverview, _, cx| this.show(ReleaseTab::Overview, cx)),
@@ -395,19 +398,7 @@ impl Render for HelmReleasePanel {
             )
             // Copy is handled only while its text is revealed, so its palette
             // entry is disabled otherwise.
-            .when(self.revealed_text(ReleaseTab::Values, cx).is_some(), |el| {
-                el.on_action(cx.listener(|this, _: &CopyValues, _, cx| {
-                    this.copy_revealed(ReleaseTab::Values, cx)
-                }))
-            })
-            .when(
-                self.revealed_text(ReleaseTab::Manifest, cx).is_some(),
-                |el| {
-                    el.on_action(cx.listener(|this, _: &CopyManifest, _, cx| {
-                        this.copy_revealed(ReleaseTab::Manifest, cx)
-                    }))
-                },
-            )
+            .map(|el| self.handle_copy(el, window, cx))
             .on_action(
                 cx.listener(|this, _: &ShowResources, _, cx| this.show(ReleaseTab::Resources, cx)),
             )
@@ -466,12 +457,12 @@ pub(super) fn plain_lines(notes: &str) -> Vec<String> {
 /// `text` as plain monospace lines that can be drag-selected across, in order,
 /// and copied - the Logs panel's selectable lines (#151) - each line exactly
 /// as written, never Markdown.
-pub(super) fn selectable_lines(id: &'static str, text: &str) -> Div {
+pub(super) fn selectable_lines(id: &'static str, text: &str, cx: &App) -> Div {
     use crate::ui::typography::TypeRole as _;
     div()
         .flex()
         .flex_col()
-        .data_font()
+        .code_font(cx)
         .children(plain_lines(text).into_iter().enumerate().map(|(ix, line)| {
             div().whitespace_nowrap().child(
                 gpui_kit::base::SelectableText::new((id, ix), line).document_order(ix as u64),

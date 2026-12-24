@@ -15,7 +15,9 @@ pub(crate) mod restore;
 mod reveal;
 mod text_tab;
 
-pub(crate) use commands::{PANEL_KEY_CONTEXT as DETAIL_KEY_CONTEXT, register_commands};
+pub(crate) use commands::{
+    KEY_CONTEXT_GROUPS, PANEL_KEY_CONTEXT as DETAIL_KEY_CONTEXT, register_commands,
+};
 pub use panel::HelmReleasePanel;
 #[cfg(test)]
 pub(crate) use panel::ReleaseTab;
