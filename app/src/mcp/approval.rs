@@ -258,21 +258,30 @@ impl Approver for UiApprover {
         let foreground = self.foreground.clone();
         async move {
             let (reply, answer) = oneshot::channel();
-            let shown = foreground
-                .run_task(move |cx| crate::ui::agent_approval::open(request, reply, cx))
-                .await?;
-            let Some(question) = shown else {
-                return Err(ToolError::UiUnavailable);
-            };
-            let id = question.id();
-            let mut withdraw = Withdraw {
+            // Before the question opens: the call can go away while it does.
+            let withdraw = Withdraw {
                 foreground: foreground.clone(),
-                question: Some(question),
+                asked: Arc::default(),
+            };
+            let asked = withdraw.asked.clone();
+            let shown = foreground
+                .run_task(move |cx| {
+                    let opening = crate::ui::agent_approval::open(request, reply, cx);
+                    cx.spawn(async move |cx| {
+                        let question = opening.await?;
+                        let id = question.id();
+                        cx.update(|cx| opened(&asked, question, cx));
+                        Some(id)
+                    })
+                })
+                .await?;
+            let Some(id) = shown else {
+                return Err(ToolError::UiUnavailable);
             };
             // A reply dropped unanswered - its dialog closed some other way -
             // is a denial.
             let answer = answer.await.unwrap_or(Answer::Deny);
-            withdraw.question = None;
+            withdraw.answered();
             // Answered or dropped, its notification goes (`desktop-notifications`).
             foreground.post(move |cx| crate::ui::agent_approval::settle(id, cx));
             Ok(answer)
@@ -281,15 +290,55 @@ impl Approver for UiApprover {
     }
 }
 
-/// Closes a question's dialog if its call goes away before it is answered.
+/// How far a call's question has got, shared by the call and the main thread,
+/// so whichever comes second - the question opening, the call going away -
+/// closes the dialog.
+#[derive(Default)]
+enum Asked {
+    /// Not open yet, as far as the call can tell.
+    #[default]
+    Opening,
+    Open(crate::ui::agent_approval::Question),
+    /// Answered, or its call went away: nothing is left to withdraw, and a
+    /// question that opens now is withdrawn at once.
+    Gone,
+}
+
+/// `question` is open: keeps it for its call to withdraw, or withdraws it if
+/// that call went away while it opened.
+fn opened(
+    asked: &parking_lot::Mutex<Asked>,
+    question: crate::ui::agent_approval::Question,
+    cx: &mut gpui_kit::App,
+) {
+    {
+        let mut asked = asked.lock();
+        if !matches!(*asked, Asked::Gone) {
+            *asked = Asked::Open(question);
+            return;
+        }
+    }
+    crate::ui::agent_approval::withdraw(question, cx);
+}
+
+/// Closes a question's dialog if its call goes away before it is answered,
+/// even while the dialog is still opening.
 struct Withdraw {
     foreground: Foreground,
-    question: Option<crate::ui::agent_approval::Question>,
+    asked: Arc<parking_lot::Mutex<Asked>>,
+}
+
+impl Withdraw {
+    /// The question has its answer: there is nothing to withdraw.
+    fn answered(&self) {
+        *self.asked.lock() = Asked::Gone;
+    }
 }
 
 impl Drop for Withdraw {
     fn drop(&mut self) {
-        if let Some(question) = self.question.take() {
+        let asked = std::mem::replace(&mut *self.asked.lock(), Asked::Gone);
+        if let Asked::Open(question) = asked {
             self.foreground
                 .post(move |cx| crate::ui::agent_approval::withdraw(question, cx));
         }
@@ -298,3 +347,6 @@ impl Drop for Withdraw {
 
 #[cfg(test)]
 pub(in crate::mcp) mod scripted;
+
+#[cfg(test)]
+mod tests;

@@ -76,7 +76,8 @@ impl Global for OpenQuestion {}
 /// `reply` with the user's choice. With no main window open -
 /// the app running quiet in the menu bar (#236) - one is reopened to ask in,
 /// so an agent can bring the app back, and the question is asked once it is
-/// open. `None` only when even that fails.
+/// open. `None` when even that fails, or when the call asking has gone away
+/// (`reply`'s other end is dropped): then nothing is asked.
 ///
 /// Raises a desktop notification for it (`desktop-notifications`) when the
 /// user was in another application - sampled first, before anything reopens
@@ -86,11 +87,18 @@ pub(crate) fn open(
     reply: oneshot::Sender<Answer>,
     cx: &mut App,
 ) -> Task<Option<Question>> {
+    if reply.is_closed() {
+        return Task::ready(None);
+    }
     let was_active = crate::notify::app_is_active(cx);
     let ensured = crate::util::shell::ensure_main_window(cx);
     cx.spawn(async move |cx| {
         ensured.await;
         cx.update(|cx| {
+            // The call may have gone while the window opened.
+            if reply.is_closed() {
+                return None;
+            }
             let window = asking_window(cx)?;
             let prompt = notification(&request, window);
             let question = open_in(window, request, reply, cx)?;
