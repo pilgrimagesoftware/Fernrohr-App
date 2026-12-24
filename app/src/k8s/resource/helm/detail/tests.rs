@@ -19,6 +19,8 @@ use gpui_kit::{AppContext as _, Entity, Focusable as _, TestAppContext, VisualTe
 use serde_json::{Value, json};
 use std::io::Write as _;
 
+mod copy;
+
 const CONTEXT: &str = "kind-dev";
 
 fn revision(name: &str, version: u32, status: &str) -> Value {

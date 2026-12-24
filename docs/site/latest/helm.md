@@ -81,8 +81,8 @@ Click a tab to show it too. Each tab is also in the command palette while the pa
 
 Values and manifests can hold passwords and keys, so both tabs open hidden. Press <kbd>R</kbd> or
 choose **Reveal** to show the selected revision's text, and <kbd>R</kbd> or **Hide** to hide it
-again. Fernrohr forgets what you revealed when you hide it, switch tabs, pick another revision or
-close the panel.
+again. Fernrohr forgets what you revealed when you hide it, switch tabs, pick another revision,
+lose the connection to the cluster or close the panel. After a reconnect, reveal it again.
 
 Even when revealed, a Secret in a manifest shows only its keys and each value's size, such as
 `password: <redacted: 12 bytes>`. If a document in the manifest can't be read, it's left out rather
@@ -93,8 +93,10 @@ To see an earlier revision's values or manifest, select the revision in History 
 shows.
 
 Drag across the notes, or across revealed values or a revealed manifest, to select part of them
-and copy it. **Helm Release: Copy Values** and **Helm Release: Copy Manifest** copy all the revealed
-text. They're in the command palette only while it shows, and the **Copy** button beside it does the same.
+and copy it. To copy all the revealed text, press <kbd>C</kbd> or choose **Copy Values** or
+**Copy Manifest** beside **Hide**. The button says **Copied** for a moment once the text is on the
+clipboard. **Helm Release: Copy Values** and **Helm Release: Copy Manifest** in the command palette
+do the same. Copying works only while the text shows.
 
 ### Resources
 
