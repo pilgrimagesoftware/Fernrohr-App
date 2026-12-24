@@ -64,6 +64,9 @@ This list matches the commands registered in `app/src/command.rs`.
 | Connections: Open in Window | <kbd>↵</kbd> | `ConnectionsWindow` | — | `connections.open_in_window` |
 | Connections: Disconnect… | <kbd>D</kbd> | `ConnectionsWindow` | — | `connections.disconnect` |
 | Connections: End Agent's Hold | <kbd>E</kbd> | `ConnectionsWindow` | — | `connections.end_agent_hold` |
+| Scroll Connection Message Up | <kbd>⌥↑</kbd> | `ClusterPicker` | — | `picker.scroll_message_up` |
+| Scroll Connection Message Down | <kbd>⌥↓</kbd> | `ClusterPicker` | — | `picker.scroll_message_down` |
+| Copy Connection Error | <kbd>⌘⇧E</kbd> | `ClusterPicker` | — | `picker.copy_error` |
 | Add Context to Window… | — | Global | Context | `context.add` |
 | Disconnect Active Context… | — | Global | Context | `context.disconnect` |
 | Disconnect All Contexts… | — | Global | Context | `context.disconnect_all` |
