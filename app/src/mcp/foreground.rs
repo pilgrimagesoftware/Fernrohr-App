@@ -14,6 +14,16 @@ use tokio::sync::{mpsc, oneshot};
 
 type Job = Box<dyn FnOnce(&mut App) + Send>;
 
+/// What became of a job handed to [`Foreground::post`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Posted {
+    Queued,
+    /// Dropped: the main thread is too far behind.
+    QueueFull,
+    /// Dropped: the main thread no longer takes jobs - the app is quitting.
+    Quitting,
+}
+
 /// A handle to the main thread for tool handlers. Cheap to clone.
 #[derive(Clone)]
 pub(super) struct Foreground {
@@ -44,9 +54,13 @@ impl Foreground {
 
     /// Queues `work` for the main thread without waiting for it - for a
     /// `Drop`, which can't wait. Dropped if the queue is full or the app is
-    /// quitting.
-    pub(super) fn post(&self, work: impl FnOnce(&mut App) + Send + 'static) {
-        let _ = self.jobs.try_send(Box::new(work));
+    /// quitting, which it returns.
+    pub(super) fn post(&self, work: impl FnOnce(&mut App) + Send + 'static) -> Posted {
+        match self.jobs.try_send(Box::new(work)) {
+            Ok(()) => Posted::Queued,
+            Err(mpsc::error::TrySendError::Full(_)) => Posted::QueueFull,
+            Err(mpsc::error::TrySendError::Closed(_)) => Posted::Quitting,
+        }
     }
 
     /// Runs `work` on the main thread and returns what it returned. Fails
