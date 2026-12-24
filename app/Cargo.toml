@@ -90,7 +90,7 @@ jsonpath-rust = "=1.0.13"
 # build through gpui, with these default features; pinned to that same
 # version. Unix only: the app posts none on Windows.
 [target.'cfg(unix)'.dependencies]
-notify-rust = "=4.19.0"
+notify-rust = "=4.19.1"
 # A safe `kill(pid, 0)` liveness check (`helm_cli::kubeconfig`) without forking `kill`
 # per pid. Already in the build through other crates. 1.1.6 or later for RUSTSEC-2026-0486.
 rustix = { version = "=1.1.6", features = ["process"] }
