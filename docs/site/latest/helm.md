@@ -93,8 +93,10 @@ To see an earlier revision's values or manifest, select the revision in History 
 shows.
 
 Drag across the notes, or across revealed values or a revealed manifest, to select part of them
-and copy it. **Helm Release: Copy Values** and **Helm Release: Copy Manifest** copy all the revealed
-text. They're in the command palette only while it shows, and the **Copy** button beside it does the same.
+and copy it. To copy all the revealed text, press <kbd>C</kbd> or choose **Copy Values** or
+**Copy Manifest** beside **Hide**. The button says **Copied** for a moment once the text is on the
+clipboard. **Helm Release: Copy Values** and **Helm Release: Copy Manifest** in the command palette
+do the same. Copying works only while the text shows.
 
 ### Resources
 
