@@ -1,7 +1,7 @@
 //! Revealing a revision's values or manifest (helm-releases D6): fetched only
 //! when the user asks, for the one tab and revision on screen, kept as a
-//! [`SecretValue`], and dropped on hide, on a tab or revision change, and
-//! with the panel. A manifest is redacted before it is kept.
+//! [`SecretValue`], and dropped on hide, on a tab or revision change, when the
+//! connection goes, and with the panel. A manifest is redacted before it is kept.
 
 use super::panel::{HelmReleasePanel, ReleaseTab};
 use crate::k8s::cluster::connection::ConnectionState;

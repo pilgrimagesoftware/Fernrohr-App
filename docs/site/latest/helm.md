@@ -81,8 +81,8 @@ Click a tab to show it too. Each tab is also in the command palette while the pa
 
 Values and manifests can hold passwords and keys, so both tabs open hidden. Press <kbd>R</kbd> or
 choose **Reveal** to show the selected revision's text, and <kbd>R</kbd> or **Hide** to hide it
-again. Fernrohr forgets what you revealed when you hide it, switch tabs, pick another revision or
-close the panel.
+again. Fernrohr forgets what you revealed when you hide it, switch tabs, pick another revision,
+lose the connection to the cluster or close the panel. After a reconnect, reveal it again.
 
 Even when revealed, a Secret in a manifest shows only its keys and each value's size, such as
 `password: <redacted: 12 bytes>`. If a document in the manifest can't be read, it's left out rather

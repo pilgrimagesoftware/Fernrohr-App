@@ -134,3 +134,40 @@ async fn the_button_and_the_palettes_action_say_copied(cx: &mut TestAppContext) 
     h.vcx.dispatch_action(CopyValues);
     assert!(says_copied(&mut h, ReleaseTab::Values));
 }
+
+/// The connection's state replaces the tab, so the revealed text goes with it:
+/// `c` copies nothing meanwhile, and the tab is hidden again once reconnected.
+#[gpui_kit::test]
+async fn a_lost_connection_drops_the_revealed_text(cx: &mut TestAppContext) {
+    let mut h = on_tab(cx, "3");
+    reveal(&mut h);
+    let connection = h.read(|panel, _| panel.connection.clone());
+    let client = h
+        .read(|panel, cx| panel.client(cx))
+        .expect("the panel is connected");
+    for down in [
+        ConnectionState::Failed("down".into()),
+        ConnectionState::Connecting,
+        ConnectionState::WaitingForTunnel,
+    ] {
+        let set = |h: &mut Harness, state| {
+            h.vcx.update(|_, cx| {
+                connection.update(cx, |connection, cx| {
+                    connection.state = state;
+                    cx.notify();
+                })
+            });
+            draw(h);
+        };
+        set(&mut h, down);
+        assert!(h.read(|panel, _| panel.revealed.is_none()), "forgotten");
+        h.vcx.simulate_keystrokes("c");
+        assert_eq!(clipboard(&mut h), UNTOUCHED);
+
+        set(&mut h, ConnectionState::Connected(client.clone()));
+        assert!(shows(&mut h, "helm-release-hidden"), "hidden again");
+        h.vcx.simulate_keystrokes("c");
+        assert_eq!(clipboard(&mut h), UNTOUCHED);
+        reveal(&mut h);
+    }
+}
