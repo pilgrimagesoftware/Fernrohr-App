@@ -16,7 +16,7 @@
 //! functions: [`state`] owns construction, persisted state, and the connect/tunnel
 //! plumbing; [`interaction`] owns click/keyboard selection; [`layout`] owns the
 //! picker's sizing constants and static chrome; [`rows`] builds the per-row and
-//! control elements; [`render`] wires all of the above into `Render for ClusterPicker`.
+//! control elements; [`status`] is the connection status line; [`render`] wires all of the above into `Render for ClusterPicker`.
 //! This file stays the module root: shared imports, submodule declarations, and the
 //! re-exports the rest of the crate reaches through `ui::picker::`.
 
@@ -44,6 +44,7 @@ mod render;
 mod rows;
 pub mod saved_layouts;
 mod state;
+mod status;
 
 use layout::*;
 use rows::*;
@@ -55,3 +56,4 @@ pub use layout::MIN_WINDOW_SIZE;
 pub(crate) use rows::row_tunnel_selector;
 pub(crate) use state::load_tunnels;
 pub use state::{ClusterPicker, PickerEvent};
+pub use status::register_commands;

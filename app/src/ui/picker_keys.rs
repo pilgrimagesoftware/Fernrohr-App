@@ -15,15 +15,23 @@ use gpui_kit::*;
 /// The actions with no button of their own: "↑↓ Select  ⌘⇧B Tunnel". Connect and
 /// Manage tunnels show their keys beside their buttons ([`with_key`]), so nothing is
 /// listed twice. With no context selected the tunnel hint is dimmed: the command
-/// has nothing to apply to, as the disabled Connect button says (#363).
-pub fn key_hints(tunnel_enabled: bool, window: &mut Window, cx: &App) -> impl IntoElement {
+/// has nothing to apply to, as the disabled Connect button says (#363). `scroll_keys`
+/// scroll a failure's message; empty while there is none.
+pub fn key_hints(
+    tunnel_enabled: bool,
+    scroll_keys: Vec<Kbd>,
+    window: &mut Window,
+    cx: &App,
+) -> impl IntoElement {
     let arrows = div()
         .flex()
         .gap_0p5()
         .child(literal_key("up"))
         .child(literal_key("down"));
     div()
+        .debug_selector(|| KEY_HINTS.into())
         .flex()
+        .flex_none()
         .flex_wrap()
         .gap(crate::ui::space::spacing(cx).control_gap)
         .text_sm()
@@ -36,7 +44,14 @@ pub fn key_hints(tunnel_enabled: bool, window: &mut Window, cx: &App) -> impl In
                     .when(!tunnel_enabled, |hint| hint.opacity(DISABLED_HINT_OPACITY))
             }),
         )
+        .when(!scroll_keys.is_empty(), |row| {
+            let keys = div().flex().gap_0p5().children(scroll_keys);
+            row.child(hint(keys.into_any_element(), "Scroll error"))
+        })
 }
+
+/// The hint row, for tests.
+pub(crate) const KEY_HINTS: &str = "picker-key-hints";
 
 /// `button` with its shortcut shown beside it, when it has one.
 pub fn with_key(button: impl IntoElement, key: Option<Kbd>) -> impl IntoElement {

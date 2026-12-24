@@ -101,8 +101,21 @@ name, what a credential plugin that exited with an error printed as its error, o
 bound tunnel didn't come up. For a credential plugin, the reason is its exit status and its error
 output only, with anything that looks like a token or password replaced by `[redacted]`. Its
 regular output, where a credential would be, and the settings your kubeconfig passes it are never
-shown. You can select the text and copy it. The **Report…** button below a failure
-opens Report Issue with the error filled in. See
+shown.
+
+A long reason scrolls in its own box, so the buttons and key hints stay in view. The keys below
+work while the search field has focus, and the commands are in the command palette too.
+
+| Action | Keyboard | Mouse |
+|---|---|---|
+| Scroll the reason | <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd> | Scroll over it |
+| Copy the whole message | <kbd>⌘⇧E</kbd> | Click **Copy** below it |
+| Copy part of it | — | Select the text, then press <kbd>⌘C</kbd> |
+
+The message names the context, so check it before you paste it somewhere public. In a short window
+the Fernrohr logo is hidden while a failure shows, to leave room for the reason.
+
+The **Report…** button beside Copy opens Report Issue with the error filled in. See
 [Report an error from where it happened]({{ '/latest/settings/' | relative_url }}#report-an-error-from-where-it-happened).
 
 To retry, press <kbd>Enter</kbd> or click Connect again, on the same context or another. Choosing

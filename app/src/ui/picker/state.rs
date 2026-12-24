@@ -45,6 +45,8 @@ pub struct ClusterPicker {
     pub(super) contexts: Result<Vec<String>, String>,
     pub(super) command_state: Entity<CommandState>,
     pub(super) attempt: Option<Attempt>,
+    /// Where the status line's message is scrolled to; back to the top for each attempt.
+    pub(super) status_scroll: ScrollHandle,
     /// The context the highlight currently points at - what [`Self::connect_button`]
     /// targets, set by [`Self::handle_row_click`] or `Command`'s own hover/keyboard
     /// highlight (via the `on_select` wired in `render`). Kept separately from
@@ -104,10 +106,11 @@ impl ClusterPicker {
         // Nothing is selected until the user clicks a row: the Connect button stays
         // disabled rather than pointing at a context nobody chose.
         let selected_context = None;
-        Self {
+        let picker = Self {
             contexts,
             command_state: cx.new(|cx| CommandState::new(window, cx)),
             attempt: None,
+            status_scroll: ScrollHandle::new(),
             selected_context,
             focus_handle: cx.focus_handle(),
             tunnels_path,
@@ -120,7 +123,9 @@ impl ClusterPicker {
             _confirmations_observation: confirmations_observation,
             #[cfg(test)]
             connection_factory: None,
-        }
+        };
+        picker.register_unavailable_reasons(cx);
+        picker
     }
 
     /// Re-reads the kubeconfig's contexts off the main thread, then applies them with
@@ -250,6 +255,7 @@ impl ClusterPicker {
             connected: false,
             _observation: Some(observation),
         });
+        self.status_scroll.set_offset(Point::default());
         self.emit_connected(cx);
         cx.notify();
     }

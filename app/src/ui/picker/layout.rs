@@ -27,6 +27,8 @@ pub(super) fn card(cx: &App) -> Div {
     div()
         .debug_selector(|| CARD_SELECTOR.into())
         .w_full()
+        // Never taller than the column: the context list gives way first.
+        .min_h_0()
         .min_w(px(CARD_WIDTH))
         .max_w(px(CARD_MAX_WIDTH))
         .rounded_lg()
@@ -65,6 +67,14 @@ const CARD_CHROME_HEIGHT: f32 = 48. + 48. + 16.;
 /// what keeps the picker from clipping on a machine with many contexts.
 const CARD_LIST_MAX_HEIGHT: f32 = 300.;
 
+/// The shortest the context list gets in a squeezed card, search field included: the
+/// field and two rows.
+pub(super) const LIST_MIN_HEIGHT: Rems = rems(7.);
+
+/// The shortest window, in rems, with room for the logo above a card showing a failure.
+/// Below it the logo makes way for the message and its buttons.
+pub(super) const LOGO_WITH_FAILURE_MIN_HEIGHT: Rems = rems(46.);
+
 /// Gap between the logo and the card (`gap_6`).
 const PICKER_CONTENT_GAP: f32 = 24.;
 
@@ -88,6 +98,7 @@ pub(super) fn header(cx: &App) -> impl IntoElement {
     let theme = cx.theme();
     div()
         .flex()
+        .flex_none()
         .items_center()
         .gap_3()
         .child(
