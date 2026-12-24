@@ -137,7 +137,7 @@ Move between objects with <kbd>↓</kbd> and <kbd>↑</kbd>, or click one; with 
 <kbd>↓</kbd> selects the first. Press <kbd>Enter</kbd> (**Helm Release: Open Selected Resource**) to
 open the highlighted object's panel, or click its name. Opening a missing object shows a panel
 saying it doesn't exist. An object of a kind the cluster doesn't serve is listed as plain text and
-can't be opened. The selected object stays highlighted when you sort, and after an upgrade that
+can't be opened; <kbd>Enter</kbd> says so. The selected object stays highlighted when you sort, and after an upgrade that
 keeps it.
 
 The table sorts, filters and resizes as [History](#history) does, with the same keys. It opens
@@ -179,7 +179,7 @@ are disabled and say why. The palette lists their entries dimmed with the same r
 dims **Helm Releases: Uninstall Release…** while no release is selected in the list, and
 **Helm Release: Roll Back…** while the release has no earlier revision or History's filter hides
 the selected one. **Helm Release: Open Selected Resource** is dimmed while the Resources tab has no
-object highlighted.
+object highlighted, or one of a kind the cluster doesn't serve.
 Pressing either action's key then shows the reason on the panel instead.
 
 ## Access

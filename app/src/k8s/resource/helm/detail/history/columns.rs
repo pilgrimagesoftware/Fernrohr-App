@@ -156,6 +156,7 @@ impl TabColumn for HistoryColumn {
             | HistoryColumn::Description => self.text(a).cmp(&self.text(b)),
         }
     }
+
     /// Drawn as the Helm Releases list draws its cells: a status in its tone,
     /// with an icon for a failed or in-progress one, and an unreadable chart in
     /// the bad tone.

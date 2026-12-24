@@ -5,12 +5,14 @@
 use super::columns::{LinkScope, ObjectRow, ResourceColumn};
 use super::{Listed, Resources};
 use crate::k8s::object_ref::ObjectRef;
-use crate::k8s::resource::helm::actions;
+use crate::k8s::resource::delete_flow::refusal::{self, Refusal};
 use crate::k8s::resource::helm::detail::panel::{HelmReleasePanel, ReleaseTab};
 use crate::k8s::resource::helm::detail::tab_table::{PanelTable, TabTable};
+use crate::k8s::resource::resource_actions::ActionFailure;
 use crate::ui::link::FollowReference;
 use crate::ui::nav::OpenMode;
 use crate::ui::style::{self, Tone};
+use crate::ui::viewer::viewer_for;
 use gpui_kit::*;
 use std::rc::Rc;
 
@@ -23,7 +25,11 @@ const NOT_LISTED: &str = "The release's objects aren't listed.";
 const NOTHING_SELECTED: &str = "No object is selected.";
 const SELECTION_HIDDEN: &str =
     "The selected object is hidden by the search. Select another or clear the search.";
-/// What Enter does, as its refusal names it.
+const NO_VIEWER: &str = "The cluster doesn't serve the selected object's kind.";
+/// The banner that says so, and its Dismiss button.
+const OPEN_REFUSAL: &str = "helm-release-open-refusal";
+const OPEN_REFUSAL_DISMISS: &str = "helm-release-open-dismiss";
+/// What Enter does, as the banner names it.
 const OPEN: &str = "Open the selected object";
 
 impl PanelTable for ResourceColumn {
@@ -90,12 +96,51 @@ impl HelmReleasePanel {
         if ResourceColumn::selected(self, cx).is_none() {
             return Err(NOTHING_SELECTED);
         }
-        self.shown_row::<ResourceColumn>(cx).ok_or(SELECTION_HIDDEN)
+        let target = self
+            .shown_row::<ResourceColumn>(cx)
+            .ok_or(SELECTION_HIDDEN)?;
+        match viewer_for(&target, self.discovery.read(cx).kinds()) {
+            Some(_) => Ok(target),
+            None => Err(NO_VIEWER),
+        }
+    }
+
+    /// Why Enter opened nothing, for as long as that still holds: gone once
+    /// an object it can open is highlighted, or the tab is left.
+    pub(in crate::k8s::resource::helm::detail) fn open_refusal_banner(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let why = self.open_refusal?;
+        if self.tab != ReleaseTab::Resources || self.resource_to_open(cx) != Err(why) {
+            self.open_refusal = None;
+            return None;
+        }
+        let refusal = Refusal {
+            action: OPEN.to_string(),
+            failure: ActionFailure {
+                message: why.to_string(),
+                detail: String::new(),
+            },
+        };
+        let panel = cx.weak_entity();
+        Some(refusal::render(
+            refusal,
+            OPEN_REFUSAL,
+            OPEN_REFUSAL_DISMISS,
+            move |cx| {
+                let _ = panel.update(cx, |this, cx| {
+                    this.open_refusal = None;
+                    cx.notify();
+                });
+            },
+            cx,
+        ))
     }
 
     /// Follows the selected object to its panel - a `resource-links`
-    /// reference, so a missing one opens the not-found panel and a kind
-    /// discovery doesn't know opens nothing - or says why it can't.
+    /// reference, so a missing one opens the not-found panel - or says why it
+    /// can't.
     pub(in crate::k8s::resource::helm::detail) fn open_resource(
         &mut self,
         window: &mut Window,
@@ -104,20 +149,11 @@ impl HelmReleasePanel {
         let target = match self.resource_to_open(cx) {
             Ok(target) => target,
             Err(why) => {
-                actions::refuse(self, OPEN, why.into(), cx);
+                self.open_refusal = Some(why);
+                cx.notify();
                 return;
             }
         };
-        // An earlier Enter's refusal no longer holds.
-        if self
-            .actions
-            .refusal
-            .as_ref()
-            .is_some_and(|refusal| refusal.action == OPEN)
-        {
-            self.actions.refusal = None;
-            cx.notify();
-        }
         window.dispatch_action(
             Box::new(FollowReference {
                 context_name: self.scope.context_name.clone(),

@@ -190,10 +190,12 @@ impl Harness {
     }
 
     fn refusal(&mut self) -> Option<String> {
-        self.read(|panel, _| {
-            let refusal = panel.actions.refusal.as_ref()?;
-            Some(refusal.failure.message.clone())
-        })
+        self.read(|panel, _| panel.open_refusal.map(str::to_string))
+    }
+
+    /// Whether the panel shows why Enter opened nothing.
+    fn shows_a_refusal(&mut self) -> bool {
+        self.vcx.debug_bounds("helm-release-open-refusal").is_some()
     }
 
     fn click(&mut self, selector: &'static str) {
@@ -407,4 +409,59 @@ async fn clicks_select_open_and_sort(cx: &mut TestAppContext) {
     assert_ne!(width(&mut h), fitted);
     h.press("=");
     assert_eq!(width(&mut h), fitted);
+}
+
+/// Why Enter opened nothing goes away once an object is selected.
+#[gpui_kit::test]
+async fn selecting_an_object_clears_why_enter_opened_nothing(cx: &mut TestAppContext) {
+    let mut h = open(cx);
+    assert_eq!(h.enter(), None);
+    assert!(h.shows_a_refusal());
+    h.press("down");
+    assert!(!h.shows_a_refusal(), "one is selected now");
+}
+
+/// A rollback or uninstall that failed stays on the panel when Enter then
+/// opens nothing.
+#[gpui_kit::test]
+async fn enter_never_hides_a_failed_action(cx: &mut TestAppContext) {
+    let mut h = open(cx);
+    let panel = h.panel.clone();
+    panel.update(&mut h.vcx, |panel, cx| {
+        let failure = "helm exited with status 1".to_string();
+        crate::k8s::resource::helm::actions::refuse(panel, "Roll back web", failure, cx);
+    });
+    let failed = |h: &mut Harness| {
+        h.read(|panel, _| {
+            let refusal = panel.actions.refusal.as_ref();
+            refusal.map(|refusal| refusal.action.clone())
+        })
+    };
+    assert_eq!(h.enter(), None);
+    assert_eq!(failed(&mut h).as_deref(), Some("Roll back web"));
+    h.press("down");
+    assert!(h.enter().is_some());
+    assert_eq!(failed(&mut h).as_deref(), Some("Roll back web"));
+}
+
+/// An object of a kind the cluster doesn't serve has no panel: Enter and the
+/// palette say so.
+#[gpui_kit::test]
+async fn an_unserved_kind_says_why_it_cant_be_opened(cx: &mut TestAppContext) {
+    let mut h = open(cx);
+    let manifest = "apiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: gear\n";
+    put_revision(&h.cluster, 2, "deployed", manifest);
+    put_revision(&h.cluster, 1, "superseded", MANIFEST);
+    h.wait_for("listed the widget", |panel, _| {
+        panel.resource_rows().len() == 1
+    });
+    h.press("down");
+    assert_eq!(h.highlighted().as_deref(), Some("Widget"));
+    assert_eq!(h.enter(), None);
+    assert!(h.shows_a_refusal());
+    let palette = h.vcx.update(|window, cx| {
+        let open = crate::k8s::resource::helm::detail::commands::OpenResource;
+        crate::command::unavailable::reason(&open, window, cx)
+    });
+    assert!(palette.is_some_and(|why| why.contains("kind")));
 }

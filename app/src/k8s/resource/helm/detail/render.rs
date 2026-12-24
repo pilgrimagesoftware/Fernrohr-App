@@ -317,13 +317,16 @@ impl Render for HelmReleasePanel {
             ))
             .child(div().flex_1())
             .children(self.action_buttons(cx));
-        let banner =
-            actions::status_banner(&self.actions, cx.weak_entity(), &BANNER, cx).map(|banner| {
-                div()
-                    .px(space.panel_inset)
-                    .pt(space.control_gap)
-                    .child(banner)
-            });
+        let banners = [
+            actions::status_banner(&self.actions, cx.weak_entity(), &BANNER, cx),
+            self.open_refusal_banner(cx),
+        ];
+        let banners = banners.into_iter().flatten().map(|banner| {
+            div()
+                .px(space.panel_inset)
+                .pt(space.control_gap)
+                .child(banner)
+        });
         div()
             .size_full()
             .key_context(self.key_context(cx))
@@ -388,7 +391,7 @@ impl Render for HelmReleasePanel {
                     .flex()
                     .flex_col()
                     .child(header)
-                    .children(banner)
+                    .children(banners)
                     .child(div().flex_1().min_h_0().child(content)),
             )
             .focus_trap("helm-release-panel-tab-trap", &self.focus_handle)

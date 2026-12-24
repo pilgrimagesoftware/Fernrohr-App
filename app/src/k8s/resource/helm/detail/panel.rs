@@ -99,6 +99,9 @@ pub struct HelmReleasePanel {
     pub(super) resources: super::resources::Resources,
     /// The object selected in Resources, if the user picked one.
     pub(super) selected_resource: Option<crate::k8s::object_ref::ObjectRef>,
+    /// Why Enter last opened nothing in Resources. Apart from [`Self::actions`],
+    /// so it never takes the place of a failed rollback or uninstall.
+    pub(super) open_refusal: Option<&'static str>,
     /// Resources' table and filter.
     pub(super) resources_tab: super::tab_table::TabTable<super::resources::ResourceColumn>,
     pub(super) focus_handle: FocusHandle,
@@ -148,6 +151,7 @@ impl HelmReleasePanel {
             discovery,
             resources: Default::default(),
             selected_resource: None,
+            open_refusal: None,
             resources_tab: Default::default(),
             focus_handle: crate::ui::panel::focus::panel_focus_handle(cx),
         };
