@@ -20,6 +20,8 @@ pub(crate) mod resource_index;
 pub(crate) mod shell;
 pub(crate) mod single_window;
 #[cfg(test)]
+pub(crate) mod test_log;
+#[cfg(test)]
 pub(crate) mod test_paths;
 #[cfg(test)]
 pub(crate) mod test_ui;

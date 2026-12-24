@@ -19,6 +19,9 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::oneshot;
 
+mod trace;
+pub(crate) use trace::press_log;
+
 /// The dialog's buttons are `agent-approval-cancel`, `-confirm` and, for a
 /// connection whose client is known, `-alternate`.
 pub(crate) const ID_PREFIX: &str = "agent-approval";
@@ -157,12 +160,16 @@ fn open_in(
 ) -> Option<Question> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let shown = window
+        .update(cx, |_, window, cx| trace::opened(id, window, cx))
+        .ok()?;
     let reply = Rc::new(RefCell::new(Some(reply)));
     let answer = move |choice: Answer, cx: &mut App| {
         if let Some(reply) = reply.borrow_mut().take() {
-            // Intentionally ignored: `send` fails only when the caller hung up (it
-            // stopped waiting), and then nobody is left to hear the answer.
-            let _ = reply.send(choice);
+            // `send` fails only when the caller hung up (it stopped waiting),
+            // and then nobody is left to hear the answer.
+            let heard = reply.send(choice).is_ok();
+            shown.answered(choice, heard);
         }
         if cx
             .try_global::<OpenQuestion>()
@@ -210,6 +217,7 @@ pub(crate) fn withdraw(question: Question, cx: &mut App) {
         return;
     }
     cx.set_global(OpenQuestion(None));
+    trace::withdrawn(question.id, cx);
     // By its own id: the user may have opened another dialog over it, which
     // stays. The update fails only when the window has closed, dialog and all.
     let _ = question.window.update(cx, |_, window, cx| {
