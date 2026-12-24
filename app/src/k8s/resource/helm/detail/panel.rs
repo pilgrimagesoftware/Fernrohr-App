@@ -87,8 +87,8 @@ pub struct HelmReleasePanel {
     /// Rollback's and Uninstall's progress and last refusal (section 8).
     pub(super) actions: crate::k8s::resource::helm::actions::ActionState,
     /// The Values or Manifest text revealed now, if any: one tab's, for one
-    /// revision. Dropped on hide, on a tab or revision change, and with the
-    /// panel (helm-releases D6).
+    /// revision. Dropped on hide, on a tab or revision change, when the
+    /// connection goes, and with the panel (helm-releases D6).
     pub(super) revealed: Option<super::reveal::Revealed>,
     /// The context's discovered kinds: which listed objects are cluster-scoped
     /// and which can be followed (section 6).
@@ -102,7 +102,12 @@ pub struct HelmReleasePanel {
 impl HelmReleasePanel {
     pub fn new(key: ReleaseKey, scope: PanelScope, cx: &mut Context<Self>) -> Self {
         let connection = ClusterRegistry::connection(cx, &scope.context_name);
-        cx.observe(&connection, |this: &mut Self, _, cx| {
+        cx.observe(&connection, |this: &mut Self, connection, cx| {
+            // The connection's state is drawn in place of the tab, so its
+            // text isn't on screen: it goes, as on a tab change.
+            if !matches!(connection.read(cx).state, ConnectionState::Connected(_)) {
+                this.revealed = None;
+            }
             this.subscribe(cx);
             cx.notify();
         })

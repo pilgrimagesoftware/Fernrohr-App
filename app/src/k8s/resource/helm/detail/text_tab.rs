@@ -2,21 +2,129 @@
 //! they show, hidden until revealed with the reveal key shown, and once
 //! revealed the text as plain monospace lines with Hide and Copy controls.
 
-use super::commands::{CopyManifest, CopyValues, PANEL_KEY_CONTEXT, ToggleReveal};
+use super::commands::{
+    COPY_KEY, CopyManifest, CopyValues, MANIFEST_REVEALED_KEY_CONTEXT, PANEL_KEY_CONTEXT,
+    ToggleReveal, VALUES_REVEALED_KEY_CONTEXT,
+};
 use super::panel::{HelmReleasePanel, ReleaseTab};
 use super::reveal::{RevealState, Revealed};
+use crate::ui::copy::{CopiedFeedback, copied_selector};
+use crate::ui::key_hint_row::KeyHint;
 use crate::ui::style::{self, Tone};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::kbd::Kbd;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+/// The Copy control's id in `tab`: one per tab, so one tab's "Copied" never
+/// shows on the other's control.
+pub(super) fn copy_id(tab: ReleaseTab) -> ElementId {
+    ElementId::Name(format!("helm-release-copy-{}", tab.id()).into())
+}
+
+/// `tab`'s Copy action and the key context it applies in, if the tab has one.
+fn copy_action(tab: ReleaseTab) -> Option<(&'static dyn Action, &'static str)> {
+    match tab {
+        ReleaseTab::Values => Some((&CopyValues, VALUES_REVEALED_KEY_CONTEXT)),
+        ReleaseTab::Manifest => Some((&CopyManifest, MANIFEST_REVEALED_KEY_CONTEXT)),
+        ReleaseTab::Overview | ReleaseTab::History | ReleaseTab::Notes | ReleaseTab::Resources => {
+            None
+        }
+    }
+}
+
 impl HelmReleasePanel {
+    /// The current tab's Copy action and its key context, while its text is
+    /// revealed.
+    fn offered_copy(&self, cx: &App) -> Option<(&'static dyn Action, &'static str)> {
+        self.revealed_text(self.tab, cx)?;
+        copy_action(self.tab)
+    }
+
+    /// The panel's key context, plus the current tab's Copy context while its
+    /// text is revealed. Every pairing is in `KEY_CONTEXT_GROUPS`.
+    pub(super) fn key_context(&self, cx: &App) -> KeyContext {
+        let mut context = KeyContext::default();
+        context.add(PANEL_KEY_CONTEXT);
+        if let Some((_, revealed)) = self.offered_copy(cx) {
+            context.add(revealed);
+        }
+        context
+    }
+
+    /// Copy's hint, while there is text to copy.
+    pub(super) fn copy_hint(&self, window: &Window, cx: &App) -> Option<KeyHint> {
+        let (action, context) = self.offered_copy(cx)?;
+        Some(KeyHint::for_action(
+            action,
+            Some(context),
+            COPY_KEY,
+            "Copy",
+            window,
+        ))
+    }
+
+    /// Handles the current tab's Copy action on `el`, only while its text is
+    /// revealed. The key and the palette land here; the button calls
+    /// `copy_revealed` with the same feedback.
+    pub(super) fn handle_copy(&self, el: Div, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        if self.offered_copy(cx).is_none() {
+            return el;
+        }
+        let tab = self.tab;
+        let feedback = CopiedFeedback::of(&copy_id(tab), window, cx);
+        match tab {
+            ReleaseTab::Values => el.on_action(cx.listener(move |this, _: &CopyValues, _, cx| {
+                this.copy_revealed(tab, &feedback, cx)
+            })),
+            ReleaseTab::Manifest => {
+                el.on_action(cx.listener(move |this, _: &CopyManifest, _, cx| {
+                    this.copy_revealed(tab, &feedback, cx)
+                }))
+            }
+            ReleaseTab::Overview
+            | ReleaseTab::History
+            | ReleaseTab::Notes
+            | ReleaseTab::Resources => el,
+        }
+    }
+
+    /// The Copy button beside Hide: its key, and for a moment after any copy
+    /// a check mark and "Copied".
+    fn copy_control(&self, tab: ReleaseTab, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let id = copy_id(tab);
+        let feedback = CopiedFeedback::of(&id, window, cx);
+        let copied = feedback.read(cx).shown();
+        let selector = copied_selector(&id);
+        let key = copy_action(tab)
+            .and_then(|(action, context)| Kbd::binding_for_action(action, Some(context), window));
+        let this = cx.weak_entity();
+        let button = Button::new(id)
+            .label(if copied {
+                "Copied".to_string()
+            } else {
+                format!("Copy {}", tab.title())
+            })
+            .when(copied, |button| button.icon(IconName::Check))
+            .children(key)
+            .xsmall()
+            .ghost()
+            .debug_selector(|| "helm-release-copy".into())
+            .on_click(move |_, _window, cx| {
+                let _ = this.update(cx, |this, cx| this.copy_revealed(tab, &feedback, cx));
+            });
+        div()
+            .when(copied, |el| el.debug_selector(move || selector))
+            .child(button)
+    }
+
     pub(super) fn text_tab(
         &self,
         tab: ReleaseTab,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let what = match tab {
@@ -57,23 +165,15 @@ impl HelmReleasePanel {
                     ))
                     .into_any_element(),
                 RevealState::Shown(_) => {
+                    let copy = self.copy_control(tab, window, cx);
                     let text = self.revealed_text(tab, cx).unwrap_or_default();
-                    let copy = Button::new("helm-release-copy")
-                        .label(format!("Copy {}", tab.title()))
-                        .xsmall()
-                        .ghost()
-                        .debug_selector(|| "helm-release-copy".into())
-                        .on_click(move |_, window, cx| match tab {
-                            ReleaseTab::Values => window.dispatch_action(Box::new(CopyValues), cx),
-                            _ => window.dispatch_action(Box::new(CopyManifest), cx),
-                        });
                     div()
                         .flex()
                         .flex_col()
                         .gap_1()
                         .child(div().flex().gap_2().child(toggle("Hide")).child(copy))
                         .child(
-                            super::render::selectable_lines("helm-release-text", text)
+                            super::render::selectable_lines("helm-release-text", text, cx)
                                 .debug_selector(|| "helm-release-text".into()),
                         )
                         .into_any_element()

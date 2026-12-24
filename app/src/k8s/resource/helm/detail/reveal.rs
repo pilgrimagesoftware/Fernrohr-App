@@ -1,13 +1,14 @@
 //! Revealing a revision's values or manifest (helm-releases D6): fetched only
 //! when the user asks, for the one tab and revision on screen, kept as a
-//! [`SecretValue`], and dropped on hide, on a tab or revision change, and
-//! with the panel. A manifest is redacted before it is kept.
+//! [`SecretValue`], and dropped on hide, on a tab or revision change, when the
+//! connection goes, and with the panel. A manifest is redacted before it is kept.
 
 use super::panel::{HelmReleasePanel, ReleaseTab};
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::resource::helm::decode_release;
 use crate::k8s::resource::helm::manifest::redacted_manifest;
 use crate::k8s::resource::secret_value::SecretValue;
+use crate::ui::copy::{CopiedFeedback, copy_with_feedback};
 use gpui_kit::*;
 use k8s_openapi::api::core::v1::Secret;
 use kube::Api;
@@ -116,12 +117,17 @@ impl HelmReleasePanel {
         self.show(tab, cx);
     }
 
-    /// Copies the current tab's revealed text - only ever offered while it
-    /// shows.
-    pub(super) fn copy_revealed(&self, tab: ReleaseTab, cx: &mut App) {
+    /// Copies `tab`'s revealed text and shows `feedback` - only ever offered
+    /// while the text shows.
+    pub(super) fn copy_revealed(
+        &self,
+        tab: ReleaseTab,
+        feedback: &Entity<CopiedFeedback>,
+        cx: &mut App,
+    ) {
         if let Some(text) = self.revealed_text(tab, cx) {
             let text = text.to_string();
-            crate::ui::copy::copy_text(&text, cx);
+            copy_with_feedback(&text, feedback, cx);
         }
     }
 }
