@@ -16,7 +16,7 @@ use gpui_kit::*;
 /// Manage tunnels show their keys beside their buttons ([`with_key`]), so nothing is
 /// listed twice. With no context selected the tunnel hint is dimmed: the command
 /// has nothing to apply to, as the disabled Connect button says (#363). `scroll_keys`
-/// scroll a failure's message; empty while there is none.
+/// scroll the status line's message; empty while there is none to read.
 pub fn key_hints(
     tunnel_enabled: bool,
     scroll_keys: Vec<Kbd>,
@@ -46,7 +46,7 @@ pub fn key_hints(
         )
         .when(!scroll_keys.is_empty(), |row| {
             let keys = div().flex().gap_0p5().children(scroll_keys);
-            row.child(hint(keys.into_any_element(), "Scroll error"))
+            row.child(hint(keys.into_any_element(), "Scroll message"))
         })
 }
 

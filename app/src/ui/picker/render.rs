@@ -3,6 +3,7 @@
 //! and the controls in [`super::rows`], wiring `Command`'s `on_select`/`on_confirm`
 //! into the selection logic in [`super::interaction`].
 
+use super::status::Notice;
 use super::*;
 
 impl Render for ClusterPicker {
@@ -11,15 +12,16 @@ impl Render for ClusterPicker {
             window.focus(&self.initial_focus_handle(cx), cx);
         }
         let theme = cx.theme().clone();
-        let failure = self.failure_text(cx);
+        let notice = self.notice(cx);
+        self.follow_notice(notice.as_ref());
         // The logo sits outside the card so it reads as app branding rather than
         // as part of the command-palette chrome the card deliberately mimics.
         // Built before the closure: drawing the logo needs the window and
         // `cx` mutably, which the card-building below then borrows again.
-        // In a short window it makes way for a failure's message and buttons.
-        let logo = (failure.is_none()
+        // In a short window it makes way for a notice and its buttons.
+        let logo = (notice.is_none()
             || window.viewport_size().height
-                >= LOGO_WITH_FAILURE_MIN_HEIGHT.to_pixels(window.rem_size()))
+                >= LOGO_WITH_NOTICE_MIN_HEIGHT.to_pixels(window.rem_size()))
         .then(|| logo::logo(window, cx));
         let gap = crate::ui::space::spacing(cx).section_gap * 1.5;
         let background = theme.background;
@@ -98,7 +100,7 @@ impl Render for ClusterPicker {
                 ))
             })
             .collect();
-        let command = Command::new(&self.command_state)
+        let mut command = Command::new(&self.command_state)
             .min_h(LIST_MIN_HEIGHT)
             .items(items)
             .placeholder("Search contexts...")
@@ -121,69 +123,53 @@ impl Render for ClusterPicker {
                 }
             });
 
+        command.style().flex_shrink = Some(LIST_SHRINK);
+
         // Shared by the Copy button and its command, so either shows "Copied".
         let copied = crate::ui::copy::CopiedFeedback::of(&status::COPY_BUTTON.into(), window, cx);
         let status = self.attempt.as_ref().map(|attempt| {
-            let context_name = attempt.context_name.clone();
-            let mut failure_controls = None;
-            let mut answers = None;
-            let state = &attempt.connection.read(cx).state;
-            // Waiting on a manual tunnel the user still has to confirm: say what to
-            // do, and offer Proceed and Cancel right here.
-            let awaiting = matches!(state, ConnectionState::WaitingForTunnel)
-                .then(|| crate::tunnel::manual::ManualConfirmations::entity(cx))
-                .flatten()
-                .and_then(|entity| {
-                    let entry = entity.read(cx).for_context(&context_name)?;
-                    Some((
-                        entry.tunnel_id.clone(),
-                        entry.name.clone(),
-                        entry.message.clone(),
-                    ))
-                });
-            let (text, color) = if let Some((tunnel_id, tunnel, message)) = awaiting {
-                answers = Some(manual_answers(&tunnel_id, window));
-                let instruction = message.unwrap_or_else(|| {
-                    "Bring its network path up, then choose Proceed.".to_string()
-                });
-                (
-                    format!("{context_name} is waiting for you to confirm {tunnel}. {instruction}"),
+            let context_name = &attempt.context_name;
+            let (text, color, controls) = match &notice {
+                Some(Notice::Failed { text, reason }) => {
+                    // The report leaves the context's name out: it goes to a public
+                    // issue.
+                    let report = crate::ui::report_issue::ReportError::of(
+                        "Couldn't connect to the cluster",
+                        Some(reason),
+                    );
+                    let controls =
+                        status::failure_controls(text.clone(), report, copied.clone(), window, cx);
+                    (
+                        text.clone(),
+                        theme.danger,
+                        Some(controls.into_any_element()),
+                    )
+                }
+                Some(Notice::Confirm { text, tunnel_id }) => (
+                    text.clone(),
                     theme.warning,
-                )
-            } else {
-                match state {
-                    ConnectionState::Connecting => (
-                        format!("Connecting to {context_name}..."),
-                        theme.muted_foreground,
-                    ),
-                    ConnectionState::WaitingForTunnel => (
-                        format!("Waiting for tunnel to {context_name}..."),
-                        theme.muted_foreground,
-                    ),
-                    ConnectionState::Failed(reason) => {
-                        // The report leaves the context's name out: it goes to a
-                        // public issue.
-                        let report = crate::ui::report_issue::ReportError::of(
-                            "Couldn't connect to the cluster",
-                            Some(reason),
-                        );
-                        let text = failure.clone().unwrap_or_default();
-                        failure_controls = Some(status::failure_controls(
-                            text.clone(),
-                            report,
-                            copied.clone(),
-                            window,
-                            cx,
-                        ));
-                        (text, theme.danger)
-                    }
-                    ConnectionState::Connected(_) => {
-                        (format!("Connected to {context_name}"), theme.success)
-                    }
+                    Some(manual_answers(tunnel_id, window)),
+                ),
+                None => {
+                    let (text, color) = match &attempt.connection.read(cx).state {
+                        ConnectionState::WaitingForTunnel => (
+                            format!("Waiting for tunnel to {context_name}..."),
+                            theme.muted_foreground,
+                        ),
+                        ConnectionState::Connected(_) => {
+                            (format!("Connected to {context_name}"), theme.success)
+                        }
+                        // A failure is always a notice.
+                        ConnectionState::Connecting | ConnectionState::Failed(_) => (
+                            format!("Connecting to {context_name}..."),
+                            theme.muted_foreground,
+                        ),
+                    };
+                    (text, color, None)
                 }
             };
-            // The message scrolls in its own box (#551), so a long failure never pushes
-            // Copy, Report… (#177), Connect or the hints out of the window.
+            // The message scrolls in its own box (#551), so a long one never pushes
+            // its buttons, Connect or the hints out of the window.
             div()
                 .flex()
                 .flex_col()
@@ -193,13 +179,12 @@ impl Render for ClusterPicker {
                 .text_sm()
                 .text_color(color)
                 .child(status::message(text, &self.status_scroll))
-                .children(answers)
-                .children(failure_controls)
+                .children(controls)
         });
 
         let connect_disabled = self.selected_context.is_none() || self.is_connect_in_flight(cx);
 
-        let scroll_keys = if failure.is_some() {
+        let scroll_keys = if notice.is_some() {
             status::scroll_keys(window)
         } else {
             Vec::new()
@@ -208,12 +193,15 @@ impl Render for ClusterPicker {
         backdrop(
             card(cx)
                 .key_context(status::KEY_CONTEXT)
-                .on_action(cx.listener(Self::scroll_error_up))
-                .on_action(cx.listener(Self::scroll_error_down))
-                .when_some(failure, |card, text| {
-                    card.on_action(move |_: &status::CopyConnectionError, _window, cx| {
-                        crate::ui::copy::copy_with_feedback(&text, &copied, cx);
-                    })
+                .on_action(cx.listener(Self::scroll_message_up))
+                .on_action(cx.listener(Self::scroll_message_down))
+                .map(|card| match notice {
+                    Some(Notice::Failed { text, .. }) => {
+                        card.on_action(move |_: &status::CopyConnectionError, _window, cx| {
+                            crate::ui::copy::copy_with_feedback(&text, &copied, cx);
+                        })
+                    }
+                    Some(Notice::Confirm { .. }) | None => card,
                 })
                 .child(header(cx))
                 .child(command)
@@ -276,6 +264,7 @@ fn manual_answers(tunnel_id: &str, window: &mut Window) -> AnyElement {
     };
     div()
         .flex()
+        .flex_none()
         .items_center()
         .gap_2()
         .child(crate::ui::picker_keys::with_key(

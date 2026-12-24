@@ -75,6 +75,9 @@ The picker shows a status line while it connects:
 | Connected to `my-cluster` | The connection worked. |
 | Could not connect to `my-cluster`: reason | The attempt failed. |
 
+A manual tunnel's prompt shows its instruction. If the instruction is longer than its box, read the
+rest by scrolling over it, or with <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd>, before you choose Proceed.
+
 After the workspace opens, each context in the window has a capsule in the status bar. Its icon
 and label are one of Connected, Waiting for tunnel, Reconnecting, Refreshing credentials,
 Connection failed or Awaiting confirmation. States other than Connected also show how long they
@@ -113,7 +116,7 @@ work while the search field has focus, and the commands are in the command palet
 | Copy part of it | — | Select the text, then press <kbd>⌘C</kbd> |
 
 The message names the context, so check it before you paste it somewhere public. In a short window
-the Fernrohr logo is hidden while a failure shows, to leave room for the reason.
+the Fernrohr logo is hidden while a failure or a manual tunnel's prompt shows, to leave room for it.
 
 The **Report…** button beside Copy opens Report Issue with the error filled in. See
 [Report an error from where it happened]({{ '/latest/settings/' | relative_url }}#report-an-error-from-where-it-happened).

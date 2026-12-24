@@ -71,9 +71,14 @@ const CARD_LIST_MAX_HEIGHT: f32 = 300.;
 /// field and two rows.
 pub(super) const LIST_MIN_HEIGHT: Rems = rems(7.);
 
-/// The shortest window, in rems, with room for the logo above a card showing a failure.
+/// How much more readily the list shrinks than the status line's message, so the list
+/// reaches [`LIST_MIN_HEIGHT`] before the message loses any height.
+pub(super) const LIST_SHRINK: f32 = 1000.;
+
+/// The shortest window, in rems, with room for the logo above a card showing a notice
+/// (`super::status::Notice`): the message at its full height and the list at its least.
 /// Below it the logo makes way for the message and its buttons.
-pub(super) const LOGO_WITH_FAILURE_MIN_HEIGHT: Rems = rems(46.);
+pub(super) const LOGO_WITH_NOTICE_MIN_HEIGHT: Rems = rems(46.);
 
 /// Gap between the logo and the card (`gap_6`).
 const PICKER_CONTENT_GAP: f32 = 24.;

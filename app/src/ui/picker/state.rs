@@ -47,6 +47,8 @@ pub struct ClusterPicker {
     pub(super) attempt: Option<Attempt>,
     /// Where the status line's message is scrolled to; back to the top for each attempt.
     pub(super) status_scroll: ScrollHandle,
+    /// The notice last drawn, to tell when it changes ([`Self::follow_notice`]).
+    pub(super) shown_notice: Option<String>,
     /// The context the highlight currently points at - what [`Self::connect_button`]
     /// targets, set by [`Self::handle_row_click`] or `Command`'s own hover/keyboard
     /// highlight (via the `on_select` wired in `render`). Kept separately from
@@ -111,6 +113,7 @@ impl ClusterPicker {
             command_state: cx.new(|cx| CommandState::new(window, cx)),
             attempt: None,
             status_scroll: ScrollHandle::new(),
+            shown_notice: None,
             selected_context,
             focus_handle: cx.focus_handle(),
             tunnels_path,
