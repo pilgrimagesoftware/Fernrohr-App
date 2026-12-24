@@ -45,7 +45,7 @@ impl HelmReleasePanel {
     }
 
     /// The panel's key context, plus the current tab's Copy context while its
-    /// text is revealed, or the sortable lists' while History shows. Every
+    /// text is revealed, or the sortable lists' while a table shows. Every
     /// pairing is in `KEY_CONTEXT_GROUPS`.
     pub(super) fn key_context(&self, cx: &App) -> KeyContext {
         let mut context = KeyContext::default();
@@ -53,7 +53,7 @@ impl HelmReleasePanel {
         if let Some((_, revealed)) = self.offered_copy(cx) {
             context.add(revealed);
         }
-        if self.tab == ReleaseTab::History {
+        if matches!(self.tab, ReleaseTab::History | ReleaseTab::Resources) {
             context.add(crate::ui::list_sort::KEY_CONTEXT);
         }
         context
