@@ -16,6 +16,8 @@ use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext};
 
+mod history;
+
 struct Harness {
     _cluster: FakeCluster,
     helm: FakeHelm,
@@ -72,7 +74,8 @@ impl Harness {
 
     fn rollback_target(&mut self) -> Option<u32> {
         let panel = self.panel.clone();
-        self.vcx.update(|_, cx| panel.read(cx).rollback_target(cx))
+        self.vcx
+            .update(|_, cx| panel.read(cx).rollback_target(cx).ok())
     }
 
     fn refusal(&mut self) -> Option<(String, String)> {

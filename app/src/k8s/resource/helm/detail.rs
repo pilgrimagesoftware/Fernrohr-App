@@ -2,12 +2,14 @@
 //! History and Notes, live from the release watch over its namespace.
 //!
 //! [`panel`] holds its state and data flow, [`fetch`] decodes one revision off
-//! the UI thread, [`render`] draws it, [`commands`] are its tab keys, and
-//! [`restore`] saves and rebuilds it with the window's layout.
+//! the UI thread, [`render`] draws it, [`history`] is its History table,
+//! [`commands`] are its tab keys, and [`restore`] saves and rebuilds it with the
+//! window's layout.
 
 mod actions;
 mod commands;
 mod fetch;
+mod history;
 mod panel;
 mod render;
 mod resources;
@@ -16,7 +18,7 @@ mod reveal;
 mod text_tab;
 
 pub(crate) use commands::{
-    KEY_CONTEXT_GROUPS, PANEL_KEY_CONTEXT as DETAIL_KEY_CONTEXT, register_commands,
+    KEY_CONTEXT as DETAIL_KEY_CONTEXT, KEY_CONTEXT_GROUPS, register_commands,
 };
 pub use panel::HelmReleasePanel;
 #[cfg(test)]

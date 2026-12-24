@@ -363,20 +363,22 @@ Pods, Deployments, StatefulSets, DaemonSets and Services, in their lists and det
 
 | Command | Default binding | Context | Menu | ID |
 | --- | --- | --- | --- | --- |
-| Helm Release: Overview | <kbd>1</kbd> | `HelmReleasePanel` | — | `helm_release.overview` |
-| Helm Release: History | <kbd>2</kbd> | `HelmReleasePanel` | — | `helm_release.history` |
-| Helm Release: Values | <kbd>3</kbd> | `HelmReleasePanel` | — | `helm_release.values` |
-| Helm Release: Manifest | <kbd>4</kbd> | `HelmReleasePanel` | — | `helm_release.manifest` |
-| Helm Release: Notes | <kbd>5</kbd> | `HelmReleasePanel` | — | `helm_release.notes` |
-| Helm Release: Reveal or Hide | <kbd>R</kbd> | `HelmReleasePanel` | — | `helm_release.reveal` |
-| Helm Release: View Revision's Values | <kbd>V</kbd> | `HelmReleasePanel` | — | `helm_release.view_values` |
-| Helm Release: View Revision's Manifest | <kbd>M</kbd> | `HelmReleasePanel` | — | `helm_release.view_manifest` |
+| Helm Release: Overview | <kbd>1</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.overview` |
+| Helm Release: History | <kbd>2</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.history` |
+| Helm Release: Values | <kbd>3</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.values` |
+| Helm Release: Manifest | <kbd>4</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.manifest` |
+| Helm Release: Notes | <kbd>5</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.notes` |
+| Helm Release: Reveal or Hide | <kbd>R</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.reveal` |
+| Helm Release: View Revision's Values | <kbd>V</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.view_values` |
+| Helm Release: View Revision's Manifest | <kbd>M</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.view_manifest` |
 | Helm Release: Copy Values | <kbd>C</kbd> | `HelmValuesRevealed` | — | `helm_release.copy_values` |
 | Helm Release: Copy Manifest | <kbd>C</kbd> | `HelmManifestRevealed` | — | `helm_release.copy_manifest` |
-| Helm Release: Resources | <kbd>6</kbd> | `HelmReleasePanel` | — | `helm_release.resources` |
-| Helm Release: Open Selected Resource | <kbd>↵</kbd> | `HelmReleasePanel` | — | `helm_release.open_resource` |
-| Helm Release: Roll Back… | <kbd>⌃R</kbd> | `HelmReleasePanel` | — | `helm_release.rollback` |
-| Helm Release: Uninstall… | <kbd>⌃D</kbd> | `HelmReleasePanel` | — | `helm_release.uninstall` |
+| Helm Release: Resources | <kbd>6</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.resources` |
+| Helm Release: Open Selected Resource | <kbd>↵</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.open_resource` |
+| Helm Release: Search History | <kbd>/</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.search_history` |
+| Helm Release: Fit Columns to Contents | <kbd>=</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.fit_columns` |
+| Helm Release: Roll Back… | <kbd>⌃R</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.rollback` |
+| Helm Release: Uninstall… | <kbd>⌃D</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.uninstall` |
 
 ### Saved layouts picker
 

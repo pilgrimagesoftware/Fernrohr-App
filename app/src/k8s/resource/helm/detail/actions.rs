@@ -3,7 +3,7 @@
 //! current revision when that is what's selected - and which revision's
 //! manifest Uninstall counts. Confirming and running are `helm::actions`'.
 
-use super::commands::PANEL_KEY_CONTEXT;
+use super::commands::{PANEL_KEY_CONTEXT, ViewManifest, ViewValues};
 use super::panel::HelmReleasePanel;
 use crate::helm_cli;
 use crate::k8s::resource::helm::actions::{
@@ -17,6 +17,9 @@ pub(crate) const ROLLBACK_BUTTON: &str = "helm-release-rollback";
 pub(crate) const UNINSTALL_BUTTON: &str = "helm-release-uninstall";
 /// Why Rollback can't run on a release with a single revision.
 const NO_EARLIER_REVISION: &str = "There's no earlier revision to roll back to.";
+/// Why nothing can act on the selected revision while the filter hides it.
+const SELECTION_HIDDEN: &str =
+    "The selected revision is hidden by History's search. Select another or clear the search.";
 
 impl ActionHost for HelmReleasePanel {
     fn action_state(&mut self) -> &mut ActionState {
@@ -41,8 +44,9 @@ impl HelmReleasePanel {
             .map(|why| why.to_string())
     }
 
-    /// Tells the palette when Rollback or Uninstall can't run from this panel,
-    /// and why (#406), with the reasons their handlers would refuse with.
+    /// Tells the palette when Rollback, Uninstall, or viewing a revision can't
+    /// run from this panel, and why (#406), with the reasons their handlers
+    /// would refuse with.
     pub(super) fn register_unavailable_reasons(&self, cx: &mut Context<Self>) {
         let panel = cx.weak_entity();
         crate::command::unavailable::register(
@@ -50,6 +54,13 @@ impl HelmReleasePanel {
             move |action, cx| {
                 let action = action.as_any();
                 let rollback = action.is::<RollbackRelease>();
+                if action.is::<ViewValues>() || action.is::<ViewManifest>() {
+                    let panel = panel.upgrade()?;
+                    let panel = panel.read(cx);
+                    let hidden = panel.selected_revision(cx).is_some()
+                        && panel.shown_selection(cx).is_none();
+                    return hidden.then(|| SELECTION_HIDDEN.into());
+                }
                 if !rollback && !action.is::<UninstallRelease>() {
                     return None;
                 }
@@ -58,21 +69,28 @@ impl HelmReleasePanel {
                 if let Some(why) = panel.actions_unavailable(cx) {
                     return Some(why.into());
                 }
-                (rollback && panel.rollback_target(cx).is_none())
-                    .then(|| NO_EARLIER_REVISION.into())
+                if !rollback {
+                    return None;
+                }
+                panel.rollback_target(cx).err().map(Into::into)
             },
             cx,
         );
     }
 
     /// Where Rollback would go: History's selection, unless that is the
-    /// current revision, in which case the one before it.
-    pub(crate) fn rollback_target(&self, cx: &App) -> Option<u32> {
+    /// current revision, in which case the one before it. Never a selection
+    /// History's filter hides: `Err` says why there is no target.
+    pub(crate) fn rollback_target(&self, cx: &App) -> Result<u32, &'static str> {
         let history = self.history(cx);
-        let current = history.first()?.version;
-        match self.selected_revision(cx) {
-            Some(selected) if selected != current => Some(selected),
-            _ => history.get(1).map(|revision| revision.version),
+        let [current, earlier @ ..] = history.as_slice() else {
+            return Err(NO_EARLIER_REVISION);
+        };
+        let previous = earlier.first().ok_or(NO_EARLIER_REVISION)?;
+        match self.shown_selection(cx) {
+            None => Err(SELECTION_HIDDEN),
+            Some(selected) if selected != current.version => Ok(selected),
+            Some(_) => Ok(previous.version),
         }
     }
 
@@ -89,9 +107,14 @@ impl HelmReleasePanel {
     /// [`Self::rollback_target`].
     pub(super) fn rollback(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let what = format!("Roll back {}", self.key.name);
-        let current = self.history(cx).first().map(|revision| revision.version);
-        let (Some(current), Some(target)) = (current, self.rollback_target(cx)) else {
-            actions::refuse(self, &what, NO_EARLIER_REVISION.into(), cx);
+        let target = match self.rollback_target(cx) {
+            Ok(target) => target,
+            Err(why) => {
+                actions::refuse(self, &what, why.into(), cx);
+                return;
+            }
+        };
+        let Some(current) = self.history(cx).first().map(|revision| revision.version) else {
             return;
         };
         let rollback = Rollback {

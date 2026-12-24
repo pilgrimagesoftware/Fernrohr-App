@@ -98,9 +98,6 @@ impl ListSearch {
     }
 
     /// Whether the box holds focus - always `false` if it was never built.
-    /// Test-only: production code never needs to ask, only tests proving the
-    /// keyboard route actually moved focus.
-    #[cfg(test)]
     pub(crate) fn is_focused(&self, window: &Window, cx: &App) -> bool {
         self.input
             .as_ref()

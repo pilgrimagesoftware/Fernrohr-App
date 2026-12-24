@@ -21,6 +21,8 @@ pub(crate) use commands::{KEY_CONTEXT as LIST_KEY_CONTEXT, OpenHelmRelease, regi
 pub use panel::HelmReleasesPanel;
 pub(crate) use render::KEY_CONTEXT_GROUP;
 pub use restore::register_restore;
+pub(super) use row::Chart;
+pub(super) use table::status_icon;
 
 #[cfg(test)]
 mod tests;
