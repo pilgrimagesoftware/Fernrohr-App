@@ -71,7 +71,7 @@ getrandom = "=0.4.4"
 # Namespace set ids (`config::namespaces::SetId`, App#559): random v4 ids, so
 # no counter to overflow or reuse. Already in the build through accesskit and
 # rmcp with these features; pinned to that same version.
-uuid = { version = "=1.26.1", features = ["v4", "serde"] }
+uuid = { version = "=1.29.3", features = ["v4", "serde"] }
 # The MCP tools' input schemas, derived from their typed inputs
 # (`mcp::tools::ToolSpec::for_input`). Already in the build through gpui-base
 # and rmcp, with its derive; pinned to that same version.
