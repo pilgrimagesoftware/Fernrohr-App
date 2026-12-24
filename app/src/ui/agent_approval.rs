@@ -12,11 +12,15 @@ use crate::mcp::approval::{Answer, ApprovalRequest, Asking, ConnectClient};
 use crate::ui::confirm_dialog::{self, Confirmation, Detail, Severity};
 use crate::ui::confirm_text::ConfirmText;
 use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::dialog::DialogId;
 use gpui_kit::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::oneshot;
+
+mod trace;
+pub(crate) use trace::press_log;
 
 /// The dialog's buttons are `agent-approval-cancel`, `-confirm` and, for a
 /// connection whose client is known, `-alternate`.
@@ -56,6 +60,7 @@ const CLIENT_LIFETIME: &str = ", with no time limit: it ends when the client exi
 #[derive(Debug)]
 pub(crate) struct Question {
     window: AnyWindowHandle,
+    dialog: DialogId,
     id: u64,
 }
 
@@ -76,7 +81,8 @@ impl Global for OpenQuestion {}
 /// `reply` with the user's choice. With no main window open -
 /// the app running quiet in the menu bar (#236) - one is reopened to ask in,
 /// so an agent can bring the app back, and the question is asked once it is
-/// open. `None` only when even that fails.
+/// open. `None` when even that fails, or when the call asking has gone away
+/// (`reply`'s other end is dropped): then nothing is asked.
 ///
 /// Raises a desktop notification for it (`desktop-notifications`) when the
 /// user was in another application - sampled first, before anything reopens
@@ -86,11 +92,18 @@ pub(crate) fn open(
     reply: oneshot::Sender<Answer>,
     cx: &mut App,
 ) -> Task<Option<Question>> {
+    if reply.is_closed() {
+        return Task::ready(None);
+    }
     let was_active = crate::notify::app_is_active(cx);
     let ensured = crate::util::shell::ensure_main_window(cx);
     cx.spawn(async move |cx| {
         ensured.await;
         cx.update(|cx| {
+            // The call may have gone while the window opened.
+            if reply.is_closed() {
+                return None;
+            }
             let window = asking_window(cx)?;
             let prompt = notification(&request, window);
             let question = open_in(window, request, reply, cx)?;
@@ -147,12 +160,16 @@ fn open_in(
 ) -> Option<Question> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let shown = window
+        .update(cx, |_, window, cx| trace::opened(id, window, cx))
+        .ok()?;
     let reply = Rc::new(RefCell::new(Some(reply)));
     let answer = move |choice: Answer, cx: &mut App| {
         if let Some(reply) = reply.borrow_mut().take() {
-            // Intentionally ignored: `send` fails only when the caller hung up (it
-            // stopped waiting), and then nobody is left to hear the answer.
-            let _ = reply.send(choice);
+            // `send` fails only when the caller hung up (it stopped waiting),
+            // and then nobody is left to hear the answer.
+            let heard = reply.send(choice).is_ok();
+            shown.answered(choice, heard);
         }
         if cx
             .try_global::<OpenQuestion>()
@@ -164,7 +181,7 @@ fn open_in(
     let (allow, allow_for_client, deny) = (answer.clone(), answer.clone(), answer);
     let offers_client = request.offers_client_scope();
     let details = details(&request);
-    window
+    let dialog = window
         .update(cx, move |_, window, cx| {
             let confirmation = confirmation(&request, &confirm_dialog::alternate_key_text(window));
             window.activate_window();
@@ -182,11 +199,11 @@ fn open_in(
                 }),
                 on_cancel: Rc::new(move |_: &mut Window, cx: &mut App| deny(Answer::Deny, cx)),
             };
-            confirm_dialog::open_armed(confirmation, details, answers, window, cx);
+            confirm_dialog::open_armed(confirmation, details, answers, window, cx)
         })
         .ok()?;
     cx.set_global(OpenQuestion(Some(id)));
-    Some(Question { window, id })
+    Some(Question { window, dialog, id })
 }
 
 /// Closes `question`'s dialog if it is still the one open, unanswered, and
@@ -200,13 +217,11 @@ pub(crate) fn withdraw(question: Question, cx: &mut App) {
         return;
     }
     cx.set_global(OpenQuestion(None));
-    // Closes the window's active dialog, not this one by handle: gpui-kit offers no
-    // per-dialog close. That is safe only because the `OpenQuestion` check above
-    // proves this question is the one open, and it is cleared first.
+    trace::withdrawn(question.id, cx);
+    // By its own id: the user may have opened another dialog over it, which
+    // stays. The update fails only when the window has closed, dialog and all.
     let _ = question.window.update(cx, |_, window, cx| {
-        if window.has_active_dialog(cx) {
-            window.close_dialog(cx);
-        }
+        window.close_dialog_by_id(question.dialog, cx);
     });
 }
 

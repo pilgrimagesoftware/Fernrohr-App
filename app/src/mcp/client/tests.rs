@@ -97,37 +97,11 @@ async fn an_app_restart_gets_a_new_session_not_the_old_one() {
     assert_ne!(after, before, "a fresh session, never the old one");
 }
 
-/// Every log line written in this test binary, captured once the first test
-/// asks for it. Lines from other tests mix in; the assertion below only
-/// looks for one secret, so that's harmless.
-fn captured_logs() -> &'static parking_lot::Mutex<Vec<String>> {
-    struct Capture;
-    static LINES: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
-    impl log::Log for Capture {
-        fn enabled(&self, _: &log::Metadata) -> bool {
-            true
-        }
-        fn log(&self, record: &log::Record) {
-            LINES
-                .lock()
-                .push(format!("{} {}", record.target(), record.args()));
-        }
-        fn flush(&self) {}
-    }
-    static INSTALL: std::sync::Once = std::sync::Once::new();
-    INSTALL.call_once(|| {
-        if log::set_logger(&Capture).is_ok() {
-            log::set_max_level(log::LevelFilter::Trace);
-        }
-    });
-    &LINES
-}
-
 /// `agent-mcp` "Identifier stays out of logs": a session opens, makes a
 /// request and ends with every level logged, and no line holds its id.
 #[tokio::test]
 async fn a_sessions_identifier_never_reaches_the_log() {
-    let lines = captured_logs();
+    let lines = crate::util::test_log::captured_logs();
     let paths = temp_endpoint_paths();
     let app = TestServer::start(paths.clone(), echo_tool_registry());
     let client = AppClient::new(paths);
