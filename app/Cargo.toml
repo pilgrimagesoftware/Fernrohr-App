@@ -103,7 +103,7 @@ rustix = { version = "=1.1.6", features = ["process"] }
 # `proc_pidinfo`, for the parent and start time of the process that launched an
 # MCP adapter (`util::process_facts`, App#490). Already in the build through
 # tokio, rustix and others; pinned to that version.
-libc = "=0.2.191"
+libc = "=0.2.192"
 objc2 = "=0.6.5"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSBundle", "NSObject", "NSString"] }
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSColor", "NSColorSpace", "objc2-core-foundation", "NSButton", "NSControl", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView"] }
