@@ -8,10 +8,12 @@ use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::cluster::discovery_registry::DiscoveryRegistry;
 use crate::k8s::cluster::session::ClusterRegistry;
 use crate::k8s::object_ref::ObjectRef;
+use crate::k8s::resource::delete_flow::refusal::Refusal;
 use crate::k8s::resource::helm::ReleaseKey;
 use crate::k8s::resource::helm::detail::resources::view::UNREADABLE_NOTE;
 use crate::k8s::resource::helm::detail::resources::{Presence, ResourceColumn};
 use crate::k8s::resource::helm::detail::{HelmReleasePanel, ReleaseTab};
+use crate::k8s::resource::resource_actions::ActionFailure;
 use crate::k8s::test_cluster::FakeCluster;
 use crate::keymap::{self, KeymapConfig};
 use crate::ui::link::FollowReference;
@@ -190,12 +192,12 @@ impl Harness {
     }
 
     fn refusal(&mut self) -> Option<String> {
-        self.read(|panel, _| panel.open_refusal.map(str::to_string))
+        self.read(|panel, _| panel.refused_why().map(str::to_string))
     }
 
     /// Whether the panel shows why Enter opened nothing.
     fn shows_a_refusal(&mut self) -> bool {
-        self.vcx.debug_bounds("helm-release-open-refusal").is_some()
+        self.vcx.debug_bounds("helm-release-refused").is_some()
     }
 
     fn click(&mut self, selector: &'static str) {
@@ -427,9 +429,14 @@ async fn selecting_an_object_clears_why_enter_opened_nothing(cx: &mut TestAppCon
 async fn enter_never_hides_a_failed_action(cx: &mut TestAppContext) {
     let mut h = open(cx);
     let panel = h.panel.clone();
-    panel.update(&mut h.vcx, |panel, cx| {
-        let failure = "helm exited with status 1".to_string();
-        crate::k8s::resource::helm::actions::refuse(panel, "Roll back web", failure, cx);
+    panel.update(&mut h.vcx, |panel, _| {
+        panel.actions.refusal = Some(Refusal {
+            action: "Roll back web".into(),
+            failure: ActionFailure {
+                message: "helm exited with status 1".into(),
+                detail: String::new(),
+            },
+        });
     });
     let failed = |h: &mut Harness| {
         h.read(|panel, _| {
@@ -444,7 +451,7 @@ async fn enter_never_hides_a_failed_action(cx: &mut TestAppContext) {
     assert_eq!(failed(&mut h).as_deref(), Some("Roll back web"));
 }
 
-/// An object of a kind the cluster doesn't serve has no panel: Enter and the
+/// An object of a kind Fernrohr didn't find in the cluster has no panel: Enter and the
 /// palette say so.
 #[gpui_kit::test]
 async fn an_unserved_kind_says_why_it_cant_be_opened(cx: &mut TestAppContext) {
@@ -463,5 +470,7 @@ async fn an_unserved_kind_says_why_it_cant_be_opened(cx: &mut TestAppContext) {
         let open = crate::k8s::resource::helm::detail::commands::OpenResource;
         crate::command::unavailable::reason(&open, window, cx)
     });
-    assert!(palette.is_some_and(|why| why.contains("kind")));
+    let palette = palette.expect("the palette says why").to_string();
+    // One API group failing discovery looks the same as a kind not served.
+    assert!(palette.contains("didn't find"), "{palette}");
 }

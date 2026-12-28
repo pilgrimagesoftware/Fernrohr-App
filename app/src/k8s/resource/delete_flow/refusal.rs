@@ -35,6 +35,44 @@ pub(crate) fn render(
     cx: &App,
 ) -> AnyElement {
     let Refusal { action, failure } = refusal;
+    banner(
+        format!("{action} failed: {}", failure.message),
+        failure.detail,
+        id,
+        dismiss_id,
+        on_dismiss,
+        cx,
+    )
+}
+
+/// The same banner for something that was never attempted, so it doesn't say
+/// anything failed: "Can't roll back web: ...". `what` reads after "Can't".
+pub(crate) fn render_reason(
+    what: &str,
+    why: &str,
+    id: &'static str,
+    dismiss_id: &'static str,
+    on_dismiss: impl Fn(&mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    banner(
+        format!("Can't {what}: {why}"),
+        String::new(),
+        id,
+        dismiss_id,
+        on_dismiss,
+        cx,
+    )
+}
+
+fn banner(
+    headline: String,
+    detail: String,
+    id: &'static str,
+    dismiss_id: &'static str,
+    on_dismiss: impl Fn(&mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
     let space = crate::ui::space::spacing(cx);
     let bad = crate::ui::style::status(crate::ui::style::Tone::Bad, cx);
     div()
@@ -55,16 +93,12 @@ pub(crate) fn render(
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .child(
-                    div()
-                        .text_color(bad)
-                        .child(format!("{action} failed: {}", failure.message)),
-                )
+                .child(div().text_color(bad).child(headline))
                 .child(
                     div()
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
-                        .child(failure.detail),
+                        .child(detail),
                 ),
         )
         .child(

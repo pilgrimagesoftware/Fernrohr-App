@@ -5,6 +5,7 @@
 
 use super::commands::{OpenResource, PANEL_KEY_CONTEXT, ViewManifest, ViewValues};
 use super::panel::{HelmReleasePanel, ReleaseTab};
+use super::refused::Attempt;
 use crate::helm_cli;
 use crate::k8s::resource::helm::actions::{
     self, ActionHost, ActionState, RevisionLine, Rollback, RollbackRelease, UninstallRelease,
@@ -17,13 +18,16 @@ pub(crate) const ROLLBACK_BUTTON: &str = "helm-release-rollback";
 pub(crate) const UNINSTALL_BUTTON: &str = "helm-release-uninstall";
 /// Why Rollback can't run on a release with a single revision.
 const NO_EARLIER_REVISION: &str = "There's no earlier revision to roll back to.";
-/// Why nothing can act on the selected revision while the filter hides it.
-const SELECTION_HIDDEN: &str =
-    "The selected revision is hidden by History's search. Select another or clear the search.";
 
 impl ActionHost for HelmReleasePanel {
     fn action_state(&mut self) -> &mut ActionState {
         &mut self.actions
+    }
+
+    fn actions_unavailable(&self, cx: &App) -> Option<String> {
+        helm_cli::availability(&self.scope.context_name, cx)
+            .err()
+            .map(|why| why.to_string())
     }
 }
 
@@ -37,13 +41,6 @@ impl HelmReleasePanel {
         }
     }
 
-    /// Why Rollback and Uninstall can't run now, if they can't.
-    pub(super) fn actions_unavailable(&self, cx: &App) -> Option<String> {
-        helm_cli::availability(&self.scope.context_name, cx)
-            .err()
-            .map(|why| why.to_string())
-    }
-
     /// Tells the palette when Rollback, Uninstall, viewing a revision, or
     /// opening an object can't run from this panel, and why (#406), with the
     /// reasons their handlers would refuse with.
@@ -54,12 +51,17 @@ impl HelmReleasePanel {
             move |action, cx| {
                 let action = action.as_any();
                 let rollback = action.is::<RollbackRelease>();
-                if action.is::<ViewValues>() || action.is::<ViewManifest>() {
+                let view = if action.is::<ViewValues>() {
+                    Some(ReleaseTab::Values)
+                } else if action.is::<ViewManifest>() {
+                    Some(ReleaseTab::Manifest)
+                } else {
+                    None
+                };
+                if let Some(tab) = view {
                     let panel = panel.upgrade()?;
-                    let panel = panel.read(cx);
-                    let hidden = panel.selected_revision(cx).is_some()
-                        && panel.shown_selection(cx).is_none();
-                    return hidden.then(|| SELECTION_HIDDEN.into());
+                    let why = panel.read(cx).why_not(Attempt::View(tab), cx);
+                    return why.map(Into::into);
                 }
                 if action.is::<OpenResource>() {
                     let panel = panel.upgrade()?;
@@ -67,7 +69,7 @@ impl HelmReleasePanel {
                     if panel.tab != ReleaseTab::Resources {
                         return None;
                     }
-                    return panel.resource_to_open(cx).err().map(Into::into);
+                    return panel.why_not(Attempt::OpenResource, cx).map(Into::into);
                 }
                 if !rollback && !action.is::<UninstallRelease>() {
                     return None;
@@ -80,7 +82,7 @@ impl HelmReleasePanel {
                 if !rollback {
                     return None;
                 }
-                panel.rollback_target(cx).err().map(Into::into)
+                panel.why_not(Attempt::Rollback, cx).map(Into::into)
             },
             cx,
         );
@@ -95,11 +97,12 @@ impl HelmReleasePanel {
             return Err(NO_EARLIER_REVISION);
         };
         let previous = earlier.first().ok_or(NO_EARLIER_REVISION)?;
-        match self.shown_selection(cx) {
-            None => Err(SELECTION_HIDDEN),
-            Some(selected) if selected != current.version => Ok(selected),
-            Some(_) => Ok(previous.version),
-        }
+        let selected = self.revision_to_act_on(cx)?;
+        Ok(if selected == current.version {
+            previous.version
+        } else {
+            selected
+        })
     }
 
     fn revision_line(&self, version: u32) -> RevisionLine {
@@ -114,11 +117,14 @@ impl HelmReleasePanel {
     /// Rollback's command, key and button: confirms rolling back to
     /// [`Self::rollback_target`].
     pub(super) fn rollback(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let what = format!("Roll back {}", self.key.name);
+        // Before the target, as the palette does: without `helm` no revision helps.
+        if !actions::ready(self, &format!("roll back {}", self.key.name), cx) {
+            return;
+        }
         let target = match self.rollback_target(cx) {
             Ok(target) => target,
             Err(why) => {
-                actions::refuse(self, &what, why.into(), cx);
+                self.refuse(Attempt::Rollback, why, cx);
                 return;
             }
         };

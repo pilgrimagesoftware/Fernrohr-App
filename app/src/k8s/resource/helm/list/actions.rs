@@ -13,16 +13,15 @@ impl ActionHost for HelmReleasesPanel {
     fn action_state(&mut self) -> &mut ActionState {
         &mut self.actions
     }
-}
 
-impl HelmReleasesPanel {
-    /// Why Uninstall can't run now, if it can't.
-    pub(super) fn actions_unavailable(&self, cx: &App) -> Option<String> {
+    fn actions_unavailable(&self, cx: &App) -> Option<String> {
         helm_cli::availability(&self.scope.context_name, cx)
             .err()
             .map(|why| why.to_string())
     }
+}
 
+impl HelmReleasesPanel {
     /// Tells the palette when Uninstall can't run from the list, and why
     /// (#406): `helm` or the connection isn't usable, or no release is selected.
     pub(super) fn register_unavailable_reasons(&self, cx: &mut Context<Self>) {

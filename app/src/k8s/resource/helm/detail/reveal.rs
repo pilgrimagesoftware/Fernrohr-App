@@ -1,9 +1,11 @@
 //! Revealing a revision's values or manifest (helm-releases D6): fetched only
 //! when the user asks, for the one tab and revision on screen, kept as a
 //! [`SecretValue`], and dropped on hide, on a tab or revision change, when the
-//! connection goes, and with the panel. A manifest is redacted before it is kept.
+//! revision's Secret changes or goes, when the connection goes, and with the
+//! panel. A manifest is redacted before it is kept.
 
 use super::panel::{HelmReleasePanel, ReleaseTab};
+use super::refused::Attempt;
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::resource::helm::decode_release;
 use crate::k8s::resource::helm::manifest::redacted_manifest;
@@ -17,6 +19,9 @@ use kube::Api;
 pub(crate) struct Revealed {
     pub(crate) tab: ReleaseTab,
     pub(crate) version: u32,
+    /// The revision Secret's, when it was asked for: a reinstalled release
+    /// numbers its revisions from 1 again.
+    pub(crate) resource_version: String,
     pub(crate) state: RevealState,
 }
 
@@ -35,8 +40,26 @@ impl HelmReleasePanel {
                 tab: shown,
                 version: of,
                 state: RevealState::Shown(text),
+                ..
             }) if *shown == tab && *of == version => text.expose(),
             _ => None,
+        }
+    }
+
+    /// Drops the revealed text unless its revision is still the selected one
+    /// and its Secret the one it was read from. Called on every change to the
+    /// release's Secrets.
+    pub(super) fn drop_outdated_reveal(&mut self, cx: &App) {
+        let Some(revealed) = &self.revealed else {
+            return;
+        };
+        let current = self.selected_revision(cx) == Some(revealed.version)
+            && self.history(cx).iter().any(|revision| {
+                revision.version == revealed.version
+                    && revision.resource_version == revealed.resource_version
+            });
+        if !current {
+            self.revealed = None;
         }
     }
 
@@ -65,9 +88,11 @@ impl HelmReleasePanel {
         };
         let (client, namespace, tab) = (client.clone(), self.key.namespace.clone(), self.tab);
         let release_name = self.key.name.clone();
+        let resource_version = revision.resource_version.clone();
         self.revealed = Some(Revealed {
             tab,
             version,
+            resource_version: revision.resource_version.clone(),
             state: RevealState::Loading,
         });
         let rx = crate::runtime::spawn_stream(cx, 1, move |tx| async move {
@@ -94,6 +119,7 @@ impl HelmReleasePanel {
                     if let Some(revealed) = &mut this.revealed
                         && revealed.tab == tab
                         && revealed.version == version
+                        && revealed.resource_version == resource_version
                     {
                         revealed.state = match text {
                             Ok(text) => RevealState::Shown(text),
@@ -109,9 +135,15 @@ impl HelmReleasePanel {
         cx.notify();
     }
 
-    /// From History: switches to `tab` on the selected revision. Nothing, while
-    /// the filter hides that revision: no row is highlighted then.
+    /// From History: shows the selected revision's values or manifest. While
+    /// the filter hides that revision, says so instead: no row is highlighted
+    /// then.
     pub(super) fn view(&mut self, tab: ReleaseTab, cx: &mut Context<Self>) {
+        let attempt = Attempt::View(tab);
+        if let Some(why) = self.why_not(attempt, cx) {
+            self.refuse(attempt, why, cx);
+            return;
+        }
         let Some(version) = self.shown_selection(cx) else {
             return;
         };

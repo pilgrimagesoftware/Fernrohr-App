@@ -5,10 +5,9 @@
 use super::columns::{LinkScope, ObjectRow, ResourceColumn};
 use super::{Listed, Resources};
 use crate::k8s::object_ref::ObjectRef;
-use crate::k8s::resource::delete_flow::refusal::{self, Refusal};
 use crate::k8s::resource::helm::detail::panel::{HelmReleasePanel, ReleaseTab};
+use crate::k8s::resource::helm::detail::refused::Attempt;
 use crate::k8s::resource::helm::detail::tab_table::{PanelTable, TabTable};
-use crate::k8s::resource::resource_actions::ActionFailure;
 use crate::ui::link::FollowReference;
 use crate::ui::nav::OpenMode;
 use crate::ui::style::{self, Tone};
@@ -25,12 +24,9 @@ const NOT_LISTED: &str = "The release's objects aren't listed.";
 const NOTHING_SELECTED: &str = "No object is selected.";
 const SELECTION_HIDDEN: &str =
     "The selected object is hidden by the search. Select another or clear the search.";
-const NO_VIEWER: &str = "The cluster doesn't serve the selected object's kind.";
-/// The banner that says so, and its Dismiss button.
-const OPEN_REFUSAL: &str = "helm-release-open-refusal";
-const OPEN_REFUSAL_DISMISS: &str = "helm-release-open-dismiss";
-/// What Enter does, as the banner names it.
-const OPEN: &str = "Open the selected object";
+/// Not that the cluster doesn't serve it: discovery also leaves out an API
+/// group it couldn't read.
+const NO_VIEWER: &str = "Fernrohr didn't find the selected object's kind in this cluster.";
 
 impl PanelTable for ResourceColumn {
     const TAB: ReleaseTab = ReleaseTab::Resources;
@@ -105,39 +101,6 @@ impl HelmReleasePanel {
         }
     }
 
-    /// Why Enter opened nothing, for as long as that still holds: gone once
-    /// an object it can open is highlighted, or the tab is left.
-    pub(in crate::k8s::resource::helm::detail) fn open_refusal_banner(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let why = self.open_refusal?;
-        if self.tab != ReleaseTab::Resources || self.resource_to_open(cx) != Err(why) {
-            self.open_refusal = None;
-            return None;
-        }
-        let refusal = Refusal {
-            action: OPEN.to_string(),
-            failure: ActionFailure {
-                message: why.to_string(),
-                detail: String::new(),
-            },
-        };
-        let panel = cx.weak_entity();
-        Some(refusal::render(
-            refusal,
-            OPEN_REFUSAL,
-            OPEN_REFUSAL_DISMISS,
-            move |cx| {
-                let _ = panel.update(cx, |this, cx| {
-                    this.open_refusal = None;
-                    cx.notify();
-                });
-            },
-            cx,
-        ))
-    }
-
     /// Follows the selected object to its panel - a `resource-links`
     /// reference, so a missing one opens the not-found panel - or says why it
     /// can't.
@@ -149,8 +112,7 @@ impl HelmReleasePanel {
         let target = match self.resource_to_open(cx) {
             Ok(target) => target,
             Err(why) => {
-                self.open_refusal = Some(why);
-                cx.notify();
+                self.refuse(Attempt::OpenResource, why, cx);
                 return;
             }
         };

@@ -160,6 +160,7 @@ impl HelmReleasePanel {
                 tab: shown,
                 version: of,
                 state,
+                ..
             }) if *shown == tab && *of == version => match state {
                 RevealState::Loading => div().child("\u{2026}").into_any_element(),
                 RevealState::Failed(reason) => div()

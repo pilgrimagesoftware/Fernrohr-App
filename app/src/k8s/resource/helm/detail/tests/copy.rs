@@ -171,3 +171,66 @@ async fn a_lost_connection_drops_the_revealed_text(cx: &mut TestAppContext) {
         reveal(&mut h);
     }
 }
+
+fn delete(h: &Harness, version: u32) {
+    let name = format!("sh.helm.release.v1.web.v{version}");
+    h.cluster.delete("/api/v1", "secrets", "shop", &name);
+}
+
+/// Uninstalled and installed again with other values, the release is at
+/// revision 1 both times: what was revealed of the old one isn't the new one's.
+#[gpui_kit::test]
+async fn a_reinstall_drops_the_revealed_text(cx: &mut TestAppContext) {
+    let mut h = on_tab(cx, "3");
+    put(&h.cluster, 1, "deployed");
+    delete(&h, 2);
+    delete(&h, 3);
+    h.wait_for("listed only revision 1", |panel, cx| {
+        panel.history(cx).len() == 1 && panel.selected_revision(cx) == Some(1)
+    });
+    reveal(&mut h);
+    delete(&h, 1);
+    h.wait_for("saw it uninstalled", |panel, cx| panel.gone(cx));
+    assert!(h.read(|panel, _| panel.revealed.is_none()), "forgotten");
+
+    // Revision 1 again, with revision 7's values.
+    let mut new = revision("web", 7, "deployed");
+    new["metadata"]["name"] = json!("sh.helm.release.v1.web.v1");
+    new["metadata"]["labels"]["version"] = json!("1");
+    h.cluster.apply("/api/v1", "secrets", new);
+    h.wait_for("saw it reinstalled", |panel, cx| {
+        panel.selected_revision(cx) == Some(1)
+    });
+    draw(&mut h);
+    assert!(shows(&mut h, "helm-release-hidden"));
+    h.vcx.simulate_keystrokes("c");
+    assert_eq!(clipboard(&mut h), UNTOUCHED);
+    reveal(&mut h);
+    h.vcx.simulate_keystrokes("c");
+    assert!(clipboard(&mut h).contains("replicaCount: 7"));
+}
+
+/// A Secret replaced under its revision, with no gap the panel sees.
+#[gpui_kit::test]
+async fn a_replaced_revision_drops_the_revealed_text(cx: &mut TestAppContext) {
+    let mut h = on_tab(cx, "3");
+    reveal(&mut h);
+    let mut new = revision("web", 7, "deployed");
+    new["metadata"]["name"] = json!("sh.helm.release.v1.web.v3");
+    new["metadata"]["labels"]["version"] = json!("3");
+    h.cluster.apply("/api/v1", "secrets", new);
+    h.wait_for("dropped the text", |panel, _| panel.revealed.is_none());
+}
+
+/// An upgrade moves the panel to the new revision: the old one's text goes.
+#[gpui_kit::test]
+async fn an_upgrade_drops_the_revealed_text(cx: &mut TestAppContext) {
+    let mut h = on_tab(cx, "3");
+    reveal(&mut h);
+    put(&h.cluster, 3, "superseded");
+    put(&h.cluster, 4, "deployed");
+    h.wait_for("followed the upgrade", |panel, cx| {
+        panel.selected_revision(cx) == Some(4)
+    });
+    assert!(h.read(|panel, _| panel.revealed.is_none()), "forgotten");
+}

@@ -24,6 +24,8 @@ pub(crate) const BANNER: BannerIds = BannerIds {
     running: "helm-releases-action-running",
     refusal: "helm-releases-action-refusal",
     dismiss: "helm-releases-action-dismiss",
+    unavailable: "helm-releases-action-unavailable",
+    unavailable_dismiss: "helm-releases-action-unavailable-dismiss",
 };
 
 /// The hint row's id, which keeps whether it is collapsed.
@@ -327,14 +329,16 @@ impl Render for HelmReleasesPanel {
                 .border_color(cx.theme().border)
                 .child(bar)
         });
-        let banner =
-            actions::status_banner(&self.actions, cx.weak_entity(), &BANNER, cx).map(|banner| {
-                let space = crate::ui::space::spacing(cx);
-                div()
-                    .px(space.panel_inset)
-                    .pt(space.control_gap)
-                    .child(banner)
-            });
+        let banners = [
+            actions::status_banner(&self.actions, cx.weak_entity(), &BANNER, cx),
+            actions::unavailable_banner(self, &BANNER, cx),
+        ];
+        let banners = banners.into_iter().flatten().map(|banner| {
+            div()
+                .px(space.panel_inset)
+                .pt(space.control_gap)
+                .child(banner)
+        });
         let mut key_context = KeyContext::default();
         key_context.add(PANEL_KEY_CONTEXT);
         key_context.add(crate::ui::list_sort::KEY_CONTEXT);
@@ -366,7 +370,7 @@ impl Render for HelmReleasesPanel {
                     .flex()
                     .flex_col()
                     .children(header)
-                    .children(banner)
+                    .children(banners)
                     .child(div().flex_1().min_h_0().child(content)),
             )
             .focus_trap("helm-releases-panel-tab-trap", &self.focus_handle)

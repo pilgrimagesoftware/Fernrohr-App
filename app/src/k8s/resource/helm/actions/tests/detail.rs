@@ -164,10 +164,12 @@ async fn without_helm_rollback_says_why(cx: &mut TestAppContext) {
     });
     h.press("ctrl-r");
     assert!(!h.dialog_open(), "nothing to confirm");
-    assert_eq!(
-        h.refusal().map(|(message, _)| message),
-        Some("helm isn't on your login shell's PATH.".into())
-    );
+    let panel = h.panel.clone();
+    let asked = h
+        .vcx
+        .update(|_, cx| panel.update(cx, |panel, _| panel.action_state().unavailable.clone()));
+    assert_eq!(asked.as_deref(), Some("roll back web"));
+    assert_eq!(h.refusal(), None, "nothing failed");
     assert_eq!(h.helm.args(), None);
 }
 
