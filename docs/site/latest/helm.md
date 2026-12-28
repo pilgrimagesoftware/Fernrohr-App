@@ -73,7 +73,7 @@ says it no longer exists.
 | Values | <kbd>3</kbd> | The values the release was installed or upgraded with, as `helm get values` prints them. Hidden until you reveal them. |
 | Manifest | <kbd>4</kbd> | The objects the chart rendered, as `helm get manifest` prints them. Hidden until you reveal it. |
 | Notes | <kbd>5</kbd> | The chart's notes, as `helm get notes` prints them. |
-| Resources | <kbd>6</kbd> | Every object the deployed revision's manifest declares: its kind, name and namespace, and whether it's missing from the cluster. |
+| Resources | <kbd>6</kbd> | Every object the deployed revision's manifest declares: its kind, name and namespace, and whether it's missing from the cluster. See [Resources](#resources). |
 
 Click a tab to show it too. Each tab is also in the command palette while the panel has focus.
 
@@ -126,10 +126,24 @@ an upgrade or rollback, and marks one the cluster doesn't have as **missing**. H
 a release's manifest, so they aren't listed. If a document in the manifest can't be read, the
 objects in the others are still listed, and a note says the list may be incomplete.
 
-Move between objects with <kbd>↓</kbd> and <kbd>↑</kbd> and press <kbd>Enter</kbd> (**Helm Release:
-Open Selected Resource**) to open the selected one's panel, or click its name. Opening a missing
-object shows a panel saying it doesn't exist. An object of a kind the cluster doesn't serve is
-listed as plain text and can't be opened.
+| Column | What it shows |
+| --- | --- |
+| Kind | The object's kind. |
+| Name | The object's name, a link to its panel. |
+| Namespace | Its namespace, empty for a cluster-scoped object. |
+| Status | `present`, `missing`, or `not checked` if Fernrohr couldn't tell. |
+
+Move between objects with <kbd>↓</kbd> and <kbd>↑</kbd>, or click one; with none selected,
+<kbd>↓</kbd> selects the first. Press <kbd>Enter</kbd> (**Helm Release: Open Selected Resource**) to
+open the highlighted object's panel, or click its name. Opening a missing object shows a panel
+saying it doesn't exist. An object of a kind the cluster doesn't serve is listed as plain text and
+can't be opened; <kbd>Enter</kbd> says so. The selected object stays highlighted when you sort, and after an upgrade that
+keeps it.
+
+The table sorts, filters and resizes as [History](#history) does, with the same keys. It opens
+sorted by kind. To see only what's missing, for example, press <kbd>/</kbd> and type `missing`. If
+the filter hides the selected object, nothing is highlighted, and <kbd>Enter</kbd> opens nothing
+until you select an object that shows or clear the filter.
 
 ## Roll back or uninstall a release
 
@@ -164,7 +178,8 @@ Without a usable `helm`, or while the context isn't connected, the buttons and t
 are disabled and say why. The palette lists their entries dimmed with the same reason. It also
 dims **Helm Releases: Uninstall Release…** while no release is selected in the list, and
 **Helm Release: Roll Back…** while the release has no earlier revision or History's filter hides
-the selected one.
+the selected one. **Helm Release: Open Selected Resource** is dimmed while the Resources tab has no
+object highlighted, or one of a kind the cluster doesn't serve.
 Pressing either action's key then shows the reason on the panel instead.
 
 ## Access

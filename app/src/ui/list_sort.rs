@@ -164,6 +164,9 @@ pub(crate) const HELM_RELEASES_KEY: &str = "helm-releases";
 /// A Helm release's History table's key, one for every release.
 pub(crate) const HELM_HISTORY_KEY: &str = "helm-history";
 
+/// A Helm release's Resources table's key, one for every release.
+pub(crate) const HELM_RESOURCES_KEY: &str = "helm-resources";
+
 /// A header click on `col_ix`, from the delegate's `perform_sort`.
 pub(crate) fn header_clicked<D: SortableTable + 'static>(
     delegate: &mut D,

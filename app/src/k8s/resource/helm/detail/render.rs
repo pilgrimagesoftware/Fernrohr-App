@@ -3,13 +3,15 @@
 //! drawn by their own modules.
 
 use super::commands::{
-    FocusHistorySearch, HISTORY_KEY, HISTORY_SEARCH_KEY, MANIFEST_KEY, NOTES_KEY,
-    OPEN_RESOURCE_KEY, OVERVIEW_KEY, OpenResource, PANEL_KEY_CONTEXT, RESOURCES_KEY, REVEAL_KEY,
-    ShowHistory, ShowManifest, ShowNotes, ShowOverview, ShowResources, ShowValues, ToggleReveal,
-    VALUES_KEY, VIEW_MANIFEST_KEY, VIEW_VALUES_KEY, ViewManifest, ViewValues,
+    FocusTabSearch, HISTORY_KEY, MANIFEST_KEY, NOTES_KEY, OPEN_RESOURCE_KEY, OVERVIEW_KEY,
+    OpenResource, PANEL_KEY_CONTEXT, RESOURCES_KEY, REVEAL_KEY, SEARCH_KEY, ShowHistory,
+    ShowManifest, ShowNotes, ShowOverview, ShowResources, ShowValues, ToggleReveal, VALUES_KEY,
+    VIEW_MANIFEST_KEY, VIEW_VALUES_KEY, ViewManifest, ViewValues,
 };
 use super::fetch::Fetched;
+use super::history::HistoryColumn;
 use super::panel::{HelmReleasePanel, ReleaseTab};
+use super::resources::ResourceColumn;
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::resource::helm::actions::{
     self, BannerIds, ROLLBACK_KEY, RollbackRelease, UNINSTALL_KEY, UninstallRelease,
@@ -187,10 +189,12 @@ impl HelmReleasePanel {
         }
         let body = match self.tab {
             ReleaseTab::Overview => self.overview(cx),
-            ReleaseTab::History => self.history_tab(window, cx),
+            ReleaseTab::History => self
+                .table_tab::<HistoryColumn>(window, cx)
+                .into_any_element(),
             ReleaseTab::Values | ReleaseTab::Manifest => self.text_tab(self.tab, window, cx),
             ReleaseTab::Notes => self.notes_tab(cx),
-            ReleaseTab::Resources => self.resources_tab(cx),
+            ReleaseTab::Resources => self.resources_tab(window, cx),
         };
         let mut hints = KeyHintRow::new(HINTS_ID)
             .hint_gap(space.control_gap)
@@ -208,14 +212,15 @@ impl HelmReleasePanel {
         }
         let extra: &[(&dyn Action, &str, &'static str)] = match self.tab {
             ReleaseTab::History => &[
-                (&FocusHistorySearch, HISTORY_SEARCH_KEY, "Search"),
+                (&FocusTabSearch, SEARCH_KEY, "Search"),
                 (&ViewValues, VIEW_VALUES_KEY, "View values"),
                 (&ViewManifest, VIEW_MANIFEST_KEY, "View manifest"),
             ],
             ReleaseTab::Values | ReleaseTab::Manifest => {
                 &[(&ToggleReveal, REVEAL_KEY, "Reveal/Hide")]
             }
-            ReleaseTab::Overview | ReleaseTab::Notes | ReleaseTab::Resources => &[],
+            ReleaseTab::Resources => &[(&FocusTabSearch, SEARCH_KEY, "Search")],
+            ReleaseTab::Overview | ReleaseTab::Notes => &[],
         };
         for (action, fallback, label) in extra {
             hints = hints.hint(KeyHint::for_action(
@@ -265,12 +270,13 @@ impl HelmReleasePanel {
             .child(self.tab_bar(window, cx))
             .child(match self.tab {
                 // Its table scrolls itself, under a header that stays put.
-                ReleaseTab::History => div().flex_1().min_h_0().child(body).into_any_element(),
+                ReleaseTab::History | ReleaseTab::Resources => {
+                    div().flex_1().min_h_0().child(body).into_any_element()
+                }
                 ReleaseTab::Overview
                 | ReleaseTab::Values
                 | ReleaseTab::Manifest
-                | ReleaseTab::Notes
-                | ReleaseTab::Resources => div()
+                | ReleaseTab::Notes => div()
                     .id("helm-release-body")
                     .flex_1()
                     .min_h_0()
@@ -293,7 +299,8 @@ impl HelmReleasePanel {
 impl Render for HelmReleasePanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let space = crate::ui::space::spacing(cx);
-        self.reclaim_history_focus(window, cx);
+        self.reclaim_table_focus::<HistoryColumn>(window, cx);
+        self.reclaim_table_focus::<ResourceColumn>(window, cx);
         let content = self.content(window, cx);
         let header = div()
             .flex()
@@ -310,13 +317,16 @@ impl Render for HelmReleasePanel {
             ))
             .child(div().flex_1())
             .children(self.action_buttons(cx));
-        let banner =
-            actions::status_banner(&self.actions, cx.weak_entity(), &BANNER, cx).map(|banner| {
-                div()
-                    .px(space.panel_inset)
-                    .pt(space.control_gap)
-                    .child(banner)
-            });
+        let banners = [
+            actions::status_banner(&self.actions, cx.weak_entity(), &BANNER, cx),
+            self.open_refusal_banner(cx),
+        ];
+        let banners = banners.into_iter().flatten().map(|banner| {
+            div()
+                .px(space.panel_inset)
+                .pt(space.control_gap)
+                .child(banner)
+        });
         div()
             .size_full()
             .key_context(self.key_context(cx))
@@ -346,7 +356,8 @@ impl Render for HelmReleasePanel {
             // Copy is handled only while its text is revealed, so its palette
             // entry is disabled otherwise.
             .map(|el| self.handle_copy(el, window, cx))
-            .map(|el| self.handle_history(el, cx))
+            .map(|el| self.handle_table::<HistoryColumn>(el, cx))
+            .map(|el| self.handle_table::<ResourceColumn>(el, cx))
             .on_action(
                 cx.listener(|this, _: &ShowResources, _, cx| this.show(ReleaseTab::Resources, cx)),
             )
@@ -360,14 +371,14 @@ impl Render for HelmReleasePanel {
                 if event.keystroke.modifiers.modified() {
                     return;
                 }
-                let (step, by) = match event.keystroke.key.as_str() {
-                    "up" => (Step::Up, -1),
-                    "down" => (Step::Down, 1),
+                let step = match event.keystroke.key.as_str() {
+                    "up" => Step::Up,
+                    "down" => Step::Down,
                     _ => return,
                 };
                 match this.tab {
-                    ReleaseTab::History => this.step_history(step, window, cx),
-                    ReleaseTab::Resources => this.move_resource_selection(by, cx),
+                    ReleaseTab::History => this.step_table::<HistoryColumn>(step, window, cx),
+                    ReleaseTab::Resources => this.step_table::<ResourceColumn>(step, window, cx),
                     ReleaseTab::Overview
                     | ReleaseTab::Values
                     | ReleaseTab::Manifest
@@ -380,7 +391,7 @@ impl Render for HelmReleasePanel {
                     .flex()
                     .flex_col()
                     .child(header)
-                    .children(banner)
+                    .children(banners)
                     .child(div().flex_1().min_h_0().child(content)),
             )
             .focus_trap("helm-release-panel-tab-trap", &self.focus_handle)

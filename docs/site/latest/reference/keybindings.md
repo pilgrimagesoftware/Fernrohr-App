@@ -378,7 +378,7 @@ Pods, Deployments, StatefulSets, DaemonSets and Services, in their lists and det
 | Helm Release: Copy Manifest | <kbd>C</kbd> | `HelmManifestRevealed` | — | `helm_release.copy_manifest` |
 | Helm Release: Resources | <kbd>6</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.resources` |
 | Helm Release: Open Selected Resource | <kbd>↵</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.open_resource` |
-| Helm Release: Search History | <kbd>/</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.search_history` |
+| Helm Release: Search | <kbd>/</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.search` |
 | Helm Release: Fit Columns to Contents | <kbd>=</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.fit_columns` |
 | Helm Release: Roll Back… | <kbd>⌃R</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.rollback` |
 | Helm Release: Uninstall… | <kbd>⌃D</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.uninstall` |

@@ -85,7 +85,7 @@ pub struct HelmReleasePanel {
     /// The revision selected in History; `None` follows the deployed one.
     pub(super) selected: Option<u32>,
     /// History's table and filter.
-    pub(super) history_tab: super::history::HistoryTab,
+    pub(super) history_tab: super::tab_table::TabTable<super::history::HistoryColumn>,
     /// Rollback's and Uninstall's progress and last refusal (section 8).
     pub(super) actions: crate::k8s::resource::helm::actions::ActionState,
     /// The Values or Manifest text revealed now, if any: one tab's, for one
@@ -95,9 +95,15 @@ pub struct HelmReleasePanel {
     /// The context's discovered kinds: which listed objects are cluster-scoped
     /// and which can be followed (section 6).
     pub(super) discovery: Entity<crate::k8s::cluster::discovery_registry::DiscoveredKinds>,
-    /// The Resources tab's objects, and its selection (section 6).
+    /// The Resources tab's objects (section 6).
     pub(super) resources: super::resources::Resources,
-    pub(super) selected_resource: usize,
+    /// The object selected in Resources, if the user picked one.
+    pub(super) selected_resource: Option<crate::k8s::object_ref::ObjectRef>,
+    /// Why Enter last opened nothing in Resources. Apart from [`Self::actions`],
+    /// so it never takes the place of a failed rollback or uninstall.
+    pub(super) open_refusal: Option<&'static str>,
+    /// Resources' table and filter.
+    pub(super) resources_tab: super::tab_table::TabTable<super::resources::ResourceColumn>,
     pub(super) focus_handle: FocusHandle,
 }
 
@@ -144,7 +150,9 @@ impl HelmReleasePanel {
             revealed: None,
             discovery,
             resources: Default::default(),
-            selected_resource: 0,
+            selected_resource: None,
+            open_refusal: None,
+            resources_tab: Default::default(),
             focus_handle: crate::ui::panel::focus::panel_focus_handle(cx),
         };
         this.subscribe(cx);
