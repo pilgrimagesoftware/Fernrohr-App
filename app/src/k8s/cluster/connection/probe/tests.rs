@@ -2,7 +2,9 @@
 // would shadow the built-in `#[test]` for these plain synchronous/tokio tests.
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::cluster::connection::probe::{error_chain, probe};
-use crate::k8s::cluster::connection::test_support::{config_for, respond_once, version_info_json};
+use crate::k8s::cluster::connection::test_support::{
+    config_for, respond_once, tls_server_config, version_info_json,
+};
 use kube::Config;
 use kube::config::{AuthInfo, ExecConfig};
 use std::time::Duration;
@@ -128,7 +130,6 @@ async fn probe_fails_when_the_exec_plugin_fails() {
 mod tls_rewrite {
     use super::*;
     use rcgen::{CertifiedKey, generate_simple_self_signed};
-    use rustls::ServerConfig;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer};
     use std::sync::Once;
     use tokio_rustls::TlsAcceptor;
@@ -156,10 +157,7 @@ mod tls_rewrite {
         let (cert, key) = self_signed_cert();
         let root_cert_der = cert.to_vec();
 
-        let server_config = ServerConfig::builder()
-            .with_no_client_auth()
-            .with_single_cert(vec![cert], key)
-            .unwrap();
+        let server_config = tls_server_config(cert, key);
         let acceptor = TlsAcceptor::from(std::sync::Arc::new(server_config));
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

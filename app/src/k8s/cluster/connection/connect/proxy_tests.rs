@@ -7,12 +7,11 @@
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::cluster::connection::connect::{name_the_proxy, route_through_tunnel};
 use crate::k8s::cluster::connection::probe::probe;
-use crate::k8s::cluster::connection::test_support::version_info_json;
+use crate::k8s::cluster::connection::test_support::{tls_server_config, version_info_json};
 use crate::k8s::cluster::tunnel::TunnelRoute;
 use kube::Config;
 use parking_lot::Mutex;
 use rcgen::{CertifiedKey, generate_simple_self_signed};
-use rustls::ServerConfig;
 use rustls::pki_types::PrivateKeyDer;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -32,13 +31,8 @@ async fn spawn_api_server() -> (u16, Vec<u8>, Arc<AtomicUsize>) {
     let CertifiedKey { cert, signing_key } =
         generate_simple_self_signed(vec![API_HOST.to_string()]).unwrap();
     let root = cert.der().to_vec();
-    let server_config = ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(
-            vec![cert.der().clone()],
-            PrivateKeyDer::Pkcs8(signing_key.into()),
-        )
-        .unwrap();
+    let server_config =
+        tls_server_config(cert.der().clone(), PrivateKeyDer::Pkcs8(signing_key.into()));
     let acceptor = TlsAcceptor::from(Arc::new(server_config));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
