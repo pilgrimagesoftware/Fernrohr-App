@@ -84,25 +84,40 @@ pub struct HelmReleasePanel {
     pub(crate) tab: ReleaseTab,
     /// The revision selected in History; `None` follows the deployed one.
     pub(super) selected: Option<u32>,
-    /// Rollback's and Uninstall's progress and last refusal (section 8).
+    /// History's table and filter.
+    pub(super) history_tab: super::tab_table::TabTable<super::history::HistoryColumn>,
+    /// Rollback's and Uninstall's progress, last failure, and why one last
+    /// couldn't run (section 8).
     pub(super) actions: crate::k8s::resource::helm::actions::ActionState,
     /// The Values or Manifest text revealed now, if any: one tab's, for one
-    /// revision. Dropped on hide, on a tab or revision change, and with the
-    /// panel (helm-releases D6).
+    /// revision. Dropped on hide, on a tab or revision change, when the
+    /// revision's Secret changes or goes, when the connection goes, and with
+    /// the panel (helm-releases D6).
     pub(super) revealed: Option<super::reveal::Revealed>,
     /// The context's discovered kinds: which listed objects are cluster-scoped
     /// and which can be followed (section 6).
     pub(super) discovery: Entity<crate::k8s::cluster::discovery_registry::DiscoveredKinds>,
-    /// The Resources tab's objects, and its selection (section 6).
+    /// The Resources tab's objects (section 6).
     pub(super) resources: super::resources::Resources,
-    pub(super) selected_resource: usize,
+    /// The object selected in Resources, if the user picked one.
+    pub(super) selected_resource: Option<crate::k8s::object_ref::ObjectRef>,
+    /// Why a key last did nothing. Apart from [`Self::actions`], so it never
+    /// takes the place of a failed rollback or uninstall.
+    pub(super) refused: Option<super::refused::Refused>,
+    /// Resources' table and filter.
+    pub(super) resources_tab: super::tab_table::TabTable<super::resources::ResourceColumn>,
     pub(super) focus_handle: FocusHandle,
 }
 
 impl HelmReleasePanel {
     pub fn new(key: ReleaseKey, scope: PanelScope, cx: &mut Context<Self>) -> Self {
         let connection = ClusterRegistry::connection(cx, &scope.context_name);
-        cx.observe(&connection, |this: &mut Self, _, cx| {
+        cx.observe(&connection, |this: &mut Self, connection, cx| {
+            // The connection's state is drawn in place of the tab, so its
+            // text isn't on screen: it goes, as on a tab change.
+            if !matches!(connection.read(cx).state, ConnectionState::Connected(_)) {
+                this.revealed = None;
+            }
             this.subscribe(cx);
             cx.notify();
         })
@@ -132,11 +147,14 @@ impl HelmReleasePanel {
             notes: None,
             tab: ReleaseTab::default(),
             selected: None,
+            history_tab: Default::default(),
             actions: Default::default(),
             revealed: None,
             discovery,
             resources: Default::default(),
-            selected_resource: 0,
+            selected_resource: None,
+            refused: None,
+            resources_tab: Default::default(),
             focus_handle: crate::ui::panel::focus::panel_focus_handle(cx),
         };
         this.subscribe(cx);
@@ -162,6 +180,7 @@ impl HelmReleasePanel {
         let table =
             ClusterRegistry::subscribe_helm_releases(cx, &self.scope.context_name, client, scope);
         cx.observe(&table, |this: &mut Self, _, cx| {
+            this.drop_outdated_reveal(cx);
             this.fetch_needed(cx);
             cx.notify();
         })
@@ -219,20 +238,6 @@ impl HelmReleasePanel {
                 crate::k8s::resource::helm::current_revision(&history)
                     .map(|revision| revision.version)
             })
-    }
-
-    /// Moves History's selection `by` rows (negative is up, toward newer).
-    pub(super) fn move_selection(&mut self, by: isize, cx: &mut Context<Self>) {
-        let history = self.history(cx);
-        let Some(current) = self.selected_revision(cx) else {
-            return;
-        };
-        let index = history
-            .iter()
-            .position(|revision| revision.version == current)
-            .unwrap_or(0) as isize;
-        let next = (index + by).clamp(0, history.len() as isize - 1) as usize;
-        self.select(history[next].version, cx);
     }
 
     /// Selects revision `version` in History. Revealed text was another

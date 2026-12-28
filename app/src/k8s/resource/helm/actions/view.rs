@@ -12,15 +12,17 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::*;
 
-/// The running line's and the refusal banner's ids, and the banner's
-/// Dismiss button's.
+/// The running line's id, and the failure and can't-run banners' with their
+/// Dismiss buttons'.
 pub(crate) struct BannerIds {
     pub(crate) running: &'static str,
     pub(crate) refusal: &'static str,
     pub(crate) dismiss: &'static str,
+    pub(crate) unavailable: &'static str,
+    pub(crate) unavailable_dismiss: &'static str,
 }
 
-/// The banner for `state`, if any: what is running, else the last refusal
+/// The banner for `state`, if any: what is running, else the last failure
 /// with a Dismiss button that clears it on `panel`.
 pub(crate) fn status_banner<T: ActionHost>(
     state: &ActionState,
@@ -46,6 +48,34 @@ pub(crate) fn status_banner<T: ActionHost>(
         move |cx| {
             let _ = panel.update(cx, |this, cx| {
                 this.action_state().refusal = None;
+                cx.notify();
+            });
+        },
+        cx,
+    ))
+}
+
+/// The banner saying why `this`'s last action couldn't start, for as long as
+/// none can: `helm` or the connection isn't available.
+pub(crate) fn unavailable_banner<T: ActionHost>(
+    this: &mut T,
+    ids: &BannerIds,
+    cx: &mut Context<T>,
+) -> Option<AnyElement> {
+    let what = this.action_state().unavailable.clone()?;
+    let Some(why) = this.actions_unavailable(cx) else {
+        this.action_state().unavailable = None;
+        return None;
+    };
+    let panel = cx.weak_entity();
+    Some(refusal::render_reason(
+        &what,
+        &why,
+        ids.unavailable,
+        ids.unavailable_dismiss,
+        move |cx| {
+            let _ = panel.update(cx, |this, cx| {
+                this.action_state().unavailable = None;
                 cx.notify();
             });
         },

@@ -21,6 +21,7 @@
 
 use super::{Alternate, Confirmation, Detail, Handler, show};
 use crate::consts::APPROVAL_ARMING_DELAY;
+use gpui_kit::component::dialog::DialogId;
 use gpui_kit::{App, Subscription, Window};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -164,14 +165,14 @@ pub(crate) struct Answers {
 /// [`super::open_with`] for a dialog the user didn't open: its confirm routes
 /// wait to arm. An alternate adds a second confirm button on
 /// [`super::ConfirmAlternate`]'s key - only for a recoverable question, whose
-/// Enter presses the default.
+/// Enter presses the default. Returns the dialog's id, to close it by.
 pub(crate) fn open_armed(
     confirmation: Confirmation,
     details: Vec<Detail>,
     answers: Answers,
     window: &mut Window,
     cx: &mut App,
-) {
+) -> DialogId {
     debug_assert!(
         answers.alternate.is_none() || confirmation.severity == super::Severity::Recoverable,
         "an alternate confirm is only for a recoverable question"
@@ -185,5 +186,5 @@ pub(crate) fn open_armed(
         Arming::gated(window, cx),
         window,
         cx,
-    );
+    )
 }

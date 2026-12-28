@@ -54,7 +54,8 @@ pub struct HelmReleasesPanel {
     /// Whether releases Helm uninstalled but kept the history of are listed
     /// (`helm list --uninstalled`); saved with the panel.
     pub(super) show_uninstalled: bool,
-    /// Uninstall's progress and last refusal (helm-releases section 8).
+    /// Uninstall's progress, last failure, and why it last couldn't run
+    /// (helm-releases section 8).
     pub(super) actions: crate::k8s::resource::helm::actions::ActionState,
 }
 
@@ -291,7 +292,8 @@ impl HelmReleasesPanel {
         }
         let table = self.table.clone().expect("built above");
         let focus = self.focus_handle.clone();
-        let unavailable = self.actions_unavailable(cx);
+        let unavailable =
+            crate::k8s::resource::helm::actions::ActionHost::actions_unavailable(self, cx);
         table.update(cx, |table, cx| {
             table.delegate_mut().set_rows(rows, jiff::Timestamp::now());
             table.delegate_mut().set_menu(focus, unavailable);

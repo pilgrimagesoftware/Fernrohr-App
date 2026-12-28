@@ -69,20 +69,41 @@ says it no longer exists.
 | Tab | Key | What it shows |
 | --- | --- | --- |
 | Overview | <kbd>1</kbd> | Name, namespace, status, revision, chart and app version, first and last deployed, and the last operation's description. |
-| History | <kbd>2</kbd> | Every revision, newest first, with its status, when it was deployed, its chart and app version, and its description. The deployed revision is marked. Move between revisions with <kbd>↓</kbd> and <kbd>↑</kbd>, or click one. |
+| History | <kbd>2</kbd> | Every revision, newest first, with its status, when it was deployed, its chart and app version, and its description. The deployed revision is marked. See [History](#history). |
 | Values | <kbd>3</kbd> | The values the release was installed or upgraded with, as `helm get values` prints them. Hidden until you reveal them. |
 | Manifest | <kbd>4</kbd> | The objects the chart rendered, as `helm get manifest` prints them. Hidden until you reveal it. |
 | Notes | <kbd>5</kbd> | The chart's notes, as `helm get notes` prints them. |
-| Resources | <kbd>6</kbd> | Every object the deployed revision's manifest declares: its kind, name and namespace, and whether it's missing from the cluster. |
+| Resources | <kbd>6</kbd> | Every object the deployed revision's manifest declares: its kind, name and namespace, and whether it's missing from the cluster. See [Resources](#resources). |
 
 Click a tab to show it too. Each tab is also in the command palette while the panel has focus.
+
+### History
+
+Move between revisions with <kbd>↓</kbd> and <kbd>↑</kbd>, or click one. <kbd>V</kbd>, <kbd>M</kbd>
+and **Roll back** act on the highlighted revision, except that with the current revision highlighted,
+**Roll back** goes to the one before it. A revision you pick stays highlighted when you sort or when
+a new revision arrives.
+
+- **Sort** by any column: click the sort icon in its header, or press <kbd>⇧.</kbd> and
+  <kbd>⇧,</kbd> to move the sort to the next or previous column and <kbd>O</kbd> to step it through
+  ascending, descending and back to newest first.
+  Fernrohr remembers the sort for every release's history.
+- **Filter** with <kbd>/</kbd>: it matches the text in any column. Press <kbd>Tab</kbd> to move to the
+  table with the filter on, or <kbd>Esc</kbd> to clear it.
+- **Resize** a column by dragging its divider. Double-click the divider to fit that column, or press
+  <kbd>=</kbd> to fit them all. Drag a header to move its column.
+
+If the filter hides the selected revision, nothing is highlighted, and **Roll back**, <kbd>V</kbd>
+and <kbd>M</kbd> do nothing and say why. The message goes away once you select a revision that shows
+or clear the filter.
 
 ### Values and manifests
 
 Values and manifests can hold passwords and keys, so both tabs open hidden. Press <kbd>R</kbd> or
 choose **Reveal** to show the selected revision's text, and <kbd>R</kbd> or **Hide** to hide it
-again. Fernrohr forgets what you revealed when you hide it, switch tabs, pick another revision or
-close the panel.
+again. Fernrohr forgets what you revealed when you hide it, switch tabs, pick another revision,
+lose the connection to the cluster or close the panel, and when that revision changes or is deleted,
+as in an upgrade or an uninstall. After any of these, reveal it again.
 
 Even when revealed, a Secret in a manifest shows only its keys and each value's size, such as
 `password: <redacted: 12 bytes>`. If a document in the manifest can't be read, it's left out rather
@@ -93,8 +114,10 @@ To see an earlier revision's values or manifest, select the revision in History 
 shows.
 
 Drag across the notes, or across revealed values or a revealed manifest, to select part of them
-and copy it. **Helm Release: Copy Values** and **Helm Release: Copy Manifest** copy all the revealed
-text. They're in the command palette only while it shows, and the **Copy** button beside it does the same.
+and copy it. To copy all the revealed text, press <kbd>C</kbd> or choose **Copy Values** or
+**Copy Manifest** beside **Hide**. The button says **Copied** for a moment once the text is on the
+clipboard. **Helm Release: Copy Values** and **Helm Release: Copy Manifest** in the command palette
+do the same. Copying works only while the text shows.
 
 ### Resources
 
@@ -105,10 +128,25 @@ an upgrade or rollback, and marks one the cluster doesn't have as **missing**. H
 a release's manifest, so they aren't listed. If a document in the manifest can't be read, the
 objects in the others are still listed, and a note says the list may be incomplete.
 
-Move between objects with <kbd>↓</kbd> and <kbd>↑</kbd> and press <kbd>Enter</kbd> (**Helm Release:
-Open Selected Resource**) to open the selected one's panel, or click its name. Opening a missing
-object shows a panel saying it doesn't exist. An object of a kind the cluster doesn't serve is
-listed as plain text and can't be opened.
+| Column | What it shows |
+| --- | --- |
+| Kind | The object's kind. |
+| Name | The object's name, a link to its panel. |
+| Namespace | Its namespace, empty for a cluster-scoped object. |
+| Status | `present`, `missing`, or `not checked` if Fernrohr couldn't tell. |
+
+Move between objects with <kbd>↓</kbd> and <kbd>↑</kbd>, or click one; with none selected,
+<kbd>↓</kbd> selects the first. Press <kbd>Enter</kbd> (**Helm Release: Open Selected Resource**) to
+open the highlighted object's panel, or click its name. Opening a missing object shows a panel
+saying it doesn't exist. An object of a kind Fernrohr didn't find in the cluster is listed as plain
+text and can't be opened; <kbd>Enter</kbd> says so. That can be because the cluster doesn't have the
+kind, or because its API wasn't responding when Fernrohr looked. The selected object stays
+highlighted when you sort, and after an upgrade that keeps it.
+
+The table sorts, filters and resizes as [History](#history) does, with the same keys. It opens
+sorted by kind. To see only what's missing, for example, press <kbd>/</kbd> and type `missing`. If
+the filter hides the selected object, nothing is highlighted, and <kbd>Enter</kbd> opens nothing
+until you select an object that shows or clear the filter.
 
 ## Roll back or uninstall a release
 
@@ -142,8 +180,13 @@ release gone after an uninstall. If `helm` fails, for example because a hook fai
 Without a usable `helm`, or while the context isn't connected, the buttons and the row's menu item
 are disabled and say why. The palette lists their entries dimmed with the same reason. It also
 dims **Helm Releases: Uninstall Release…** while no release is selected in the list, and
-**Helm Release: Roll Back…** while the release has no earlier revision.
-Pressing either action's key then shows the reason on the panel instead.
+**Helm Release: Roll Back…** while the release has no earlier revision or History's filter hides
+the selected one. **Helm Release: Open Selected Resource** is dimmed while the Resources tab has no
+object highlighted, or one of a kind Fernrohr didn't find in the cluster.
+
+In a release's panel, pressing the key of an action that can't run shows the reason there, until it
+no longer applies. In the list, pressing Uninstall's key does so while `helm` or the connection isn't
+available. The reason never replaces the error from a rollback or uninstall that failed.
 
 ## Access
 

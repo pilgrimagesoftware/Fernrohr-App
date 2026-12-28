@@ -14,7 +14,8 @@
 use gpui_kit::*;
 
 /// Swallows the first, activating click on the window it is drawn in. The
-/// window's content view draws it as its root's first child: mouse listeners
+/// window's content view draws it before its content (a main window draws only
+/// `agent_approval::press_log`, which stops nothing, before it): mouse listeners
 /// hear an event in the order they were drawn in, front-most last, so this one
 /// hears it before anything else in the window - gpui-kit's dialog and sheet
 /// layers included, which draw after the content.

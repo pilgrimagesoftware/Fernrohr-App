@@ -148,6 +148,7 @@ pub fn register_commands(registry: &mut CommandRegistry) {
         action: Box::new(ManageLayouts),
         menu: Some(crate::command::MenuSlot::Window),
     });
+    crate::ui::picker::register_commands(registry);
     crate::ui::picker::saved_layouts::register_commands(registry);
     crate::ui::menu::register_commands(registry);
     nav::register_commands(registry);

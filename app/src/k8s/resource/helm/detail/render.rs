@@ -1,21 +1,23 @@
-//! Drawing the release detail panel: its tab bar, the Overview, History,
-//! Notes and Resources tabs, the hint row, and the states that stand in for
-//! them.
+//! Drawing the release detail panel: its tab bar, the Overview and Notes tabs,
+//! the hint row, and the states that stand in for them. The other tabs are
+//! drawn by their own modules.
 
 use super::commands::{
-    CopyManifest, CopyValues, HISTORY_KEY, MANIFEST_KEY, NOTES_KEY, OPEN_RESOURCE_KEY,
-    OVERVIEW_KEY, OpenResource, PANEL_KEY_CONTEXT, RESOURCES_KEY, REVEAL_KEY, ShowHistory,
+    FocusTabSearch, HISTORY_KEY, MANIFEST_KEY, NOTES_KEY, OPEN_RESOURCE_KEY, OVERVIEW_KEY,
+    OpenResource, PANEL_KEY_CONTEXT, RESOURCES_KEY, REVEAL_KEY, SEARCH_KEY, ShowHistory,
     ShowManifest, ShowNotes, ShowOverview, ShowResources, ShowValues, ToggleReveal, VALUES_KEY,
     VIEW_MANIFEST_KEY, VIEW_VALUES_KEY, ViewManifest, ViewValues,
 };
 use super::fetch::Fetched;
+use super::history::HistoryColumn;
 use super::panel::{HelmReleasePanel, ReleaseTab};
+use super::resources::ResourceColumn;
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::resource::helm::actions::{
     self, BannerIds, ROLLBACK_KEY, RollbackRelease, UNINSTALL_KEY, UninstallRelease,
 };
-use crate::k8s::resource::helm::list::status_tone;
 use crate::ui::key_hint_row::{KeyHint, KeyHintRow};
+use crate::ui::list_keys::Step;
 use crate::ui::panel_title;
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::component::ActiveTheme as _;
@@ -32,6 +34,8 @@ pub(crate) const BANNER: BannerIds = BannerIds {
     running: "helm-release-action-running",
     refusal: "helm-release-action-refusal",
     dismiss: "helm-release-action-dismiss",
+    unavailable: "helm-release-action-unavailable",
+    unavailable_dismiss: "helm-release-action-unavailable-dismiss",
 };
 
 fn tab_action(tab: ReleaseTab) -> (Box<dyn Action>, &'static str) {
@@ -141,68 +145,6 @@ impl HelmReleasePanel {
             .into_any_element()
     }
 
-    fn history_tab(&self, cx: &mut Context<Self>) -> AnyElement {
-        use crate::ui::typography::TypeRole as _;
-        let selected = self.selected_revision(cx);
-        let mut rows = div().flex().flex_col().gap_0p5();
-        for revision in self.history(cx) {
-            let (chart, app_version, description) = match self.fetched(revision.version) {
-                Some(Fetched::Ready(detail)) => (
-                    format!("{}-{}", detail.chart.name, detail.chart.version),
-                    detail.chart.app_version.clone().unwrap_or_default(),
-                    detail.info.description.clone().unwrap_or_default(),
-                ),
-                Some(Fetched::Unreadable(_)) => {
-                    ("couldn't be read".into(), String::new(), String::new())
-                }
-                _ => ("\u{2026}".into(), String::new(), String::new()),
-            };
-            let updated = self
-                .detail(revision.version)
-                .and_then(|detail| detail.info.last_deployed.clone())
-                .unwrap_or_default();
-            let deployed =
-                revision.helm_status() == crate::k8s::resource::helm::HelmStatus::Deployed;
-            let version = revision.version;
-            let this = cx.weak_entity();
-            let id = format!("helm-release-revision-{version}");
-            let selector = id.clone();
-            rows = rows.child(
-                div()
-                    .id(SharedString::from(id))
-                    .debug_selector(move || selector.clone())
-                    .flex()
-                    .gap_3()
-                    .px_2()
-                    .py_0p5()
-                    .rounded_sm()
-                    .data_font()
-                    .when(selected == Some(version), |row| {
-                        row.bg(crate::ui::style::accent_subtle(cx))
-                    })
-                    .on_click(move |_, _window, cx| {
-                        let _ = this.update(cx, |this, cx| this.select(version, cx));
-                    })
-                    .child(div().w(px(40.)).child(version.to_string()))
-                    .child(
-                        div()
-                            .w(px(150.))
-                            .text_color(crate::ui::style::status(status_tone(&revision.status), cx))
-                            .child(if deployed {
-                                format!("{} \u{2190} deployed", revision.status)
-                            } else {
-                                revision.status.clone()
-                            }),
-                    )
-                    .child(div().w(px(200.)).child(updated))
-                    .child(div().w(px(200.)).child(chart))
-                    .child(div().w(px(100.)).child(app_version))
-                    .child(div().flex_1().child(description)),
-            );
-        }
-        rows.into_any_element()
-    }
-
     /// The notes as plain, selectable monospace lines, as `helm get notes`
     /// prints them.
     /// Never Markdown: they are the chart author's text, and a fence or a
@@ -210,7 +152,7 @@ impl HelmReleasePanel {
     fn notes_tab(&self, cx: &App) -> AnyElement {
         match self.notes(cx) {
             Some(notes) if !notes.trim().is_empty() => {
-                selectable_lines("helm-release-notes", notes)
+                selectable_lines("helm-release-notes", notes, cx)
                     .debug_selector(|| "helm-release-notes".into())
                     .into_any_element()
             }
@@ -249,10 +191,12 @@ impl HelmReleasePanel {
         }
         let body = match self.tab {
             ReleaseTab::Overview => self.overview(cx),
-            ReleaseTab::History => self.history_tab(cx),
+            ReleaseTab::History => self
+                .table_tab::<HistoryColumn>(window, cx)
+                .into_any_element(),
             ReleaseTab::Values | ReleaseTab::Manifest => self.text_tab(self.tab, window, cx),
             ReleaseTab::Notes => self.notes_tab(cx),
-            ReleaseTab::Resources => self.resources_tab(cx),
+            ReleaseTab::Resources => self.resources_tab(window, cx),
         };
         let mut hints = KeyHintRow::new(HINTS_ID)
             .hint_gap(space.control_gap)
@@ -270,13 +214,15 @@ impl HelmReleasePanel {
         }
         let extra: &[(&dyn Action, &str, &'static str)] = match self.tab {
             ReleaseTab::History => &[
+                (&FocusTabSearch, SEARCH_KEY, "Search"),
                 (&ViewValues, VIEW_VALUES_KEY, "View values"),
                 (&ViewManifest, VIEW_MANIFEST_KEY, "View manifest"),
             ],
             ReleaseTab::Values | ReleaseTab::Manifest => {
                 &[(&ToggleReveal, REVEAL_KEY, "Reveal/Hide")]
             }
-            ReleaseTab::Overview | ReleaseTab::Notes | ReleaseTab::Resources => &[],
+            ReleaseTab::Resources => &[(&FocusTabSearch, SEARCH_KEY, "Search")],
+            ReleaseTab::Overview | ReleaseTab::Notes => &[],
         };
         for (action, fallback, label) in extra {
             hints = hints.hint(KeyHint::for_action(
@@ -286,6 +232,9 @@ impl HelmReleasePanel {
                 *label,
                 window,
             ));
+        }
+        if let Some(copy) = self.copy_hint(window, cx) {
+            hints = hints.hint(copy);
         }
         if self.tab == ReleaseTab::Resources {
             hints = hints.hint(
@@ -321,14 +270,22 @@ impl HelmReleasePanel {
             .gap(space.control_gap)
             .p(space.panel_inset)
             .child(self.tab_bar(window, cx))
-            .child(
-                div()
+            .child(match self.tab {
+                // Its table scrolls itself, under a header that stays put.
+                ReleaseTab::History | ReleaseTab::Resources => {
+                    div().flex_1().min_h_0().child(body).into_any_element()
+                }
+                ReleaseTab::Overview
+                | ReleaseTab::Values
+                | ReleaseTab::Manifest
+                | ReleaseTab::Notes => div()
                     .id("helm-release-body")
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .child(body),
-            )
+                    .child(body)
+                    .into_any_element(),
+            })
             .child(
                 div()
                     .px_2()
@@ -344,6 +301,8 @@ impl HelmReleasePanel {
 impl Render for HelmReleasePanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let space = crate::ui::space::spacing(cx);
+        self.reclaim_table_focus::<HistoryColumn>(window, cx);
+        self.reclaim_table_focus::<ResourceColumn>(window, cx);
         let content = self.content(window, cx);
         let header = div()
             .flex()
@@ -360,16 +319,20 @@ impl Render for HelmReleasePanel {
             ))
             .child(div().flex_1())
             .children(self.action_buttons(cx));
-        let banner =
-            actions::status_banner(&self.actions, cx.weak_entity(), &BANNER, cx).map(|banner| {
-                div()
-                    .px(space.panel_inset)
-                    .pt(space.control_gap)
-                    .child(banner)
-            });
+        let banners = [
+            actions::status_banner(&self.actions, cx.weak_entity(), &BANNER, cx),
+            actions::unavailable_banner(self, &BANNER, cx),
+            self.refused_banner(cx),
+        ];
+        let banners = banners.into_iter().flatten().map(|banner| {
+            div()
+                .px(space.panel_inset)
+                .pt(space.control_gap)
+                .child(banner)
+        });
         div()
             .size_full()
-            .key_context(PANEL_KEY_CONTEXT)
+            .key_context(self.key_context(cx))
             .track_focus(&self.focus_handle)
             .on_action(
                 cx.listener(|this, _: &ShowOverview, _, cx| this.show(ReleaseTab::Overview, cx)),
@@ -395,19 +358,9 @@ impl Render for HelmReleasePanel {
             )
             // Copy is handled only while its text is revealed, so its palette
             // entry is disabled otherwise.
-            .when(self.revealed_text(ReleaseTab::Values, cx).is_some(), |el| {
-                el.on_action(cx.listener(|this, _: &CopyValues, _, cx| {
-                    this.copy_revealed(ReleaseTab::Values, cx)
-                }))
-            })
-            .when(
-                self.revealed_text(ReleaseTab::Manifest, cx).is_some(),
-                |el| {
-                    el.on_action(cx.listener(|this, _: &CopyManifest, _, cx| {
-                        this.copy_revealed(ReleaseTab::Manifest, cx)
-                    }))
-                },
-            )
+            .map(|el| self.handle_copy(el, window, cx))
+            .map(|el| self.handle_table::<HistoryColumn>(el, cx))
+            .map(|el| self.handle_table::<ResourceColumn>(el, cx))
             .on_action(
                 cx.listener(|this, _: &ShowResources, _, cx| this.show(ReleaseTab::Resources, cx)),
             )
@@ -416,19 +369,19 @@ impl Render for HelmReleasePanel {
                     this.open_resource(window, cx);
                 }
             }))
-            // History's cursor: pure row movement, the keyboard rule's one exception.
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            // The tables' cursor: pure row movement, the keyboard rule's one exception.
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.modifiers.modified() {
                     return;
                 }
-                let by = match event.keystroke.key.as_str() {
-                    "up" => -1,
-                    "down" => 1,
+                let step = match event.keystroke.key.as_str() {
+                    "up" => Step::Up,
+                    "down" => Step::Down,
                     _ => return,
                 };
                 match this.tab {
-                    ReleaseTab::History => this.move_selection(by, cx),
-                    ReleaseTab::Resources => this.move_resource_selection(by, cx),
+                    ReleaseTab::History => this.step_table::<HistoryColumn>(step, window, cx),
+                    ReleaseTab::Resources => this.step_table::<ResourceColumn>(step, window, cx),
                     ReleaseTab::Overview
                     | ReleaseTab::Values
                     | ReleaseTab::Manifest
@@ -441,7 +394,7 @@ impl Render for HelmReleasePanel {
                     .flex()
                     .flex_col()
                     .child(header)
-                    .children(banner)
+                    .children(banners)
                     .child(div().flex_1().min_h_0().child(content)),
             )
             .focus_trap("helm-release-panel-tab-trap", &self.focus_handle)
@@ -466,12 +419,12 @@ pub(super) fn plain_lines(notes: &str) -> Vec<String> {
 /// `text` as plain monospace lines that can be drag-selected across, in order,
 /// and copied - the Logs panel's selectable lines (#151) - each line exactly
 /// as written, never Markdown.
-pub(super) fn selectable_lines(id: &'static str, text: &str) -> Div {
+pub(super) fn selectable_lines(id: &'static str, text: &str, cx: &App) -> Div {
     use crate::ui::typography::TypeRole as _;
     div()
         .flex()
         .flex_col()
-        .data_font()
+        .code_font(cx)
         .children(plain_lines(text).into_iter().enumerate().map(|(ix, line)| {
             div().whitespace_nowrap().child(
                 gpui_kit::base::SelectableText::new((id, ix), line).document_order(ix as u64),

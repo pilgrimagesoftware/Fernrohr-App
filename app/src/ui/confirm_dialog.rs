@@ -29,7 +29,7 @@
 use crate::ui::confirm_text::ConfirmText;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
-use gpui_kit::component::dialog::{Cancel, Confirm, DialogFooter};
+use gpui_kit::component::dialog::{Cancel, Confirm, DialogFooter, DialogId};
 use gpui_kit::component::h_flex;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -219,7 +219,7 @@ fn show(
     arming: Arming,
     window: &mut Window,
     cx: &mut App,
-) {
+) -> DialogId {
     let Confirmation {
         title,
         body,
@@ -239,7 +239,7 @@ fn show(
     } else {
         confirm_focus.clone()
     };
-    window.open_dialog(cx, move |dialog, window, cx| {
+    let id = window.open_dialog(cx, move |dialog, window, cx| {
         // The user has the dialog in front of them: the window is active and
         // focus is on one of its buttons. Arming counts from then (S7).
         let attending = window.is_window_active()
@@ -412,6 +412,7 @@ fn show(
             )
     });
     start.focus(window, cx);
+    id
 }
 
 /// `details` as label/value rows: labels muted, values as they are, long

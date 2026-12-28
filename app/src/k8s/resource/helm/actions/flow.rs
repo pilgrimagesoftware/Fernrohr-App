@@ -17,18 +17,27 @@ use gpui_kit::*;
 pub(crate) const ROLLBACK_DIALOG: &str = "helm-rollback";
 pub(crate) const UNINSTALL_DIALOG: &str = "helm-uninstall";
 
-/// A panel's actions: the one running, and the last refusal.
+/// A panel's actions: the one running, the last one that failed, and the last
+/// one that couldn't start.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ActionState {
     /// What is running, as the panel says it: "Rolling back web to revision 3".
     pub(crate) running: Option<String>,
-    /// The last action refused or failed, until dismissed or another starts.
+    /// The last action that ran and failed, until dismissed or another starts.
     pub(crate) refusal: Option<Refusal>,
+    /// What was last asked for while `helm` or the connection wasn't
+    /// available - "roll back web". Nothing ran, so it's apart from
+    /// `refusal`, and shows only while that holds.
+    pub(crate) unavailable: Option<String>,
 }
 
 /// A panel that offers release actions.
 pub(crate) trait ActionHost: Sized + 'static {
     fn action_state(&mut self) -> &mut ActionState;
+
+    /// Why no action can run now - `helm` or the connection isn't available -
+    /// if none can.
+    fn actions_unavailable(&self, cx: &App) -> Option<String>;
 }
 
 /// One revision, as a confirmation names it.
@@ -62,37 +71,15 @@ pub(crate) struct Rollback {
     pub(crate) target: RevisionLine,
 }
 
-/// Leaves `message` on the panel as why `what` didn't happen.
-pub(crate) fn refuse<T: ActionHost>(
-    this: &mut T,
-    what: &str,
-    message: String,
-    cx: &mut Context<T>,
-) {
-    this.action_state().refusal = Some(Refusal {
-        action: what.to_string(),
-        failure: ActionFailure {
-            message,
-            detail: String::new(),
-        },
-    });
-    cx.notify();
-}
-
-/// Whether `what` on `release` may be asked about now; when not, the panel
-/// says why - except while an action runs, which the panel already shows:
-/// a refusal then would only surface, stale, once the run had ended.
-fn ready<T: ActionHost>(
-    this: &mut T,
-    what: &str,
-    release: &ReleaseKey,
-    cx: &mut Context<T>,
-) -> bool {
+/// Whether `what` - "roll back web" - may be asked about now; when not, the
+/// panel says why - except while an action runs, which the panel already shows.
+pub(crate) fn ready<T: ActionHost>(this: &mut T, what: &str, cx: &mut Context<T>) -> bool {
     if this.action_state().running.is_some() {
         return false;
     }
-    if let Err(why) = helm_cli::availability(&release.context, cx) {
-        refuse(this, what, why.to_string(), cx);
+    if this.actions_unavailable(cx).is_some() {
+        this.action_state().unavailable = Some(what.to_string());
+        cx.notify();
         return false;
     }
     true
@@ -108,7 +95,7 @@ pub(crate) fn confirm_rollback<T: ActionHost>(
 ) {
     let name = rollback.release.release.clone();
     let what = format!("Roll back {name}");
-    if !ready(this, &what, &rollback.release, cx) {
+    if !ready(this, &format!("roll back {name}"), cx) {
         return;
     }
     let (from, to) = (rollback.current.version, rollback.target.version);
@@ -161,7 +148,7 @@ pub(crate) fn confirm_uninstall<T: ActionHost>(
     cx: &mut Context<T>,
 ) {
     let what = format!("Uninstall {}", release.release);
-    if !ready(this, &what, &release, cx) {
+    if !ready(this, &format!("uninstall {}", release.release), cx) {
         return;
     }
     let counted = match deployed {
