@@ -10,6 +10,9 @@ use crate::ui::copy::copied_selector;
 use crate::ui::typography::recorder::with_recorded_text;
 use gpui_kit::component::{ActiveTheme as _, Theme};
 use gpui_kit::{ClipboardItem, Modifiers};
+use kube::core::PartialObjectMeta;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 const UNTOUCHED: &str = "untouched";
 
@@ -170,4 +173,133 @@ async fn a_lost_connection_drops_the_revealed_text(cx: &mut TestAppContext) {
         assert_eq!(clipboard(&mut h), UNTOUCHED);
         reveal(&mut h);
     }
+}
+
+fn delete(h: &Harness, version: u32) {
+    let name = format!("sh.helm.release.v1.web.v{version}");
+    h.cluster.delete("/api/v1", "secrets", "shop", &name);
+}
+
+/// Uninstalled and installed again with other values, the release is at
+/// revision 1 both times: what was revealed of the old one isn't the new one's.
+#[gpui_kit::test]
+async fn a_reinstall_drops_the_revealed_text(cx: &mut TestAppContext) {
+    let mut h = on_tab(cx, "3");
+    put(&h.cluster, 1, "deployed");
+    delete(&h, 2);
+    delete(&h, 3);
+    h.wait_for("listed only revision 1", |panel, cx| {
+        panel.history(cx).len() == 1 && panel.selected_revision(cx) == Some(1)
+    });
+    reveal(&mut h);
+    delete(&h, 1);
+    h.wait_for("saw it uninstalled", |panel, cx| panel.gone(cx));
+    assert!(h.read(|panel, _| panel.revealed.is_none()), "forgotten");
+
+    // Revision 1 again, with revision 7's values.
+    let mut new = revision("web", 7, "deployed");
+    new["metadata"]["name"] = json!("sh.helm.release.v1.web.v1");
+    new["metadata"]["labels"]["version"] = json!("1");
+    h.cluster.apply("/api/v1", "secrets", new);
+    h.wait_for("saw it reinstalled", |panel, cx| {
+        panel.selected_revision(cx) == Some(1)
+    });
+    draw(&mut h);
+    assert!(shows(&mut h, "helm-release-hidden"));
+    h.vcx.simulate_keystrokes("c");
+    assert_eq!(clipboard(&mut h), UNTOUCHED);
+    reveal(&mut h);
+    h.vcx.simulate_keystrokes("c");
+    assert!(clipboard(&mut h).contains("replicaCount: 7"));
+}
+
+/// A Secret replaced under its revision, with no gap the panel sees.
+#[gpui_kit::test]
+async fn a_replaced_revision_drops_the_revealed_text(cx: &mut TestAppContext) {
+    let mut h = on_tab(cx, "3");
+    reveal(&mut h);
+    let mut new = revision("web", 7, "deployed");
+    new["metadata"]["name"] = json!("sh.helm.release.v1.web.v3");
+    new["metadata"]["labels"]["version"] = json!("3");
+    h.cluster.apply("/api/v1", "secrets", new);
+    h.wait_for("dropped the text", |panel, _| panel.revealed.is_none());
+}
+
+/// An upgrade moves the panel to the new revision: the old one's text goes.
+#[gpui_kit::test]
+async fn an_upgrade_drops_the_revealed_text(cx: &mut TestAppContext) {
+    let mut h = on_tab(cx, "3");
+    reveal(&mut h);
+    put(&h.cluster, 3, "superseded");
+    put(&h.cluster, 4, "deployed");
+    h.wait_for("followed the upgrade", |panel, cx| {
+        panel.selected_revision(cx) == Some(4)
+    });
+    assert!(h.read(|panel, _| panel.revealed.is_none()), "forgotten");
+}
+
+/// A reveal is answered from the old Secret, but before the panel reads that
+/// answer the Secret is replaced and the user reveals again. The old answer
+/// must never show under the second reveal.
+#[gpui_kit::test]
+async fn a_late_answer_never_fills_the_next_reveal(cx: &mut TestAppContext) {
+    let mut h = on_tab(cx, "3");
+    h.wait_for("read revision 3", |panel, _| panel.detail(3).is_some());
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    h.vcx.run_until_parked();
+    let values = |panel: &HelmReleasePanel, cx: &gpui_kit::App| {
+        let text = panel.revealed_text(ReleaseTab::Values, cx);
+        text.map(str::to_string)
+    };
+    let seen: Rc<RefCell<Vec<String>>> = Rc::default();
+    let (record, panel) = (seen.clone(), h.panel.clone());
+    let _watch = h.vcx.update(|_, cx| {
+        cx.observe(&panel, move |panel, cx| {
+            record.borrow_mut().extend(values(panel.read(cx), cx));
+        })
+    });
+
+    let before = h.cluster.gets();
+    // Nothing below runs the test executor until the second reveal is asked
+    // for, so the first answer waits in its channel.
+    h.vcx
+        .update(|_, cx| panel.update(cx, |panel, cx| panel.toggle_reveal(cx)));
+    for _ in 0..400 {
+        if h.cluster.gets() > before {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(h.cluster.gets() > before, "the first reveal was answered");
+    std::thread::sleep(std::time::Duration::from_millis(200));
+
+    // Revision 3's Secret, now holding revision 7's values.
+    let mut new = revision("web", 7, "deployed");
+    new["metadata"]["name"] = json!("sh.helm.release.v1.web.v3");
+    new["metadata"]["labels"]["version"] = json!("3");
+    h.cluster.apply("/api/v1", "secrets", new.clone());
+    new["metadata"]["resourceVersion"] = json!("4"); // three puts, then this
+    let meta: PartialObjectMeta<k8s_openapi::api::core::v1::Secret> =
+        serde_json::from_value(json!({ "metadata": new["metadata"] })).unwrap();
+    let table = h.read(|panel, _| panel.table.clone()).unwrap();
+    h.vcx.update(|_, cx| {
+        table.update(cx, |table, cx| {
+            table.apply(kube_runtime::watcher::Event::Apply(meta));
+            cx.notify();
+        })
+    });
+    assert!(h.read(|panel, _| panel.revealed.is_none()), "dropped");
+    h.vcx
+        .update(|_, cx| panel.update(cx, |panel, cx| panel.toggle_reveal(cx)));
+    assert!(h.read(|panel, _| panel.revealed.is_some()), "asked again");
+
+    h.wait_for("revealed the new text", |panel, cx| {
+        values(panel, cx).is_some_and(|text| text.contains("replicaCount: 7"))
+    });
+    let seen = seen.borrow();
+    assert!(!seen.is_empty(), "the observer ran");
+    assert!(
+        seen.iter().all(|text| !text.contains("replicaCount: 3")),
+        "the old install's values showed: {seen:?}"
+    );
 }

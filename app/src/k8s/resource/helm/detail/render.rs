@@ -34,6 +34,8 @@ pub(crate) const BANNER: BannerIds = BannerIds {
     running: "helm-release-action-running",
     refusal: "helm-release-action-refusal",
     dismiss: "helm-release-action-dismiss",
+    unavailable: "helm-release-action-unavailable",
+    unavailable_dismiss: "helm-release-action-unavailable-dismiss",
 };
 
 fn tab_action(tab: ReleaseTab) -> (Box<dyn Action>, &'static str) {
@@ -319,7 +321,8 @@ impl Render for HelmReleasePanel {
             .children(self.action_buttons(cx));
         let banners = [
             actions::status_banner(&self.actions, cx.weak_entity(), &BANNER, cx),
-            self.open_refusal_banner(cx),
+            actions::unavailable_banner(self, &BANNER, cx),
+            self.refused_banner(cx),
         ];
         let banners = banners.into_iter().flatten().map(|banner| {
             div()

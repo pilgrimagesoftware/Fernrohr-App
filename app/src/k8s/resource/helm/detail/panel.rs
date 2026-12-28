@@ -86,11 +86,13 @@ pub struct HelmReleasePanel {
     pub(super) selected: Option<u32>,
     /// History's table and filter.
     pub(super) history_tab: super::tab_table::TabTable<super::history::HistoryColumn>,
-    /// Rollback's and Uninstall's progress and last refusal (section 8).
+    /// Rollback's and Uninstall's progress, last failure, and why one last
+    /// couldn't run (section 8).
     pub(super) actions: crate::k8s::resource::helm::actions::ActionState,
     /// The Values or Manifest text revealed now, if any: one tab's, for one
     /// revision. Dropped on hide, on a tab or revision change, when the
-    /// connection goes, and with the panel (helm-releases D6).
+    /// revision's Secret changes or goes, when the connection goes, and with
+    /// the panel (helm-releases D6).
     pub(super) revealed: Option<super::reveal::Revealed>,
     /// The context's discovered kinds: which listed objects are cluster-scoped
     /// and which can be followed (section 6).
@@ -99,9 +101,9 @@ pub struct HelmReleasePanel {
     pub(super) resources: super::resources::Resources,
     /// The object selected in Resources, if the user picked one.
     pub(super) selected_resource: Option<crate::k8s::object_ref::ObjectRef>,
-    /// Why Enter last opened nothing in Resources. Apart from [`Self::actions`],
-    /// so it never takes the place of a failed rollback or uninstall.
-    pub(super) open_refusal: Option<&'static str>,
+    /// Why a key last did nothing. Apart from [`Self::actions`], so it never
+    /// takes the place of a failed rollback or uninstall.
+    pub(super) refused: Option<super::refused::Refused>,
     /// Resources' table and filter.
     pub(super) resources_tab: super::tab_table::TabTable<super::resources::ResourceColumn>,
     pub(super) focus_handle: FocusHandle,
@@ -151,7 +153,7 @@ impl HelmReleasePanel {
             discovery,
             resources: Default::default(),
             selected_resource: None,
-            open_refusal: None,
+            refused: None,
             resources_tab: Default::default(),
             focus_handle: crate::ui::panel::focus::panel_focus_handle(cx),
         };
@@ -178,6 +180,7 @@ impl HelmReleasePanel {
         let table =
             ClusterRegistry::subscribe_helm_releases(cx, &self.scope.context_name, client, scope);
         cx.observe(&table, |this: &mut Self, _, cx| {
+            this.drop_outdated_reveal(cx);
             this.fetch_needed(cx);
             cx.notify();
         })

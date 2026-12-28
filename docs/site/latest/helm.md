@@ -94,14 +94,16 @@ a new revision arrives.
   <kbd>=</kbd> to fit them all. Drag a header to move its column.
 
 If the filter hides the selected revision, nothing is highlighted, and **Roll back**, <kbd>V</kbd>
-and <kbd>M</kbd> don't act until you select a revision that shows or clear the filter.
+and <kbd>M</kbd> do nothing and say why. The message goes away once you select a revision that shows
+or clear the filter.
 
 ### Values and manifests
 
 Values and manifests can hold passwords and keys, so both tabs open hidden. Press <kbd>R</kbd> or
 choose **Reveal** to show the selected revision's text, and <kbd>R</kbd> or **Hide** to hide it
 again. Fernrohr forgets what you revealed when you hide it, switch tabs, pick another revision,
-lose the connection to the cluster or close the panel. After a reconnect, reveal it again.
+lose the connection to the cluster or close the panel, and when that revision changes or is deleted,
+as in an upgrade or an uninstall. After any of these, reveal it again.
 
 Even when revealed, a Secret in a manifest shows only its keys and each value's size, such as
 `password: <redacted: 12 bytes>`. If a document in the manifest can't be read, it's left out rather
@@ -136,9 +138,10 @@ objects in the others are still listed, and a note says the list may be incomple
 Move between objects with <kbd>↓</kbd> and <kbd>↑</kbd>, or click one; with none selected,
 <kbd>↓</kbd> selects the first. Press <kbd>Enter</kbd> (**Helm Release: Open Selected Resource**) to
 open the highlighted object's panel, or click its name. Opening a missing object shows a panel
-saying it doesn't exist. An object of a kind the cluster doesn't serve is listed as plain text and
-can't be opened; <kbd>Enter</kbd> says so. The selected object stays highlighted when you sort, and after an upgrade that
-keeps it.
+saying it doesn't exist. An object of a kind Fernrohr didn't find in the cluster is listed as plain
+text and can't be opened; <kbd>Enter</kbd> says so. That can be because the cluster doesn't have the
+kind, or because its API wasn't responding when Fernrohr looked. The selected object stays
+highlighted when you sort, and after an upgrade that keeps it.
 
 The table sorts, filters and resizes as [History](#history) does, with the same keys. It opens
 sorted by kind. To see only what's missing, for example, press <kbd>/</kbd> and type `missing`. If
@@ -179,8 +182,11 @@ are disabled and say why. The palette lists their entries dimmed with the same r
 dims **Helm Releases: Uninstall Release…** while no release is selected in the list, and
 **Helm Release: Roll Back…** while the release has no earlier revision or History's filter hides
 the selected one. **Helm Release: Open Selected Resource** is dimmed while the Resources tab has no
-object highlighted, or one of a kind the cluster doesn't serve.
-Pressing either action's key then shows the reason on the panel instead.
+object highlighted, or one of a kind Fernrohr didn't find in the cluster.
+
+In a release's panel, pressing the key of an action that can't run shows the reason there, until it
+no longer applies. In the list, pressing Uninstall's key does so while `helm` or the connection isn't
+available. The reason never replaces the error from a rollback or uninstall that failed.
 
 ## Access
 

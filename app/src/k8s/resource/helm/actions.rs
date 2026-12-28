@@ -17,9 +17,9 @@ pub(crate) use commands::{
     ROLLBACK_KEY, RollbackRelease, UNINSTALL_KEY, UninstallRelease, register_commands,
 };
 pub(crate) use flow::{
-    ActionHost, ActionState, RevisionLine, Rollback, confirm_rollback, confirm_uninstall, refuse,
+    ActionHost, ActionState, RevisionLine, Rollback, confirm_rollback, confirm_uninstall, ready,
 };
-pub(crate) use view::{BannerIds, action_button, status_banner};
+pub(crate) use view::{BannerIds, action_button, status_banner, unavailable_banner};
 
 #[cfg(test)]
 mod tests;
