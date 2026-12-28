@@ -1,4 +1,39 @@
 
+## 0.25.0 - 2026-12-28
+
+### <!-- 0 -->🚀 Features
+- Log what happens to each approval question
+- Show a release's resources as a real table
+
+
+### <!-- 1 -->🐛 Bug Fixes
+- Scroll a long connection error and add Copy
+- Keep a manual tunnel's prompt readable
+- Draw values and manifests in the code font, copy with c
+- Forget revealed text when the connection drops
+- Withdraw a question whose call went while it opened
+- Withdraw an approval dialog by its own id
+- Warn when an approval dialog can't be withdrawn
+- Show a release's history as a real table
+- Say why Enter opens nothing in a release's resources
+- Keep why a key did nothing apart from failed actions
+- Update zbus for RUSTSEC-2026-0724
+
+
+### <!-- 10 -->💼 Other
+- Bump rmcp from 3.15.0 to 3.16.0
+- Bump tokio from 1.54.2 to 1.55.0
+- Bump notify-rust from 4.19.0 to 4.19.1
+- Bump libc from 0.2.191 to 0.2.192
+- Bump uuid from 1.26.1 to 1.29.3
+
+
+### <!-- 6 -->🧪 Testing
+- Cover a late answer to an earlier reveal
+- Share one TLS server config helper
+
+
+
 ## 0.24.0 - 2026-12-19
 
 **Note:** MCP allowances granted with "Allow until this client exits" (client scope) now last while the client runs. The 15-minute idle limit no longer applies to them; they end when the client exits or you end the hold in the Connections window.
