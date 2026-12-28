@@ -2,9 +2,10 @@
 //! History and Notes, live from the release watch over its namespace.
 //!
 //! [`panel`] holds its state and data flow, [`fetch`] decodes one revision off
-//! the UI thread, [`render`] draws it, [`refused`] says why a key did nothing, [`history`] and [`resources`] are the
-//! tabs [`tab_table`] draws as tables, [`commands`] are its tab keys, and
-//! [`restore`] saves and rebuilds it with the window's layout.
+//! the UI thread, [`render`] draws it, [`refused`] says why a key did nothing,
+//! [`history`] and [`resources`] are the tabs [`tab_table`] draws as tables,
+//! [`commands`] are its tab keys, and [`restore`] saves and rebuilds it with
+//! the window's layout.
 
 mod actions;
 mod commands;

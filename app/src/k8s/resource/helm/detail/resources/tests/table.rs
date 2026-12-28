@@ -451,8 +451,8 @@ async fn enter_never_hides_a_failed_action(cx: &mut TestAppContext) {
     assert_eq!(failed(&mut h).as_deref(), Some("Roll back web"));
 }
 
-/// An object of a kind Fernrohr didn't find in the cluster has no panel: Enter and the
-/// palette say so.
+/// An object of a kind Fernrohr didn't find in the cluster has no panel: Enter
+/// and the palette say so.
 #[gpui_kit::test]
 async fn an_unserved_kind_says_why_it_cant_be_opened(cx: &mut TestAppContext) {
     let mut h = open(cx);
