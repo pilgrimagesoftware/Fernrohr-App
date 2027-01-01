@@ -11,9 +11,9 @@ use gpui_kit::{Action, actions};
 actions!(helm_actions, [RollbackRelease, UninstallRelease]);
 
 /// Rollback's default key.
-pub(crate) const ROLLBACK_KEY: &str = "ctrl-r";
+const ROLLBACK_KEY: &str = "ctrl-r";
 /// Uninstall's default key: the app's delete key, as for any object.
-pub(crate) const UNINSTALL_KEY: &str = "ctrl-d";
+const UNINSTALL_KEY: &str = "ctrl-d";
 
 pub(crate) fn register_commands(registry: &mut CommandRegistry) {
     let mut register = |id, title, default_binding, context, action: Box<dyn Action>| {

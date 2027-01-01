@@ -12,6 +12,7 @@
 //! - the bytes come out only through [`SecretValue::expose`], so every place a
 //!   value is read shows up in `git grep 'expose('`.
 
+use crate::util::count::counted;
 use k8s_openapi::api::core::v1::Secret;
 use kube::Api;
 use std::fmt;
@@ -44,7 +45,7 @@ impl SecretValue {
 
 impl fmt::Debug for SecretValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "<secret: {} bytes>", self.len())
+        write!(f, "<secret: {}>", counted(self.len(), "byte", "bytes"))
     }
 }
 

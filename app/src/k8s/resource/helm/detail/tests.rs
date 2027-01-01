@@ -21,6 +21,7 @@ use std::io::Write as _;
 
 mod copy;
 mod history;
+mod overview;
 
 const CONTEXT: &str = "kind-dev";
 
@@ -79,6 +80,7 @@ fn open(cx: &mut TestAppContext) -> Harness {
         let mut registry = CommandRegistry::new();
         super::register_commands(&mut registry);
         crate::ui::list_sort::register_commands(&mut registry);
+        crate::k8s::resource::helm::actions::register_commands(&mut registry);
         let bindings = keymap::bindings(&registry, &KeymapConfig::default(), cx);
         cx.bind_keys(bindings);
         let tab = crate::ui::panel::focus::tab_bindings(cx);

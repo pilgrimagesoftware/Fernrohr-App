@@ -77,9 +77,9 @@ impl LibraryWindow {
         // A plain row, not a collapsing `KeyHintRow`: it never has more than
         // five hints.
         use crate::ui::key_hint_row::{KeyHint, live_key};
-        let hint = |action: &dyn Action, key: &str, label: &'static str, window: &mut Window| {
+        let hint = |action: &dyn Action, label: &'static str, window: &mut Window| {
             KeyHint::body(
-                vec![live_key(action, Some(WINDOW_CONTEXT), key, window)],
+                vec![live_key(action, Some(WINDOW_CONTEXT), window)],
                 label.into(),
             )
         };
@@ -88,12 +88,12 @@ impl LibraryWindow {
             .flex_wrap()
             .gap_3()
             .text_sm()
-            .child(hint(&RunEntry, RUN_KEY, "Run", window))
+            .child(hint(&RunEntry, "Run", window))
             .when(!read_only, |row| {
-                row.child(hint(&NewEntry, NEW_KEY, "New", window))
-                    .child(hint(&EditEntry, EDIT_KEY, "Edit", window))
-                    .child(hint(&DuplicateEntry, DUPLICATE_KEY, "Duplicate", window))
-                    .child(hint(&DeleteEntry, DELETE_KEY, "Delete", window))
+                row.child(hint(&NewEntry, "New", window))
+                    .child(hint(&EditEntry, "Edit", window))
+                    .child(hint(&DuplicateEntry, "Duplicate", window))
+                    .child(hint(&DeleteEntry, "Delete", window))
             })
     }
 }

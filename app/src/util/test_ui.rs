@@ -29,3 +29,20 @@ pub(crate) fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> R {
 pub(crate) fn opened<R: 'static>(task: gpui_kit::Task<R>, cx: &mut gpui_kit::TestAppContext) -> R {
     cx.foreground_executor().block_test(task)
 }
+
+/// Whether the last frame drew a command's key as unbound: with the default
+/// keymap, a hint that reads its key in a context its command isn't bound in.
+pub fn drew_an_unbound_key(window: &gpui_kit::Window) -> bool {
+    drawn_texts(window)
+        .iter()
+        .any(|text| text == crate::ui::key_hint_row::UNBOUND)
+}
+
+/// The text the window's last frame drew through gpui-component's text
+/// elements, in paint order. A `Kbd` is one: it reads as its key or label.
+pub fn drawn_texts(window: &gpui_kit::Window) -> Vec<String> {
+    gpui_kit::base::test_support::texts(window)
+        .iter()
+        .map(|drawn| drawn.text().to_string())
+        .collect()
+}

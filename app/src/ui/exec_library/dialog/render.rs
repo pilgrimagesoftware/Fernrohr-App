@@ -9,7 +9,7 @@
 use super::{EntryDialog, TargetKind};
 use crate::config::exec_library::{Field, WorkloadKind};
 use crate::ui::confirm_dialog;
-use crate::ui::exec_library::commands::{ENTRY_CONTEXT, SAVE_AND_RUN_KEY, SaveAndRun};
+use crate::ui::exec_library::commands::{ENTRY_CONTEXT, SaveAndRun};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::WindowExt as _;
@@ -37,8 +37,7 @@ pub(crate) fn workload_kind_id(kind: WorkloadKind) -> SharedString {
 
 /// Save and Run's key, from the live keymap.
 fn save_and_run_key(window: &Window) -> Kbd {
-    Kbd::binding_for_action(&SaveAndRun, Some(ENTRY_CONTEXT), window)
-        .unwrap_or_else(|| crate::ui::key_hint_row::literal_key(SAVE_AND_RUN_KEY))
+    crate::ui::key_hint_row::live_key(&SaveAndRun, Some(ENTRY_CONTEXT), window)
 }
 
 /// Cancel, Save and Run, and Save, each showing its key.

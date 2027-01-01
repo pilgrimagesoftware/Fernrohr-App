@@ -106,6 +106,9 @@ pub struct HelmReleasePanel {
     pub(super) refused: Option<super::refused::Refused>,
     /// Resources' table and filter.
     pub(super) resources_tab: super::tab_table::TabTable<super::resources::ResourceColumn>,
+    /// Redraws the Overview so its relative dates stay true. Each draw of it
+    /// sets the next one, so a panel that isn't drawn stops ticking.
+    pub(super) date_tick: Option<Task<()>>,
     pub(super) focus_handle: FocusHandle,
 }
 
@@ -155,6 +158,7 @@ impl HelmReleasePanel {
             selected_resource: None,
             refused: None,
             resources_tab: Default::default(),
+            date_tick: None,
             focus_handle: crate::ui::panel::focus::panel_focus_handle(cx),
         };
         this.subscribe(cx);

@@ -114,7 +114,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
                         None => div()
                             .text_sm()
                             .text_color(muted)
-                            .child("Unbound")
+                            .child(crate::ui::key_hint_row::UNBOUND)
                             .into_any_element(),
                     },
                 )

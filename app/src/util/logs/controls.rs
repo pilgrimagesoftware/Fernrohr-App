@@ -3,7 +3,6 @@
 //! Split from `render` so that file stays the line list's.
 
 use super::*;
-use commands::FOLLOW_KEY;
 use gpui_kit::prelude::FluentBuilder as _;
 
 /// Jump to top, jump to bottom, and the Follow toggle with its key - for a
@@ -14,12 +13,8 @@ pub(super) fn stream_controls(
     window: &Window,
     cx: &Context<LogsPanel>,
 ) -> impl IntoElement + use<> {
-    let follow_key = crate::ui::key_hint_row::live_key(
-        &ToggleFollow,
-        Some(PANEL_KEY_CONTEXT),
-        FOLLOW_KEY,
-        window,
-    );
+    let follow_key =
+        crate::ui::key_hint_row::live_key(&ToggleFollow, Some(PANEL_KEY_CONTEXT), window);
     let this_top = cx.weak_entity();
     let this_bottom = cx.weak_entity();
     let this_follow = cx.weak_entity();

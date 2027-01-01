@@ -2,7 +2,7 @@
 //! any workload's or Service's - detail panel opens a Logs panel following
 //! every pod its `spec.selector` picks. The panel itself is `util::logs`'.
 
-use super::commands::{POD_LOGS_KEY, POD_SELECTING_KEY_CONTEXT, ShowObjectLogs};
+use super::commands::{POD_SELECTING_KEY_CONTEXT, ShowObjectLogs};
 use super::panel::ObjectDetailPanel;
 use crate::k8s::label_selector;
 use crate::util::logs::{OpenWorkloadLogs, WorkloadRef};
@@ -54,7 +54,6 @@ impl ObjectDetailPanel {
         let key = crate::ui::key_hint_row::live_key(
             &ShowObjectLogs,
             Some(POD_SELECTING_KEY_CONTEXT),
-            POD_LOGS_KEY,
             window,
         );
         let clicked = cx.listener(|this, _, window, cx| {

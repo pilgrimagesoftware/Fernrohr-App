@@ -127,9 +127,9 @@ async fn a_rebound_key_opens_the_picker(cx: &mut TestAppContext) {
     assert!(dialog_open(&mut h), "the rebound key opens it");
 }
 
-/// Every set command is in a generated `keymap.toml`, by id.
+/// Every set command with a default key is in a generated `keymap.toml`, by id.
 #[test]
-fn a_generated_keymap_lists_every_set_command() {
+fn a_generated_keymap_lists_every_set_command_with_a_key() {
     use crate::ui::namespace_sets::*;
     let path = temp_workspace_path();
     let mut registry = crate::command::CommandRegistry::new();
@@ -138,12 +138,12 @@ fn a_generated_keymap_lists_every_set_command() {
     for id in [
         CREATE_COMMAND_ID,
         EDIT_COMMAND_ID,
-        REMOVE_COMMAND_ID,
         SWITCH_COMMAND_ID,
         SWITCH_CONTEXT_COMMAND_ID,
     ] {
         assert!(keymap.bindings.contains_key(id), "{id}");
     }
+    assert!(!keymap.bindings.contains_key(REMOVE_COMMAND_ID), "no key");
     assert!(
         std::fs::read_to_string(&path)
             .unwrap()

@@ -7,12 +7,11 @@ use super::PodDetailPanel;
 use super::commands::PANEL_KEY_CONTEXT;
 use super::live_events::EventsView;
 use super::model::DetailSection;
-use super::window_commands::{
-    LONGER_KEY, LongerEventsWindow, SHORTER_KEY, ShorterEventsWindow, action_for,
-};
+use super::window_commands::{LongerEventsWindow, ShorterEventsWindow, action_for};
 use crate::config::ui::PodEventsWindow;
 use crate::k8s::resource::events::EventSummary;
 use crate::ui::detail::BadgeTone;
+use crate::util::count::counted;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -80,8 +79,8 @@ impl PodDetailPanel {
                     .gap_1()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child(key(&ShorterEventsWindow, SHORTER_KEY, window))
-                    .child(key(&LongerEventsWindow, LONGER_KEY, window))
+                    .child(key(&ShorterEventsWindow, window))
+                    .child(key(&LongerEventsWindow, window))
                     .child("Window"),
             )
     }
@@ -149,9 +148,9 @@ impl PodDetailPanel {
     }
 }
 
-/// `action`'s key from the live keymap, falling back to its default.
-fn key(action: &dyn Action, default: &str, window: &Window) -> Kbd {
-    crate::ui::key_hint_row::live_key(action, Some(PANEL_KEY_CONTEXT), default, window)
+/// `action`'s key from the live keymap.
+fn key(action: &dyn Action, window: &Window) -> Kbd {
+    crate::ui::key_hint_row::live_key(action, Some(PANEL_KEY_CONTEXT), window)
 }
 
 /// What an empty Events tab says for `window`.
@@ -164,9 +163,5 @@ pub(super) fn empty_text(window: PodEventsWindow) -> String {
 
 /// The line under the list when the window hides some.
 pub(super) fn hidden_text(hidden: usize) -> String {
-    if hidden == 1 {
-        "1 older event hidden".to_string()
-    } else {
-        format!("{hidden} older events hidden")
-    }
+    counted(hidden, "older event hidden", "older events hidden")
 }

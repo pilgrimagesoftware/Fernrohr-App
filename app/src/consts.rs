@@ -143,6 +143,14 @@ pub(crate) const STATUS_TICK_INTERVAL: Duration = Duration::from_secs(1);
 /// minute behind, and the window ticks only while such a row is listed.
 pub(crate) const CONNECTIONS_AGE_TICK: Duration = Duration::from_secs(30);
 
+/// How long ago a date may be and still read as "3 days ago" in a Helm
+/// release's Overview (#572). From then on it reads as a local date.
+pub(crate) const RELATIVE_DATE_LIMIT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+/// How often a Helm release's Overview redraws so its relative dates don't go
+/// stale. They read in whole minutes at the finest, as `CONNECTIONS_AGE_TICK`'s.
+pub(crate) const RELATIVE_DATE_TICK: Duration = Duration::from_secs(30);
+
 /// `unwatchable-kinds`: how often a list panel re-lists a kind it can't watch -
 /// one whose discovery has no `watch` verb, or whose list carries no
 /// `resourceVersion` to start a watch from (`componentstatuses`).

@@ -322,10 +322,12 @@ fn each_panel_with_a_picker_registers_pick_namespaces() {
     crate::k8s::resource::object_list::register_commands(&mut registry);
     crate::k8s::resource::events_browser::register_commands(&mut registry);
     crate::ui::placeholder::register_commands(&mut registry);
+    crate::k8s::resource::helm::list::register_commands(&mut registry);
     for context in [
         crate::k8s::resource::pods::PANEL_KEY_CONTEXT,
         "ObjectListPanel",
         "EventsPanel",
+        "HelmReleasesPanel",
         crate::ui::placeholder::PANEL_KEY_CONTEXT,
     ] {
         let pick: Vec<_> = registry

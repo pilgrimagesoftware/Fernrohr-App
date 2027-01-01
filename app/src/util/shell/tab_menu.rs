@@ -16,6 +16,7 @@ use crate::ui::panel::tab_menu::{
     CloseOtherTabs, CloseTab, CloseTabsToRight, MoveTabToNewWindow, OpenTabMenu, OpenTabMenuAt,
     PinTab, TabMenuItem, TabTitleBounds, UnpinTab, items,
 };
+use crate::util::count::counted;
 use gpui_kit::component::dock::{DockAreaState, InsertTarget, NodeId, PanelInfo, PanelState};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 
@@ -154,7 +155,7 @@ impl MainWindow {
         if closing.is_empty() {
             return;
         }
-        let lead = format!("This closes {} tabs.", closing.len());
+        let lead = format!("This closes {}.", counted(closing.len(), "tab", "tabs"));
         let names = if to_right {
             ("Close Tabs to the Right?", "Close Tabs", "close-right")
         } else {

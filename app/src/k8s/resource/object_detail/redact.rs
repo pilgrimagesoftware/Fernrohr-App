@@ -7,6 +7,7 @@
 //! which is what the Secret section shows beside each key.
 
 use crate::k8s::cluster::discovery::DiscoveredKind;
+use crate::util::count::counted;
 use kube::api::DynamicObject;
 use serde_json::Value;
 
@@ -61,8 +62,7 @@ fn redact_values(fields: &mut Value) {
 
 /// What a value is replaced with.
 pub(super) fn placeholder(size: usize) -> String {
-    let unit = if size == 1 { "byte" } else { "bytes" };
-    format!("<redacted: {size} {unit}>")
+    format!("<redacted: {}>", counted(size, "byte", "bytes"))
 }
 
 /// The size a [`placeholder`] states, or `None` for any other text.

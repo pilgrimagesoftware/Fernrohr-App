@@ -15,6 +15,7 @@ use crate::k8s::test_cluster::FakeCluster;
 use crate::keymap::{self, KeymapConfig};
 use crate::ui::nav::NavTarget;
 use crate::ui::panel_title::PanelScope;
+use crate::ui::typography::recorder::with_recorded_text;
 use base64::Engine as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::table::ColumnSort;
@@ -69,6 +70,7 @@ fn open(cx: &mut TestAppContext, namespaces: &[&str], seed: impl Fn(&FakeCluster
         crate::runtime::init(cx);
         let mut registry = CommandRegistry::new();
         super::register_commands(&mut registry);
+        crate::k8s::resource::helm::actions::register_commands(&mut registry);
         let bindings = keymap::bindings(&registry, &KeymapConfig::default(), cx);
         cx.bind_keys(bindings);
     });
@@ -168,7 +170,7 @@ async fn uninstalled_releases_show_only_when_asked(cx: &mut TestAppContext) {
     });
     h.wait_for("listed web alone", |rows| names(rows) == ["web"]);
 
-    h.vcx.dispatch_action(super::commands::ToggleUninstalled);
+    h.vcx.simulate_keystrokes("u");
     let rows = h.wait_for("listed old too", |rows| rows.len() == 2);
     assert_eq!(names(&rows), ["old", "web"]);
 
@@ -178,6 +180,45 @@ async fn uninstalled_releases_show_only_when_asked(cx: &mut TestAppContext) {
         from_state(&saved).expect("restores").show_uninstalled,
         "the choice is saved with the panel"
     );
+}
+
+/// #570: the hint showed an empty key box. It shows `u`, and with that key
+/// removed it is marked unbound, while the palette's action still works.
+#[gpui_kit::test]
+async fn the_uninstalled_hint_shows_its_key_or_that_it_has_none(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[], |cluster| {
+        install(cluster, "shop", "web", 1, "deployed");
+        install(cluster, "shop", "old", 1, "uninstalled");
+    });
+    h.wait_for("listed web alone", |rows| names(rows) == ["web"]);
+    let drawn = |h: &mut Harness, text: &str| {
+        h.displayed();
+        h.vcx
+            .update(|window, _| crate::util::test_ui::drawn_texts(window))
+            .iter()
+            .any(|drawn| drawn == text)
+    };
+    let unbound = crate::ui::key_hint_row::UNBOUND;
+    // Two frames: the first has measured whether the row collapses.
+    h.displayed();
+    assert!(drawn(&mut h, "U"), "its key");
+    assert!(!drawn(&mut h, unbound), "every hinted command has a key");
+
+    h.vcx.update(|window, cx| {
+        cx.bind_keys([gpui_kit::KeyBinding::new(
+            "u",
+            gpui_kit::Unbind("helm_list::ToggleUninstalled".into()),
+            Some(super::commands::KEY_CONTEXT),
+        )]);
+        window.refresh();
+    });
+    assert!(!drawn(&mut h, "U"), "not the key that was removed");
+    assert!(drawn(&mut h, unbound));
+
+    h.vcx.simulate_keystrokes("u");
+    assert_eq!(h.displayed().len(), 1, "the removed key does nothing");
+    h.vcx.dispatch_action(super::commands::ToggleUninstalled);
+    h.wait_for("listed old too", |rows| rows.len() == 2);
 }
 
 #[gpui_kit::test]
@@ -227,6 +268,31 @@ async fn a_namespace_scope_lists_only_its_releases(cx: &mut TestAppContext) {
     assert_eq!(scopes, [HelmScope::Namespace("shop".into())]);
 }
 
+/// The count beside the search box reads "1 release", and while a search
+/// narrows the list takes its noun from the total (#571).
+#[test]
+fn the_count_agrees_with_its_noun() {
+    with_recorded_text(|cx, recorded| {
+        let drew = |text: &str| recorded.lines().iter().any(|(line, _)| line == text);
+        let mut h = open(cx, &["shop"], |cluster| {
+            install(cluster, "shop", "web", 1, "deployed");
+            install(cluster, "ops", "monitoring", 1, "deployed");
+        });
+        h.wait_for("listed shop's release", |rows| names(rows) == ["web"]);
+        assert!(drew("1 release"));
+        assert!(!drew("1 releases"));
+
+        install(&h.cluster, "shop", "db", 1, "deployed");
+        h.wait_for("listed both", |rows| rows.len() == 2);
+        assert!(drew("2 releases"));
+
+        h.vcx.simulate_keystrokes("/");
+        h.vcx.simulate_input("we");
+        h.wait_for("narrowed to web", |rows| names(rows) == ["web"]);
+        assert!(drew("1 of 2 releases"));
+    });
+}
+
 /// The search, from the keyboard: `/` focuses it, typing narrows the rows,
 /// Escape clears it.
 #[gpui_kit::test]
@@ -241,6 +307,22 @@ async fn the_search_narrows_from_the_keyboard(cx: &mut TestAppContext) {
     h.wait_for("narrowed to web", |rows| names(rows) == ["web"]);
     h.vcx.simulate_keystrokes("escape");
     h.wait_for("listed both again", |rows| rows.len() == 2);
+}
+
+/// The hint row named `n` while nothing bound it in this panel.
+#[gpui_kit::test]
+async fn n_opens_the_namespace_picker(cx: &mut TestAppContext) {
+    let mut h = open(cx, &[], |cluster| {
+        install(cluster, "shop", "web", 1, "deployed");
+    });
+    h.wait_for("listed web", |rows| rows.len() == 1);
+    h.vcx.simulate_keystrokes("n");
+    h.vcx.run_until_parked();
+    let panel = h.panel.clone();
+    assert!(h.vcx.update(|_, cx| {
+        let picker = panel.read(cx).namespace_picker.picker();
+        picker.is_some_and(|picker| picker.read(cx).is_open())
+    }));
 }
 
 #[gpui_kit::test]

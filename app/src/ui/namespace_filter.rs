@@ -22,6 +22,7 @@ use crate::config::namespaces::{NamespaceSetConfig, SetId};
 use crate::ui::list_search::Query;
 use crate::ui::namespace_sets::store::NamespaceSets;
 use crate::ui::panel_title::namespaces_offered;
+use crate::util::count::counted;
 use gpui_kit::component::command::{Command, CommandItem, CommandState};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -104,15 +105,11 @@ pub fn member_count(members: &[String], cluster: &[String]) -> String {
         .iter()
         .filter(|member| cluster.contains(member))
         .count();
-    let noun = if total == 1 {
-        "namespace"
-    } else {
-        "namespaces"
-    };
+    let all = counted(total, "namespace", "namespaces");
     if cluster.is_empty() || present == total {
-        format!("{total} {noun}")
+        all
     } else {
-        format!("{present} of {total} {noun}")
+        format!("{present} of {all}")
     }
 }
 

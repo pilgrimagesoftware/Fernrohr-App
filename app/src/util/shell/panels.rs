@@ -1,6 +1,7 @@
 //! How the window recognises a panel it already holds: `PanelKey`, the open-panel bookkeeping, restored panel keys, and which context a pod-scoped panel reads.
 
 use super::*;
+use crate::util::count::counted;
 
 /// Enough to recognise a panel the dock already holds: which kind, in which
 /// cluster, over which namespace scope. The spec's rule is "the same kind,
@@ -188,8 +189,8 @@ fn active_context(contexts: &[String], active: usize) -> Option<String> {
     let context = contexts.get(active).cloned();
     if context.is_none() {
         log::warn!(
-            "active context index {active} is out of range for {} held context(s)",
-            contexts.len()
+            "active context index {active} is out of range for {}",
+            counted(contexts.len(), "held context", "held contexts")
         );
     }
     context

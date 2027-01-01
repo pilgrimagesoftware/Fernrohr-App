@@ -3,10 +3,8 @@
 
 use super::actions::hint_selector;
 use super::commands::{
-    CONFIGURATION_TAB_KEY, CONTAINERS_TAB_KEY, EVENTS_TAB_KEY, MANAGED_FIELDS_TAB_KEY,
-    OVERVIEW_TAB_KEY, PANEL_KEY_CONTEXT, SelectConfigurationTab, SelectContainersTab,
-    SelectEventsTab, SelectManagedFieldsTab, SelectOverviewTab, SelectVolumesTab, TOGGLE_VIEW_KEY,
-    ToggleDetailView, VIEW_LOGS_FLIPPED_KEY, VIEW_LOGS_KEY, VOLUMES_TAB_KEY, ViewLogs,
+    PANEL_KEY_CONTEXT, SelectConfigurationTab, SelectContainersTab, SelectEventsTab,
+    SelectManagedFieldsTab, SelectOverviewTab, SelectVolumesTab, ToggleDetailView, ViewLogs,
     ViewLogsFlipped,
 };
 use super::fetch::PodDetailState;
@@ -208,25 +206,13 @@ impl Render for PodDetailPanel {
         let window_contexts = crate::util::shell::window_context_count(window, cx);
         let has_links = !self.followable(cx).is_empty();
         let yaml = self.viewing == DetailView::Yaml;
-        let toggle_key = crate::ui::key_hint_row::live_key(
-            &ToggleDetailView,
-            Some(PANEL_KEY_CONTEXT),
-            TOGGLE_VIEW_KEY,
-            window,
-        );
-        let logs_key = crate::ui::key_hint_row::live_key(
-            &ViewLogs,
-            Some(PANEL_KEY_CONTEXT),
-            VIEW_LOGS_KEY,
-            window,
-        );
+        let toggle_key =
+            crate::ui::key_hint_row::live_key(&ToggleDetailView, Some(PANEL_KEY_CONTEXT), window);
+        let logs_key =
+            crate::ui::key_hint_row::live_key(&ViewLogs, Some(PANEL_KEY_CONTEXT), window);
         let logs_hint = KeyHint::new(logs_key, "Logs");
-        let logs_flipped_key = crate::ui::key_hint_row::live_key(
-            &ViewLogsFlipped,
-            Some(PANEL_KEY_CONTEXT),
-            VIEW_LOGS_FLIPPED_KEY,
-            window,
-        );
+        let logs_flipped_key =
+            crate::ui::key_hint_row::live_key(&ViewLogsFlipped, Some(PANEL_KEY_CONTEXT), window);
         let logs_flipped_hint =
             KeyHint::new(logs_flipped_key, crate::ui::logs_panels::flipped_label(cx));
         let shellable = !self.running().is_empty();
@@ -249,23 +235,15 @@ impl Render for PodDetailPanel {
             cx,
         );
         let tab_key = |section: DetailSection| -> Kbd {
-            let (action, literal): (&dyn Action, &str) = match section {
-                DetailSection::Overview => (&SelectOverviewTab as &dyn Action, OVERVIEW_TAB_KEY),
-                DetailSection::Containers => {
-                    (&SelectContainersTab as &dyn Action, CONTAINERS_TAB_KEY)
-                }
-                DetailSection::Configuration => (
-                    &SelectConfigurationTab as &dyn Action,
-                    CONFIGURATION_TAB_KEY,
-                ),
-                DetailSection::Volumes => (&SelectVolumesTab as &dyn Action, VOLUMES_TAB_KEY),
-                DetailSection::Events => (&SelectEventsTab as &dyn Action, EVENTS_TAB_KEY),
-                DetailSection::ManagedFields => (
-                    &SelectManagedFieldsTab as &dyn Action,
-                    MANAGED_FIELDS_TAB_KEY,
-                ),
+            let action: &dyn Action = match section {
+                DetailSection::Overview => &SelectOverviewTab,
+                DetailSection::Containers => &SelectContainersTab,
+                DetailSection::Configuration => &SelectConfigurationTab,
+                DetailSection::Volumes => &SelectVolumesTab,
+                DetailSection::Events => &SelectEventsTab,
+                DetailSection::ManagedFields => &SelectManagedFieldsTab,
             };
-            crate::ui::key_hint_row::live_key(action, Some(PANEL_KEY_CONTEXT), literal, window)
+            crate::ui::key_hint_row::live_key(action, Some(PANEL_KEY_CONTEXT), window)
         };
         // The pod's name (and, in a multi-context window, its context) on the left;
         // the tab and view-toggle hints on the right.

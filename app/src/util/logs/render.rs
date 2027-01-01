@@ -108,12 +108,8 @@ impl Render for LogsPanel {
         let streaming = view.terminal_message().is_none() && !view.ended();
         let previous = self.previous;
         let this_previous = cx.weak_entity();
-        let previous_key = crate::ui::key_hint_row::live_key(
-            &TogglePreviousLogs,
-            Some(PANEL_KEY_CONTEXT),
-            PREVIOUS_KEY,
-            window,
-        );
+        let previous_key =
+            crate::ui::key_hint_row::live_key(&TogglePreviousLogs, Some(PANEL_KEY_CONTEXT), window);
         let control_bar = self.current.is_some().then(|| {
             // Every row, the end marker included, so the bottom is the last.
             let line_count = view.row_count();

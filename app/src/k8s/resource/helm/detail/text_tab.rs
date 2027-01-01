@@ -1,14 +1,15 @@
 //! Drawing the Values and Manifest tabs (helm-releases D6): which revision
 //! they show, hidden until revealed with the reveal key shown, and once
 //! revealed the text as plain monospace lines with Hide and Copy controls.
+//! Copy itself - its key, button and feedback - is the Overview tab's too.
 
 use super::commands::{
-    COPY_KEY, CopyManifest, CopyValues, MANIFEST_REVEALED_KEY_CONTEXT, PANEL_KEY_CONTEXT,
-    ToggleReveal, VALUES_REVEALED_KEY_CONTEXT,
+    CopyManifest, CopyOverview, CopyValues, MANIFEST_REVEALED_KEY_CONTEXT,
+    OVERVIEW_SHOWN_KEY_CONTEXT, PANEL_KEY_CONTEXT, ToggleReveal, VALUES_REVEALED_KEY_CONTEXT,
 };
 use super::panel::{HelmReleasePanel, ReleaseTab};
 use super::reveal::{RevealState, Revealed};
-use crate::ui::copy::{CopiedFeedback, copied_selector};
+use crate::ui::copy::{CopiedFeedback, copied_selector, copy_with_feedback};
 use crate::ui::key_hint_row::KeyHint;
 use crate::ui::style::{self, Tone};
 use gpui_kit::assets::IconName;
@@ -30,22 +31,41 @@ fn copy_action(tab: ReleaseTab) -> Option<(&'static dyn Action, &'static str)> {
     match tab {
         ReleaseTab::Values => Some((&CopyValues, VALUES_REVEALED_KEY_CONTEXT)),
         ReleaseTab::Manifest => Some((&CopyManifest, MANIFEST_REVEALED_KEY_CONTEXT)),
-        ReleaseTab::Overview | ReleaseTab::History | ReleaseTab::Notes | ReleaseTab::Resources => {
-            None
-        }
+        ReleaseTab::Overview => Some((&CopyOverview, OVERVIEW_SHOWN_KEY_CONTEXT)),
+        ReleaseTab::History | ReleaseTab::Notes | ReleaseTab::Resources => None,
     }
 }
 
 impl HelmReleasePanel {
-    /// The current tab's Copy action and its key context, while its text is
-    /// revealed.
-    fn offered_copy(&self, cx: &App) -> Option<(&'static dyn Action, &'static str)> {
-        self.revealed_text(self.tab, cx)?;
-        copy_action(self.tab)
+    /// What Copy puts on the clipboard from `tab`: the Overview's fields, or
+    /// the Values or Manifest text while it is revealed.
+    fn copyable_text(&self, tab: ReleaseTab, cx: &App) -> Option<String> {
+        match tab {
+            ReleaseTab::Overview => self.overview_text(cx),
+            _ => self.revealed_text(tab, cx).map(str::to_string),
+        }
     }
 
-    /// The panel's key context, plus the current tab's Copy context while its
-    /// text is revealed, or the sortable lists' while a table shows. Every
+    /// Copies `tab`'s text and shows `feedback` - only ever offered while
+    /// there is some.
+    fn copy_tab(&self, tab: ReleaseTab, feedback: &Entity<CopiedFeedback>, cx: &mut App) {
+        if let Some(text) = self.copyable_text(tab, cx) {
+            copy_with_feedback(&text, feedback, cx);
+        }
+    }
+
+    /// The current tab's Copy action and its key context, while it has text
+    /// to copy.
+    fn offered_copy(&self, cx: &App) -> Option<(&'static dyn Action, &'static str)> {
+        let offered = match self.tab {
+            ReleaseTab::Overview => self.overview_shown(cx),
+            tab => self.revealed_text(tab, cx).is_some(),
+        };
+        offered.then(|| copy_action(self.tab)).flatten()
+    }
+
+    /// The panel's key context, plus the current tab's Copy context while it
+    /// has text to copy, or the sortable lists' while a table shows. Every
     /// pairing is in `KEY_CONTEXT_GROUPS`.
     pub(super) fn key_context(&self, cx: &App) -> KeyContext {
         let mut context = KeyContext::default();
@@ -62,18 +82,12 @@ impl HelmReleasePanel {
     /// Copy's hint, while there is text to copy.
     pub(super) fn copy_hint(&self, window: &Window, cx: &App) -> Option<KeyHint> {
         let (action, context) = self.offered_copy(cx)?;
-        Some(KeyHint::for_action(
-            action,
-            Some(context),
-            COPY_KEY,
-            "Copy",
-            window,
-        ))
+        Some(KeyHint::for_action(action, Some(context), "Copy", window))
     }
 
-    /// Handles the current tab's Copy action on `el`, only while its text is
-    /// revealed. The key and the palette land here; the button calls
-    /// `copy_revealed` with the same feedback.
+    /// Handles the current tab's Copy action on `el`, only while there is
+    /// text to copy. The key and the palette land here; the button calls
+    /// `copy_tab` with the same feedback.
     pub(super) fn handle_copy(&self, el: Div, window: &mut Window, cx: &mut Context<Self>) -> Div {
         if self.offered_copy(cx).is_none() {
             return el;
@@ -81,24 +95,31 @@ impl HelmReleasePanel {
         let tab = self.tab;
         let feedback = CopiedFeedback::of(&copy_id(tab), window, cx);
         match tab {
-            ReleaseTab::Values => el.on_action(cx.listener(move |this, _: &CopyValues, _, cx| {
-                this.copy_revealed(tab, &feedback, cx)
-            })),
-            ReleaseTab::Manifest => {
-                el.on_action(cx.listener(move |this, _: &CopyManifest, _, cx| {
-                    this.copy_revealed(tab, &feedback, cx)
+            ReleaseTab::Overview => {
+                el.on_action(cx.listener(move |this, _: &CopyOverview, _, cx| {
+                    this.copy_tab(tab, &feedback, cx)
                 }))
             }
-            ReleaseTab::Overview
-            | ReleaseTab::History
-            | ReleaseTab::Notes
-            | ReleaseTab::Resources => el,
+            ReleaseTab::Values => el.on_action(
+                cx.listener(move |this, _: &CopyValues, _, cx| this.copy_tab(tab, &feedback, cx)),
+            ),
+            ReleaseTab::Manifest => {
+                el.on_action(cx.listener(move |this, _: &CopyManifest, _, cx| {
+                    this.copy_tab(tab, &feedback, cx)
+                }))
+            }
+            ReleaseTab::History | ReleaseTab::Notes | ReleaseTab::Resources => el,
         }
     }
 
-    /// The Copy button beside Hide: its key, and for a moment after any copy
-    /// a check mark and "Copied".
-    fn copy_control(&self, tab: ReleaseTab, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    /// The Copy button, beside Hide or over the Overview: its key, and for
+    /// a moment after any copy a check mark and "Copied".
+    pub(super) fn copy_control(
+        &self,
+        tab: ReleaseTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let id = copy_id(tab);
         let feedback = CopiedFeedback::of(&id, window, cx);
         let copied = feedback.read(cx).shown();
@@ -118,7 +139,7 @@ impl HelmReleasePanel {
             .ghost()
             .debug_selector(|| "helm-release-copy".into())
             .on_click(move |_, _window, cx| {
-                let _ = this.update(cx, |this, cx| this.copy_revealed(tab, &feedback, cx));
+                let _ = this.update(cx, |this, cx| this.copy_tab(tab, &feedback, cx));
             });
         div()
             .when(copied, |el| el.debug_selector(move || selector))

@@ -12,6 +12,7 @@ use crate::ui::link::FollowReference;
 use crate::ui::nav::OpenMode;
 use crate::ui::style::{self, Tone};
 use crate::ui::viewer::viewer_for;
+use crate::util::count::counted;
 use gpui_kit::*;
 use std::rc::Rc;
 
@@ -157,8 +158,7 @@ impl HelmReleasePanel {
 fn unreadable_note(listed: &Listed, cx: &App) -> Option<Div> {
     let documents = match listed.unreadable {
         0 => return None,
-        1 => "1 document".to_string(),
-        count => format!("{count} documents"),
+        count => counted(count, "document", "documents"),
     };
     Some(
         div()

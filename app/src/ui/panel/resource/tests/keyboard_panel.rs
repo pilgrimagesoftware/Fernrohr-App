@@ -226,8 +226,7 @@ async fn slash_focuses_filter_typing_narrows_and_escape_clears_it(cx: &mut TestA
 
 /// Section 4.3: the hint row reads the live keymap rather than printing a key
 /// no binding answers to - every action it names must actually resolve once
-/// the panel's bindings are registered, or `hint_row`'s fallback would be
-/// silently masking a missing binding.
+/// the panel's bindings are registered, or `hint_row` would call it unbound.
 #[gpui_kit::test]
 async fn every_hinted_action_resolves_in_the_live_keymap(cx: &mut TestAppContext) {
     bind_panel_keys(cx);

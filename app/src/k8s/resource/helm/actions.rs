@@ -13,9 +13,7 @@ mod flow;
 mod manifest;
 mod view;
 
-pub(crate) use commands::{
-    ROLLBACK_KEY, RollbackRelease, UNINSTALL_KEY, UninstallRelease, register_commands,
-};
+pub(crate) use commands::{RollbackRelease, UninstallRelease, register_commands};
 pub(crate) use flow::{
     ActionHost, ActionState, RevisionLine, Rollback, confirm_rollback, confirm_uninstall, ready,
 };
