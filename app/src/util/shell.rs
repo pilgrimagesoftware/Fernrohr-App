@@ -42,6 +42,7 @@ mod agent;
 mod app;
 mod arrange;
 mod close_agents;
+mod column_choices;
 mod contexts;
 mod empty_dock;
 mod exec;
@@ -122,7 +123,8 @@ pub use app::{SetContextTunnel, default_workspace_path, init};
 pub(crate) use layout::{close_window, is_main_window, window_context_count, window_contexts};
 pub(crate) use logs_open::open_pods_logs;
 pub use main_window::MainWindow;
-// The list panels (`k8s::resource`) read and record per-kind sorts.
+// The list panels (`k8s::resource`) read and record per-kind sorts and columns.
+pub(crate) use column_choices::ColumnChoices;
 pub(crate) use resource_groups::ResourceGroupMemory;
 pub(crate) use sort_defaults::SortDefaults;
 // `agent-mcp`'s navigation tools (`mcp::navigate`) are the callers.

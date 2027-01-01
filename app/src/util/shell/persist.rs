@@ -18,6 +18,7 @@ pub fn open_saved_or_default(cx: &mut App, workspace_path: &Path) {
         &workspace.namespace_default_sets,
     );
     super::sort_defaults::SortDefaults::load(cx, workspace.sort_defaults.clone());
+    super::column_choices::ColumnChoices::load(cx, workspace.column_choices.clone());
     super::resource_groups::ResourceGroupMemory::load(cx, workspace.resource_groups.clone());
     let layouts = if workspace.windows.is_empty() {
         vec![WindowLayout::default()]
@@ -81,12 +82,14 @@ pub fn save(cx: &mut App, workspace_path: &Path) {
     let (namespace_defaults, namespace_default_sets) =
         super::namespace_defaults::NamespaceDefaults::snapshot(cx);
     let sort_defaults = super::sort_defaults::SortDefaults::snapshot(cx);
+    let column_choices = super::column_choices::ColumnChoices::snapshot(cx);
     let resource_groups = super::resource_groups::ResourceGroupMemory::snapshot(cx);
     let workspace = WorkspaceConfig {
         windows,
         namespace_defaults,
         namespace_default_sets,
         sort_defaults,
+        column_choices,
         resource_groups,
     };
     if let Err(error) = config::save(workspace_path, &workspace) {
