@@ -120,12 +120,14 @@ pub(super) fn upgrade(config: &mut KeymapConfig, text: &str) -> Option<String> {
         .bindings
         .retain(|id, keys| !is_empty_default(id, keys));
 
-    let upgraded = edit(text);
+    let upgraded = edit(text).unwrap_or_default();
     // The edit works on the file's text, so check what it reads back as. The
     // upgrade still holds for this run if it's wrong, and the next one tries
     // again.
     if toml::from_str::<KeymapConfig>(&upgraded).as_ref() != Ok(config) {
-        log::warn!("couldn't edit keymap.toml, so it stays in the old format");
+        log::warn!(
+            "couldn't edit keymap.toml, so it stays in the old format until a key is saved in Settings"
+        );
         return None;
     }
     Some(upgraded)
@@ -143,21 +145,20 @@ struct Spans {
     bindings: Option<Spanned<BTreeMap<Spanned<String>, Spanned<String>>>>,
 }
 
-/// `text` with the empty defaults cut out and `format` set.
-fn edit(text: &str) -> String {
-    let Ok(Spans { format, bindings }) = toml::from_str(text) else {
-        return text.to_string();
-    };
+/// `text` with the empty defaults cut out and `format` set. `None` if a
+/// position doesn't fit the text: this runs at startup, so it must not panic.
+fn edit(text: &str) -> Option<String> {
+    let Spans { format, bindings } = toml::from_str(text).ok()?;
     let mut edited = text.to_string();
     // A `format` that's there is replaced at its own width, so that the
     // positions below hold. A missing one goes in last, at the top.
     if let Some(format) = &format {
         let old = format.span();
         let width = old.len();
-        edited.replace_range(old, &format!("{FORMAT:<width$}"));
+        replace(&mut edited, old, &format!("{FORMAT:<width$}"))?;
     }
     if let Some(bindings) = bindings {
-        let cut = if text[bindings.span()].starts_with('{') {
+        let cut = if text.get(bindings.span())?.starts_with('{') {
             inline_entry
         } else {
             entry_line
@@ -171,57 +172,62 @@ fn edit(text: &str) -> String {
         // From the last one back, so that the positions still to come hold.
         entries.sort_by_key(|entry| std::cmp::Reverse(entry.start));
         for entry in entries {
-            let range = cut(&edited, entry);
-            edited.replace_range(range, "");
+            let range = cut(&edited, entry)?;
+            replace(&mut edited, range, "")?;
         }
     }
     if format.is_none() {
         // The top is the one place a root key is always allowed.
-        let top = if text.starts_with(BOM) {
-            BOM.len_utf8()
-        } else {
-            0
-        };
+        let top = top(text);
         let newline = match text.find('\n') {
             Some(end) if text[..end].ends_with('\r') => "\r\n",
             _ => "\n",
         };
-        edited.insert_str(top, &format!("format = {FORMAT}{newline}"));
+        let line = format!("format = {FORMAT}{newline}");
+        replace(&mut edited, top..top, &line)?;
     }
-    edited
+    Some(edited)
 }
 
-const BOM: char = '\u{feff}';
+/// `String::replace_range`, but `None` where that panics.
+fn replace(text: &mut String, range: Range<usize>, with: &str) -> Option<()> {
+    text.get(range.clone())?;
+    text.replace_range(range, with);
+    Some(())
+}
+
+/// Where the first line starts: after the BOM, if there is one.
+fn top(text: &str) -> usize {
+    text.len() - text.trim_start_matches('\u{feff}').len()
+}
 
 /// What to cut for an `entry` on a line of its own: the line, or only up to
 /// the comment that follows the entry.
-fn entry_line(text: &str, entry: Range<usize>) -> Range<usize> {
-    // Not `entry.start`: a dotted `bindings."id"` starts before its id.
-    let start = text[..entry.start].rfind('\n').map_or(0, |at| at + 1);
-    let rest = &text[entry.end..];
+fn entry_line(text: &str, entry: Range<usize>) -> Option<Range<usize>> {
+    // Not `entry.start`: a dotted `bindings."id"` starts before its id. On the
+    // first line, a BOM stays: `format` goes in after it.
+    let before = text.get(..entry.start)?;
+    let start = before.rfind('\n').map_or(top(text), |at| at + 1);
+    let rest = text.get(entry.end..)?;
     let line = rest.split_inclusive('\n').next().unwrap_or_default();
     let comment = line.len() - line.trim_start().len();
-    start..entry.end + comment
+    Some(start..entry.end + comment)
 }
 
 /// What to cut for an `entry` of an inline table: it and one of the commas
 /// around it.
-fn inline_entry(text: &str, entry: Range<usize>) -> Range<usize> {
+fn inline_entry(text: &str, entry: Range<usize>) -> Option<Range<usize>> {
     let blank = |c| c == ' ' || c == '\t';
-    let rest = &text[entry.end..];
+    let rest = text.get(entry.end..)?;
     let after = rest.trim_start_matches(blank);
     if let Some(next) = after.strip_prefix(',') {
-        return entry.start..text.len() - next.trim_start_matches(blank).len();
+        return Some(entry.start..text.len() - next.trim_start_matches(blank).len());
     }
     // The last entry: the comma before it goes, if it's on the same line. On
     // an earlier one it may be a comment's, and a trailing comma is allowed.
-    match text[..entry.start]
-        .trim_end_matches(blank)
-        .strip_suffix(',')
-    {
-        Some(before) => before.len()..entry.end,
-        None => entry,
-    }
+    let before = text.get(..entry.start)?.trim_end_matches(blank);
+    let start = before.strip_suffix(',').map_or(entry.start, str::len);
+    Some(start..entry.end)
 }
 
 #[cfg(test)]

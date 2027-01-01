@@ -213,6 +213,11 @@ fn other_layouts_of_the_file_upgrade_too() {
             "bindings.\"helm.show_uninstalled\" = \"\" # was v\nbindings.\"pods.logs\" = \"l\"\n",
             "format = 2\n# was v\nbindings.\"pods.logs\" = \"l\"\n",
         ),
+        // The entry cut from the first line doesn't take the BOM with it.
+        (
+            "\u{feff}bindings.\"helm.show_uninstalled\" = \"\"",
+            "\u{feff}format = 2\n",
+        ),
         (
             "format = 1 # old\n[bindings]\n",
             "format = 2 # old\n[bindings]\n",
@@ -245,4 +250,16 @@ fn a_file_that_cant_be_written_still_gives_the_new_keys() {
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(key("helm.show_uninstalled", &keymap), "u");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A position that doesn't fit the text stops the edit, not the app.
+#[test]
+fn a_position_outside_the_text_is_refused() {
+    for entry in [1..2, 2..9, 9..9] {
+        assert_eq!(super::entry_line("é", entry.clone()), None);
+        assert_eq!(super::inline_entry("é", entry.clone()), None);
+        let mut text = "é".to_string();
+        assert_eq!(super::replace(&mut text, entry, ""), None);
+        assert_eq!(text, "é");
+    }
 }
