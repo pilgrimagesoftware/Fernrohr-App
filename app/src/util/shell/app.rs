@@ -192,6 +192,7 @@ pub fn register_commands(registry: &mut CommandRegistry) {
     crate::ui::manual_tunnel::register_commands(registry);
     crate::ui::agent_setup::register_commands(registry);
     crate::ui::list_sort::register_commands(registry);
+    crate::ui::list_columns::commands::register_commands(registry);
 }
 
 /// Builds the command registry, binds its commands' actions - each to
@@ -217,6 +218,7 @@ pub fn init(cx: &mut App, workspace_path: PathBuf, keymap_path: &Path) {
         crate::k8s::resource::object_list::LIST_KEY_CONTEXT,
         crate::k8s::resource::pods::PANEL_KEY_CONTEXT,
         crate::k8s::resource::helm::list::LIST_KEY_CONTEXT,
+        crate::ui::list_columns::commands::CHOOSER_LIST_KEY_CONTEXT,
     ]));
     super::panel_focus::register_unfocused_fallbacks(cx);
     crate::ui::settings::init(cx);

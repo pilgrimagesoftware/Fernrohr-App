@@ -28,7 +28,7 @@ fn layout(dock: &DockAreaState) -> SavedLayout {
     .expect("a layout")
 }
 
-fn load(shell: &mut Shell, layout: SavedLayout, mode: LoadMode) {
+pub(super) fn load(shell: &mut Shell, layout: SavedLayout, mode: LoadMode) {
     let main = shell.main.clone();
     shell.vcx.update(|window, cx| {
         main.update(cx, |main, cx| main.load_layout(layout, mode, window, cx));
@@ -68,7 +68,7 @@ fn edit(state: &mut PanelState, list: List, change: &dyn Fn(&mut Value)) {
 
 /// A layout saved while `list`'s kind hid its column, and the columns the
 /// list showed then. The kind is back to showing every column.
-fn layout_hiding(cx: &mut TestAppContext, list: List) -> (SavedLayout, Vec<String>) {
+pub(super) fn layout_hiding(cx: &mut TestAppContext, list: List) -> (SavedLayout, Vec<String>) {
     choose(cx, list, choice(&[], &[list.column]));
     let mut shell = super::listing(cx, list, A);
     let shown = shell.columns(list, A);

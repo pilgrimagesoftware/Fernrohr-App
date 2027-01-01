@@ -67,6 +67,9 @@ impl PodsPanel {
                 window,
             ))
             .hint(hint(&ShowPodYaml, "YAML", window))
+            .when(self.node.is_none(), |row| {
+                row.hint(crate::ui::list_columns::choose_hint(window))
+            })
             .hint(crate::ui::bulk::commands::check_hint(window))
             .hint(crate::ui::bulk::commands::check_all_hint(window))
             .when(shellable, |row| {

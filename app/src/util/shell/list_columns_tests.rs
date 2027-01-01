@@ -1,11 +1,13 @@
 //! `list-table-columns` in real windows, with the app's keymap, over fake
 //! clusters: one harness for all four lists, as the choice works the same in
 //! each. [`live`] is a choice reaching every list of the kind, [`layouts`]
-//! what a saved layout and a relaunch bring back.
+//! what a saved layout and a relaunch bring back, [`chooser`] the dialog that
+//! edits one.
 //!
 //! Named imports, not `use super::*`: see `util/shell.rs` on the
 //! macro-expansion budget.
 
+mod chooser;
 mod layouts;
 mod live;
 

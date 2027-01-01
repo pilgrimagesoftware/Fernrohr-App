@@ -23,8 +23,11 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::*;
 
 /// The Events panel element's identifiers, for `keymap::conflicts` (#331).
-pub(crate) const KEY_CONTEXT_GROUP: &[&str] =
-    &[PANEL_KEY_CONTEXT, crate::ui::list_sort::KEY_CONTEXT];
+pub(crate) const KEY_CONTEXT_GROUP: &[&str] = &[
+    PANEL_KEY_CONTEXT,
+    crate::ui::list_sort::KEY_CONTEXT,
+    crate::ui::list_columns::commands::PANEL_KEY_CONTEXT,
+];
 
 /// The hint row's id, which keeps whether it is collapsed.
 pub(super) const HINTS_ID: &str = "events-hints";
@@ -257,7 +260,8 @@ impl EventsPanel {
             .hint(Self::hint(&FilterByType, "Type", window))
             .hint(Self::hint(&FilterByKind, "Kind", window))
             .hint(Self::hint(&FilterByReason, "Reason", window))
-            .hint(Self::hint(&ClearFilters, "Clear filters", window));
+            .hint(Self::hint(&ClearFilters, "Clear filters", window))
+            .hint(crate::ui::list_columns::choose_hint(window));
         div()
             .size_full()
             .flex()
@@ -278,7 +282,8 @@ impl EventsPanel {
                     .child(count)
                     .into_any_element()]
                 .into_iter()
-                .chain(refreshing.then(|| list_state::refreshing(cx))),
+                .chain(refreshing.then(|| list_state::refreshing(cx)))
+                .chain([crate::ui::list_columns::choose_button(window, cx)]),
                 Some(&self.scope),
                 cx,
             ))
@@ -350,7 +355,10 @@ impl Render for EventsPanel {
         let mut key_context = KeyContext::default();
         key_context.add(PANEL_KEY_CONTEXT);
         key_context.add(crate::ui::list_sort::KEY_CONTEXT);
-        crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.table.clone(), cx)
+        key_context.add(crate::ui::list_columns::commands::PANEL_KEY_CONTEXT);
+        let panel =
+            crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.table.clone(), cx);
+        crate::ui::list_columns::on_choose_columns(panel, cx)
             .size_full()
             .key_context(key_context)
             .track_focus(&self.focus_handle)
