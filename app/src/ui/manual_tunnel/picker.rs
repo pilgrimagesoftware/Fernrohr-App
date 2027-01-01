@@ -4,6 +4,7 @@
 //! list's own highlight, never the row Enter acts on (`keyboard-first.md`).
 
 use crate::tunnel::manual::{Decision, ManualConfirmations};
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::command::{Command as CommandList, CommandItem, CommandState};
@@ -50,7 +51,7 @@ pub(crate) fn open(decision: Decision, window: &mut Window, cx: &mut App) {
         Decision::Proceed => "Proceed with Which Tunnel?",
         Decision::Cancel => "Cancel Which Tunnel?",
     };
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let picker = picker.clone();
         dialog
             .title(title)

@@ -106,8 +106,8 @@ async fn the_status_bar_switcher_switches_the_theme(cx: &mut TestAppContext) {
     });
     first.simulate_click(center, Modifiers::none());
     first.run_until_parked();
-    // System, Light, Dark: the third item.
-    for key in ["down", "down", "down", "enter"] {
+    // System, Light, Dark. The menu opens on the checked one, Light.
+    for key in ["down", "enter"] {
         first.simulate_keystrokes(key);
         first.run_until_parked();
         if mode(&mut first) == ThemeMode::Dark {

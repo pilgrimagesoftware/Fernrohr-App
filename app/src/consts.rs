@@ -215,7 +215,7 @@ pub(crate) const SHORTCUT_TIMEOUT_MAX_SECS: u8 = 10;
 pub(crate) const SHORTCUT_TIMEOUT_DEFAULT_SECS: u8 = 3;
 
 /// GPUI's own wait before it flushes an ambiguous pending chord - its
-/// crate-private `PENDING_INPUT_TIMEOUT` in gpui-pre 0.3.7, which can't be read
+/// crate-private `PENDING_INPUT_TIMEOUT` in gpui 0.3.0, which can't be read
 /// from here. The status bar pauses that timer for the rest of the preference
 /// and lets this much run out at the end, so the total is the preference. A test
 /// pins the total wait, so a GPUI release that changes this fails it.

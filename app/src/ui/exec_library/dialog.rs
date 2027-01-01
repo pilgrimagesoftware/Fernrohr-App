@@ -15,6 +15,7 @@ use super::run::{self, Place};
 use super::store::ExecLibraryStore;
 use super::window::{self, Opener};
 use crate::config::exec_library::{Entry, EntryError, Field, Target, WorkloadKind};
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -56,7 +57,7 @@ pub(crate) fn open_with(
     let title = if editing { "Edit Entry" } else { "New Entry" };
     let dialog = cx.new(|cx| EntryDialog::new(entry, editing, origin, window, cx));
     let body = dialog.clone();
-    window.open_dialog(cx, move |built, window, cx| {
+    window.open_guarded_dialog(cx, move |built, window, cx| {
         let (ok, footer_dialog) = (body.clone(), body.clone());
         built
             .title(title)

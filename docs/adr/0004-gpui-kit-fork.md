@@ -27,8 +27,13 @@ The patch: hovering a plain row only highlights it, through its own hover style.
 row still takes the selection on hover, since that is what opens it, and hovering a plain row
 while a submenu is open closes the submenu without choosing that row.
 
+A second patch, since `v1.2.0-fernrohr.2`: an Enter or Space held since before a dialog opened
+doesn't press the dialog's close button. The App guards every other button itself
+(`ui/held_keys.rs`), but the library draws this one where the App can't wrap it.
+
 **Exit condition:** drop the `[patch.crates-io]` section, and this record, once an upstream
-release stops moving the selection on hover over a plain row. The regression test
+release stops moving the selection on hover over a plain row and guards the close button
+(`the_close_button_ignores_a_held_key`, `ui/held_keys/tests.rs`). For the hover, the regression test
 `a_hovered_row_does_not_change_what_enter_activates` (`util/shell/contexts/awaiting_tests.rs`)
 tells whether a release does: it fails against unpatched gpui-kit.
 

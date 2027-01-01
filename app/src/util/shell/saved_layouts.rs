@@ -28,6 +28,7 @@ use crate::config::saved_layouts::{self, SavedLayout};
 use crate::consts::SAVED_LAYOUT_SCHEMA_VERSION;
 use crate::ui::confirm_dialog::{self, Confirmation, Severity};
 use crate::ui::confirm_text::ConfirmText;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use crate::ui::picker::saved_layouts::SavedLayoutsPicker;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::WindowExt as _;
@@ -87,7 +88,7 @@ fn open_manage_dialog(main_window: WeakEntity<MainWindow>, window: &mut Window, 
     let picker = cx.new(|cx| SavedLayoutsPicker::new(dir, main_window, window, cx));
     let key = Kbd::binding_for_action(&ManageLayouts, None, window);
     let picker_for_focus = picker.clone();
-    window.open_dialog(cx, move |built, _window, _cx| {
+    window.open_guarded_dialog(cx, move |built, _window, _cx| {
         let picker = picker.clone();
         built
             .w(px(420.))
@@ -174,7 +175,7 @@ fn open_save_dialog(main_window: WeakEntity<MainWindow>, window: &mut Window, cx
     // investigation - see its registration in `util::shell::app` for why), so
     // its binding is global like `ManageLayouts`'s own lookup just above.
     let key = Kbd::binding_for_action(&SaveLayout, None, window);
-    window.open_dialog(cx, move |built, _window, _cx| {
+    window.open_guarded_dialog(cx, move |built, _window, _cx| {
         let dialog = dialog.clone();
         built
             .w(px(420.))

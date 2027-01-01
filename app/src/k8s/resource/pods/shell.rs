@@ -9,6 +9,7 @@
 use super::*;
 use crate::k8s::resource::exec::ExecTarget;
 use crate::ui::confirm_text::ConfirmText;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use crate::util::shell::OpenExecSession;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -90,7 +91,7 @@ pub(crate) fn shell_into(
         open_shell(&selection, container, window, cx);
         return;
     }
-    window.open_dialog(cx, move |dialog, _window, cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, cx| {
         let mut footer = DialogFooter::new();
         for container in &running {
             let (selection, container) = (selection.clone(), container.clone());

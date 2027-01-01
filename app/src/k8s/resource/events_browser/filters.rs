@@ -7,8 +7,9 @@
 //! that sets one facet, from the keyboard or a filter button alike.
 
 use super::row::EventRow;
+use crate::ui::held_keys::OpenGuardedDialog as _;
+use gpui_kit::component::Root;
 use gpui_kit::component::command::{Command as CommandList, CommandItem, CommandState};
-use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -168,7 +169,7 @@ impl FacetPicker {
         });
         let state = picker.read(cx).state.clone();
         let title = format!("Filter by {}", facet.title());
-        window.open_dialog(cx, move |dialog, _window, _cx| {
+        window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
             let picker = picker.clone();
             dialog
                 .title(title.clone())

@@ -12,6 +12,7 @@
 
 use super::*;
 use crate::ui::confirm_dialog;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::dialog::DialogFooter;
 
@@ -48,7 +49,7 @@ impl TunnelsWindow {
             "Edit Tunnel"
         };
         let body = editor.clone();
-        window.open_dialog(cx, move |dialog, window, cx| {
+        window.open_guarded_dialog(cx, move |dialog, window, cx| {
             let editor = &body;
             let (ok, cancel) = (editor.clone(), editor.clone());
             dialog

@@ -5,6 +5,7 @@
 //!
 //! Owns asking and checking; what the values mean is the caller's `parse`.
 
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -58,7 +59,7 @@ pub(crate) fn open<T: 'static>(
         )
     });
     let first = view.read(cx).inputs.first().cloned();
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let view = view.clone();
         dialog
             .w(px(420.))

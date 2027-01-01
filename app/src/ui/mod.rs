@@ -18,6 +18,7 @@ pub(crate) mod exec_library;
 pub(crate) mod first_click;
 pub mod forward_indicator;
 pub mod forward_stop;
+pub(crate) mod held_keys;
 pub mod help;
 pub mod icon;
 pub mod icon_tooltip;

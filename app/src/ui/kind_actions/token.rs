@@ -8,6 +8,7 @@ use super::flow::send;
 use super::host::{KindHost, KindTarget};
 use crate::k8s::resource::kind_actions;
 use crate::k8s::resource::secret_value::{Reveal, SecretValue};
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 
@@ -43,7 +44,7 @@ pub(super) fn create<T: KindHost>(
 /// gone once the dialog closes.
 fn show(title: String, token: SecretValue, window: &mut Window, cx: &mut App) {
     let reveal = Reveal::Shown(token);
-    window.open_dialog(cx, move |dialog, _window, cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, cx| {
         let row = crate::ui::detail::secret_key_row(
             "token",
             0,

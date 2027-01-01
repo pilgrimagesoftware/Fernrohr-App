@@ -7,6 +7,7 @@
 
 use crate::k8s::cluster::port_forwards::{ForwardObject, PortForwardRequest, PortForwards};
 use crate::k8s::resource::pods::{container_label, long_running};
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::DialogFooter;
@@ -184,7 +185,7 @@ pub(crate) fn ask_port(
     cx: &mut App,
 ) {
     let chosen = Rc::new(chosen);
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let mut footer = DialogFooter::new();
         for choice in &choices {
             let (chosen, port) = (chosen.clone(), choice.port);

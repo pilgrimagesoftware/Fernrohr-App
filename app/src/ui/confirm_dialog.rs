@@ -27,6 +27,7 @@
 //! still presses the default.
 
 use crate::ui::confirm_text::ConfirmText;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{Cancel, Confirm, DialogFooter, DialogId};
@@ -37,10 +38,13 @@ use gpui_kit::*;
 use std::rc::Rc;
 
 mod arming;
+mod enter;
+mod fresh_key;
 mod keys;
 
 use arming::Arming;
 pub(crate) use arming::{Answers, open_armed};
+pub(crate) use enter::enter_runs_confirm;
 pub(crate) use keys::alternate_key_text;
 
 actions!(confirm_dialog, [ConfirmIrreversible, ConfirmAlternate]);
@@ -160,13 +164,14 @@ pub(crate) fn open_with(
     window: &mut Window,
     cx: &mut App,
 ) {
+    let arming = Arming::now(window, cx);
     show(
         confirmation,
         details,
         Rc::new(on_confirm),
         None,
         Rc::new(on_cancel),
-        Arming::NOW,
+        arming,
         window,
         cx,
     );
@@ -190,13 +195,14 @@ pub(crate) fn open_with_alternate(
     cx: &mut App,
 ) {
     debug_assert_eq!(confirmation.severity, Severity::Recoverable);
+    let arming = Arming::now(window, cx);
     show(
         confirmation,
         details,
         Rc::new(on_confirm),
         Some((alternate.into(), Rc::new(on_alternate))),
         Rc::new(on_cancel),
-        Arming::NOW,
+        arming,
         window,
         cx,
     );
@@ -236,7 +242,7 @@ fn show(
     } else {
         confirm_focus.clone()
     };
-    let id = window.open_dialog(cx, move |dialog, window, cx| {
+    let id = window.open_guarded_dialog(cx, move |dialog, window, cx| {
         // The user has the dialog in front of them: the window is active and
         // focus is on one of its buttons. Arming counts from then (S7).
         let attending = window.is_window_active()
@@ -304,16 +310,17 @@ fn show(
                         // pressed before the dialog armed holds the others
                         // back until it is let go - after the button it
                         // presses on release has decided.
-                        .capture_key_down(move |event, _, cx| {
-                            key_down.key_pressed(&event.keystroke.key, event.is_held, cx);
+                        .capture_key_down(move |event, window, cx| {
+                            key_down.key_pressed(event, window, cx);
+                            enter_runs_confirm(event, window, cx);
                         })
                         .capture_key_up(move |event, _, cx| {
                             let (key_up, key) = (key_up.clone(), event.keystroke.key.clone());
                             cx.defer(move |_| key_up.key_released(&key));
                         })
                         .when(irreversible, |buttons| {
-                            buttons.on_action(move |_: &ConfirmIrreversible, window, cx| {
-                                if !shortcut_armed.key_ready(cx) {
+                            buttons.on_action(move |action: &ConfirmIrreversible, window, cx| {
+                                if !shortcut_armed.shortcut_ready(action, cx) {
                                     return;
                                 }
                                 window.close_dialog(cx);
@@ -321,8 +328,8 @@ fn show(
                             })
                         })
                         .when_some(alternate.clone(), |buttons, (_, on_alternate)| {
-                            buttons.on_action(move |_: &ConfirmAlternate, window, cx| {
-                                if !alt_key_armed.key_ready(cx) {
+                            buttons.on_action(move |action: &ConfirmAlternate, window, cx| {
+                                if !alt_key_armed.shortcut_ready(action, cx) {
                                     return;
                                 }
                                 window.close_dialog(cx);

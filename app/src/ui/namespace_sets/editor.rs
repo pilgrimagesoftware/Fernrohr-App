@@ -16,6 +16,7 @@ use super::store::NamespaceSets;
 use super::{CreateNamespaceSet, EditNamespaceSet};
 use crate::config::namespaces::{SetError, SetId};
 use crate::k8s::cluster::namespaces::NamespaceList;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use crate::ui::namespace_filter::{NamespaceFilter, host_callbacks};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Root;
@@ -66,7 +67,7 @@ pub fn open(
     };
     // The command's live key, beside the title while it has one.
     let key = Kbd::binding_for_action(action, None, window);
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let editor = editor.clone();
         dialog
             .w(px(480.))

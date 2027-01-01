@@ -180,3 +180,25 @@ async fn a_running_sidecar_is_offered_and_opened(cx: &mut TestAppContext) {
     assert_eq!(opened.len(), 1);
     assert_eq!(opened[0].target.container, "proxy");
 }
+
+/// The key that opened the container chooser, still down, picks none.
+#[gpui_kit::test]
+async fn the_container_chooser_ignores_a_held_key(cx: &mut TestAppContext) {
+    use crate::ui::held_keys::test_support::{held_keys_press_nothing, host_window};
+    let mut vcx = host_window(cx);
+    held_keys_press_nothing(
+        &mut vcx,
+        &super::container_button_id("app"),
+        |window, cx| {
+            let containers = vec!["app".to_string(), "proxy".to_string()];
+            let selection = crate::k8s::resource::pods::PodSelection {
+                namespace: "team-a".into(),
+                name: "web-1".into(),
+                containers: containers.clone(),
+                sidecars: Vec::new(),
+                context_name: "dev".into(),
+            };
+            super::shell_into(selection, containers, window, cx);
+        },
+    );
+}
