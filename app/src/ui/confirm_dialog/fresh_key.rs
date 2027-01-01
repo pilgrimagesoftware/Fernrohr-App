@@ -88,6 +88,6 @@ impl FreshKey {
 /// Whether `event` may be GPUI replaying the start of a chord that didn't
 /// complete: it marks those this way, and never as held, even if they were.
 /// (Windows marks AltGr characters so too; those don't answer either.)
-pub(super) fn is_replay(event: &KeyDownEvent) -> bool {
+fn is_replay(event: &KeyDownEvent) -> bool {
     event.prefer_character_input
 }

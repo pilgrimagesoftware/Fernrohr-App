@@ -19,7 +19,7 @@
 //! Escape, Cancel and the close control work at once. Recoverable dialogs
 //! still confirm on Enter once armed, so the keyboard-first tiers hold.
 
-use super::fresh_key::{FreshKey, is_replay};
+use super::fresh_key::FreshKey;
 use super::{Alternate, Confirmation, Detail, Handler, show};
 use crate::consts::APPROVAL_ARMING_DELAY;
 use gpui_kit::component::dialog::DialogId;
@@ -149,16 +149,11 @@ impl Arming {
     /// A key went down in the dialog that no binding took: Enter, Space -
     /// which a focused button presses on its release - or a shortcut waiting
     /// to be judged. One that comes before arming, or auto-repeats, holds the
-    /// confirm keys back. A fresh press shows the key was let go since, even
-    /// if its release wasn't heard.
+    /// confirm keys back until its release is heard. A later press that isn't
+    /// marked as held doesn't show it was let go: X11 marks no repeat.
     pub(super) fn key_pressed(&self, event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
         if let Some(gate) = &self.gate {
             let key = &event.keystroke.key;
-            if !event.is_held && !is_replay(event) {
-                gate.held
-                    .borrow_mut()
-                    .retain(|held| held.as_ref() != Some(key));
-            }
             if event.is_held || !gate.delay_passed(cx) {
                 gate.hold(Some(key.clone()));
             }

@@ -128,3 +128,22 @@ async fn a_held_key_replayed_from_a_chord_never_answers(cx: &mut TestAppContext)
     assert!(dialog_open(&mut vcx), "still asking");
     assert_eq!(answer.try_recv(), Err(TryRecvError::Empty));
 }
+
+/// X11 doesn't mark a repeat: a held key arrives as plain presses with no
+/// release between them. Held since before the delay ended, it never answers.
+#[gpui_kit::test]
+async fn unmarked_repeats_from_before_arming_never_answer(cx: &mut TestAppContext) {
+    for (request, key, fresh) in answers() {
+        let (mut vcx, mut answer, _) = asked_unarmed(cx, request);
+        for _ in 0..40 {
+            key_down(&mut vcx, key, false);
+            vcx.executor()
+                .advance_clock(std::time::Duration::from_millis(33));
+        }
+        key_up(&mut vcx, key);
+        assert_eq!(answer.try_recv(), Err(TryRecvError::Empty), "{key} held");
+
+        tap_key(&mut vcx, key);
+        assert_eq!(answer.try_recv(), Ok(fresh), "{key} pressed afresh");
+    }
+}
