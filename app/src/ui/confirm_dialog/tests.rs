@@ -120,6 +120,18 @@ async fn enter_confirms(cx: &mut TestAppContext) {
     assert!(!dialog_open(&mut vcx), "and closed the dialog");
 }
 
+/// Letting go of the Enter that confirmed, while the dialog animates out,
+/// doesn't press the focused button too.
+#[gpui_kit::test]
+async fn releasing_the_enter_that_confirmed_confirms_nothing_more(cx: &mut TestAppContext) {
+    let (mut vcx, confirmed) = opened(cx);
+    let enter = crate::util::keystroke::parse("enter").expect("valid");
+    vcx.simulate_keystrokes("enter");
+    vcx.simulate_event(gpui_kit::KeyUpEvent { keystroke: enter });
+    vcx.run_until_parked();
+    assert_eq!(confirmed.get(), 1, "one press, one confirm");
+}
+
 /// Escape cancels: nothing runs, and the dialog closes.
 #[gpui_kit::test]
 async fn escape_cancels(cx: &mut TestAppContext) {

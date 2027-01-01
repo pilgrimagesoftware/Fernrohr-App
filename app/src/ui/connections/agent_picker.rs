@@ -9,7 +9,7 @@
 //! kept while an ended session's client runs (App#534) is offered here too.
 
 use super::rows::EndTarget;
-use crate::ui::confirm_dialog::{cancel_key, confirm_key, focus_first_stop_in};
+use crate::ui::confirm_dialog::{cancel_key, confirm_key, enter_runs_confirm, focus_first_stop_in};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dialog::{Confirm, DialogFooter};
@@ -40,6 +40,7 @@ pub(super) fn open(
             // The button's parent hears the dialog's Enter while the button
             // has focus, so Enter presses the focused agent's button.
             div()
+                .capture_key_down(enter_runs_confirm)
                 .on_action(move |_: &Confirm, window, cx| {
                     window.close_dialog(cx);
                     agent.end(&on_enter, cx);
@@ -66,6 +67,7 @@ pub(super) fn open(
             .footer(
                 DialogFooter::new().child(
                     div()
+                        .capture_key_down(enter_runs_confirm)
                         .on_action(|_: &Confirm, window, cx| window.close_dialog(cx))
                         .child(
                             Button::new(CANCEL_ID)
