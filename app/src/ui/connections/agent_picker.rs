@@ -10,6 +10,7 @@
 
 use super::rows::EndTarget;
 use crate::ui::confirm_dialog::{cancel_key, confirm_key, enter_runs_confirm, focus_first_stop_in};
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dialog::{Confirm, DialogFooter};
@@ -33,7 +34,7 @@ pub(super) fn open(
     cx: &mut App,
 ) {
     let context: Rc<str> = context.into();
-    window.open_dialog(cx, move |dialog, window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, window, _cx| {
         let buttons = agents.iter().enumerate().map(|(index, (agent, label))| {
             let agent = *agent;
             let (on_enter, on_click) = (Rc::clone(&context), Rc::clone(&context));

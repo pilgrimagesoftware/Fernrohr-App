@@ -1,6 +1,7 @@
 //! The Set Tunnel for Context dialog: its rows, and writing the chosen binding.
 
 use super::*;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
 
 /// Section 3.2: one row of `on_action_set_tunnel`'s dialog - writes the binding (or,
@@ -35,11 +36,22 @@ pub(super) fn tunnel_dialog_option(
 /// binding checked. Shared by `context.set_tunnel` in a workspace and in the picker.
 pub(super) fn open_tunnel_dialog(context_name: String, window: &mut Window, cx: &mut App) {
     let tunnels_path = paths::preference_dir().join("tunnels.toml");
+    open_tunnel_dialog_at(tunnels_path, context_name, window, cx);
+}
+
+/// [`open_tunnel_dialog`], with the bindings read from and written to
+/// `tunnels_path`.
+fn open_tunnel_dialog_at(
+    tunnels_path: PathBuf,
+    context_name: String,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let store = TunnelStore::new(tunnels_path.clone());
     let choices = picker_tunnel::tunnel_choices(&store);
     let current = store.binding_for(&context_name);
 
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let mut options: Vec<AnyElement> = Vec::new();
         options.push(tunnel_dialog_option(
             "Direct".to_string(),
@@ -97,6 +109,8 @@ pub(super) fn set_context_tunnel_and_close(
     window.close_dialog(cx);
 }
 
+#[cfg(test)]
+mod held_key_tests;
 #[cfg(test)]
 mod picker_tests;
 #[cfg(test)]

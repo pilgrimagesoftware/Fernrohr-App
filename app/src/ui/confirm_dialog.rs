@@ -27,6 +27,7 @@
 //! still presses the default.
 
 use crate::ui::confirm_text::ConfirmText;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{Cancel, Confirm, DialogFooter, DialogId};
@@ -241,7 +242,7 @@ fn show(
     } else {
         confirm_focus.clone()
     };
-    let id = window.open_dialog(cx, move |dialog, window, cx| {
+    let id = window.open_guarded_dialog(cx, move |dialog, window, cx| {
         // The user has the dialog in front of them: the window is active and
         // focus is on one of its buttons. Arming counts from then (S7).
         let attending = window.is_window_active()
