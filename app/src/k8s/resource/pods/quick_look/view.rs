@@ -10,9 +10,7 @@
 use super::{QuickLookPopover, Warning};
 use crate::consts::{QUICK_LOOK_MAX_WIDTH, QUICK_LOOK_MAX_WIDTH_FRACTION, QUICK_LOOK_MIN_WIDTH};
 use crate::k8s::resource::pod_detail::glance::{Glance, glance};
-use crate::k8s::resource::pods::commands::{
-    CLOSE_QUICK_LOOK_KEY, OPEN_QUICK_LOOK_DETAILS_KEY, QUICK_LOOK_KEY_CONTEXT,
-};
+use crate::k8s::resource::pods::commands::QUICK_LOOK_KEY_CONTEXT;
 use crate::k8s::resource::pods::{CloseQuickLook, OpenQuickLookDetails, format_age};
 use crate::ui::detail;
 use crate::ui::style;
@@ -90,8 +88,8 @@ impl QuickLookPopover {
     /// set apart, keys read from the live keymap. Escape is the close key shown;
     /// Space closes too, as it opened.
     fn render_footer(&self, window: &Window, cx: &App) -> impl IntoElement {
-        let key = |action: &dyn Action, literal: &str| {
-            crate::ui::key_hint_row::live_key(action, Some(QUICK_LOOK_KEY_CONTEXT), literal, window)
+        let key = |action: &dyn Action| {
+            crate::ui::key_hint_row::live_key(action, Some(QUICK_LOOK_KEY_CONTEXT), window)
         };
         let hint = |selector: &'static str, key: Kbd, label: AnyElement| {
             div()
@@ -121,7 +119,7 @@ impl QuickLookPopover {
             .text_color(cx.theme().muted_foreground)
             .child(hint(
                 OPEN_HINT,
-                key(&OpenQuickLookDetails, OPEN_QUICK_LOOK_DETAILS_KEY),
+                key(&OpenQuickLookDetails),
                 Button::new(OPEN_DETAILS_ID)
                     .small()
                     .primary()
@@ -133,7 +131,7 @@ impl QuickLookPopover {
             ))
             .child(hint(
                 CLOSE_HINT,
-                key(&CloseQuickLook, CLOSE_QUICK_LOOK_KEY),
+                key(&CloseQuickLook),
                 "Close".into_any_element(),
             ))
     }

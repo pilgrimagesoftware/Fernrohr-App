@@ -60,7 +60,7 @@ pub const PANEL_KEY_CONTEXT: &str = "ObjectListPanel";
 /// outside it - the Resource panel's `LIST_KEY_CONTEXT` rule.
 pub(crate) const LIST_KEY_CONTEXT: &str = "ObjectListPanel && !Input";
 
-/// The default keys, also the hint bar's fallback when the keymap has none.
+/// The default keys.
 pub(super) const FILTER_KEY: &str = "/";
 pub(super) const OPEN_KEY: &str = "enter";
 /// Open in Background: the platform modifier with Enter (`cmd-enter` on macOS).

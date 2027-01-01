@@ -334,9 +334,9 @@ impl ConnectionsWindow {
             .selected
             .as_deref()
             .is_some_and(|context| waiting_tunnel(context, cx).is_some());
-        let hint = |action: &dyn Action, key: &str, label: &'static str, window: &mut Window| {
+        let hint = |action: &dyn Action, label: &'static str, window: &mut Window| {
             KeyHint::body(
-                vec![live_key(action, Some(WINDOW_CONTEXT), key, window)],
+                vec![live_key(action, Some(WINDOW_CONTEXT), window)],
                 label.into(),
             )
         };
@@ -349,38 +349,13 @@ impl ConnectionsWindow {
                 vec![literal_key("up"), literal_key("down")],
                 "Select".into(),
             ))
-            .child(hint(
-                &ConnectionsOpenInWindow,
-                OPEN_IN_WINDOW_KEY,
-                "Open in window",
-                window,
-            ))
-            .child(hint(
-                &ConnectionsDisconnect,
-                DISCONNECT_KEY,
-                "Disconnect",
-                window,
-            ))
-            .child(hint(
-                &ConnectionsEndAgentHold,
-                END_AGENT_HOLD_KEY,
-                "End agent's hold",
-                window,
-            ))
+            .child(hint(&ConnectionsOpenInWindow, "Open in window", window))
+            .child(hint(&ConnectionsDisconnect, "Disconnect", window))
+            .child(hint(&ConnectionsEndAgentHold, "End agent's hold", window))
             .when(waiting, |hints| {
                 hints
-                    .child(hint(
-                        &ProceedManualTunnel,
-                        crate::ui::manual_tunnel::PROCEED_KEY,
-                        "Proceed",
-                        window,
-                    ))
-                    .child(hint(
-                        &CancelManualTunnel,
-                        crate::ui::manual_tunnel::CANCEL_KEY,
-                        "Cancel tunnel",
-                        window,
-                    ))
+                    .child(hint(&ProceedManualTunnel, "Proceed", window))
+                    .child(hint(&CancelManualTunnel, "Cancel tunnel", window))
             })
     }
 }

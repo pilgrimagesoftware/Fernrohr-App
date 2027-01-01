@@ -78,7 +78,7 @@ async fn a_service_forwards_its_chosen_port_to_a_running_pod(cx: &mut TestAppCon
         crate::util::test_ui::init(cx);
         crate::runtime::init(cx);
         let mut registry = CommandRegistry::new();
-        crate::k8s::resource::object_list::register_commands(&mut registry);
+        crate::util::shell::register_commands(&mut registry);
         let bindings = keymap::bindings(&registry, &KeymapConfig::default(), cx);
         cx.bind_keys(bindings);
         // Up and Down, as the app binds them for list panels.
@@ -185,6 +185,10 @@ async fn a_service_forwards_its_chosen_port_to_a_running_pod(cx: &mut TestAppCon
     assert!(
         indicator_drawn(&mut vcx),
         "the Service's row shows its forward"
+    );
+    assert!(
+        !vcx.update(|window, _| crate::util::test_ui::drew_an_unbound_key(window)),
+        "Stop forward's hint finds its key"
     );
 
     // `port-forward-indicators` 4.1 from the Services list, by keystroke: Stop

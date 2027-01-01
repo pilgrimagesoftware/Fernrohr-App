@@ -2,8 +2,7 @@
 //! stacked sections, the events, and the YAML view.
 
 use super::commands::{
-    DELETE_KEY, DeleteObject, EDIT_KEY, EDITABLE_KEY_CONTEXT, EditObject, PANEL_KEY_CONTEXT,
-    TOGGLE_VIEW_KEY, ToggleObjectView,
+    DeleteObject, EDITABLE_KEY_CONTEXT, EditObject, PANEL_KEY_CONTEXT, ToggleObjectView,
 };
 use super::fetch::ObjectDetailState;
 use super::model::{FieldValue, ObjectField};
@@ -152,12 +151,8 @@ impl ObjectDetailPanel {
     /// but Node, which built no such table to show (`node_pods`).
     fn render_node_pods(&self, window: &mut Window, cx: &Context<Self>) -> Option<AnyElement> {
         let panel = self.node_pods.clone()?;
-        let open_key = crate::ui::key_hint_row::live_key(
-            &OpenNodePod,
-            Some(node_pods::KEY_CONTEXT),
-            node_pods::OPEN_KEY,
-            window,
-        );
+        let open_key =
+            crate::ui::key_hint_row::live_key(&OpenNodePod, Some(node_pods::KEY_CONTEXT), window);
         Some(
             div()
                 .flex()
@@ -303,12 +298,8 @@ impl Render for ObjectDetailPanel {
         let has_links = !self.followable(cx).is_empty();
         let deletable = self.deletable(cx);
         let editable = self.editable(cx);
-        let toggle_key = crate::ui::key_hint_row::live_key(
-            &ToggleObjectView,
-            Some(PANEL_KEY_CONTEXT),
-            TOGGLE_VIEW_KEY,
-            window,
-        );
+        let toggle_key =
+            crate::ui::key_hint_row::live_key(&ToggleObjectView, Some(PANEL_KEY_CONTEXT), window);
         let logs_hint = self.logs_hint(window, cx);
         let (kind_buttons, kind_hints) = self.kind_header(window, cx);
         let heading = panel_title::with_header_icon(
@@ -352,7 +343,6 @@ impl Render for ObjectDetailPanel {
                                 crate::ui::key_hint_row::live_key(
                                     &EditObject,
                                     Some(EDITABLE_KEY_CONTEXT),
-                                    EDIT_KEY,
                                     window,
                                 ),
                                 "Edit",
@@ -363,7 +353,6 @@ impl Render for ObjectDetailPanel {
                             this.hint(KeyHint::for_action(
                                 &DeleteObject,
                                 Some(super::delete::DELETABLE_KEY_CONTEXT),
-                                DELETE_KEY,
                                 "Delete",
                                 window,
                             ))

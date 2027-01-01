@@ -6,6 +6,7 @@
 //! the first is still going is refused instead of racing it.
 
 use crate::consts::HELM_ERROR_LINES;
+use crate::util::count::counted;
 use parking_lot::Mutex;
 use std::collections::HashSet;
 use std::fmt;
@@ -97,8 +98,8 @@ impl fmt::Display for HelmFailure {
             }
             Self::TimedOut(after) => write!(
                 f,
-                "helm didn't finish within {} minutes and was stopped",
-                after.as_secs() / 60
+                "helm didn't finish within {} and was stopped",
+                counted(after.as_secs() / 60, "minute", "minutes")
             ),
             Self::AlreadyRunning => write!(f, "A helm action on this release is already running"),
         }

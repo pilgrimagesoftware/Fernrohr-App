@@ -2,9 +2,7 @@
 //! keys that save and cancel, read from the live keymap.
 
 use super::ObjectDetailPanel;
-use super::commands::{
-    CANCEL_EDIT_KEY, CancelObjectEdit, EDIT_KEY_CONTEXT, SAVE_EDIT_KEY, SaveObjectEdit,
-};
+use super::commands::{CancelObjectEdit, EDIT_KEY_CONTEXT, SaveObjectEdit};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::input::Editor;
 use gpui_kit::component::kbd::Kbd;
@@ -21,8 +19,8 @@ impl ObjectDetailPanel {
         let edit = self.edit.as_ref()?;
         let space = crate::ui::space::spacing(cx);
         let bad = crate::ui::style::status(crate::ui::style::Tone::Bad, cx);
-        let key = |action: &dyn Action, literal: &str| {
-            crate::ui::key_hint_row::live_key(action, Some(EDIT_KEY_CONTEXT), literal, window)
+        let key = |action: &dyn Action| {
+            crate::ui::key_hint_row::live_key(action, Some(EDIT_KEY_CONTEXT), window)
         };
         let hint = |key: Kbd, label: &'static str| {
             div().flex().items_center().gap_1().child(key).child(label)
@@ -70,8 +68,8 @@ impl ObjectDetailPanel {
                         .gap_4()
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
-                        .child(hint(key(&SaveObjectEdit, SAVE_EDIT_KEY), "Save"))
-                        .child(hint(key(&CancelObjectEdit, CANCEL_EDIT_KEY), "Cancel"))
+                        .child(hint(key(&SaveObjectEdit), "Save"))
+                        .child(hint(key(&CancelObjectEdit), "Cancel"))
                         .when(edit.saving, |this| this.child("Saving…")),
                 )
                 .into_any_element(),

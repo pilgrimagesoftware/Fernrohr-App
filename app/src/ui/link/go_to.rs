@@ -41,12 +41,7 @@ pub fn register_commands(registry: &mut CommandRegistry) {
 
 /// The `go_to` key as currently bound, for a view's hint bar.
 pub fn go_to_key(window: &Window) -> Kbd {
-    crate::ui::key_hint_row::live_key(
-        &GoToReference,
-        Some(LINKS_KEY_CONTEXT),
-        GO_TO_DEFAULT_BINDING,
-        window,
-    )
+    crate::ui::key_hint_row::live_key(&GoToReference, Some(LINKS_KEY_CONTEXT), window)
 }
 
 /// One reference a view shows, and the field it came from ("Node", "Volume

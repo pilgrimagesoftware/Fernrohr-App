@@ -1,8 +1,10 @@
 //! Enter in a dialog whose buttons' parents answer it: it acts as it goes down.
 
-use super::CONFIRM_KEY;
 use gpui_kit::component::dialog::Confirm;
 use gpui_kit::{App, KeyDownEvent, Window};
+
+/// The key gpui-kit binds the dialog's `Confirm` to.
+const CONFIRM_KEY: &str = "enter";
 
 /// Runs the dialog's `Confirm` as an unmodified Enter goes down on a button
 /// whose parent handles `Confirm`; for that parent's `capture_key_down`.

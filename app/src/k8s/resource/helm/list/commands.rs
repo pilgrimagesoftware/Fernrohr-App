@@ -25,10 +25,11 @@ pub(crate) const PANEL_KEY_CONTEXT: &str = "HelmReleasesPanel";
 /// - also where Up and Down move the list's selection (`list_keys`).
 pub(crate) const KEY_CONTEXT: &str = "HelmReleasesPanel && !Input";
 
-/// The default keys, also the hint row's fallback when the keymap has none.
+/// The default keys.
 pub(super) const SEARCH_KEY: &str = "/";
 pub(super) const OPEN_KEY: &str = "enter";
 pub(super) const DESCRIBE_KEY: &str = "d";
+const SHOW_UNINSTALLED_KEY: &str = "u";
 
 /// Registers the panel's commands. None is in the menu bar, like every
 /// panel-scoped command.
@@ -62,11 +63,15 @@ pub(crate) fn register_commands(registry: &mut CommandRegistry) {
         DESCRIBE_KEY,
         Box::new(DescribeRelease),
     );
-    // No default key: an occasional toggle, from the palette or the hint row.
     register(
         "helm.show_uninstalled",
         "Helm Releases: Show Uninstalled Releases",
-        "",
+        SHOW_UNINSTALLED_KEY,
         Box::new(ToggleUninstalled),
     );
+    registry.register(crate::ui::namespace_picker::pick_namespaces_command(
+        "helm.pick_namespaces",
+        "Helm Releases: Pick Namespaces",
+        KEY_CONTEXT,
+    ));
 }

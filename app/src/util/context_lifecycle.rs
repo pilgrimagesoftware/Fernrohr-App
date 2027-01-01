@@ -6,6 +6,8 @@
 //! Every function here is a plain value in, value out computation, which is what
 //! makes each independently unit-testable without a `TestAppContext`.
 
+use crate::util::count::counted;
+
 /// A separator no kubeconfig context name can contain - ASCII Unit Separator,
 /// a control character that never appears in a context's YAML string. Used by
 /// [`dock_layout_key`] to join more than one context name into one map key.
@@ -72,17 +74,13 @@ pub(crate) fn disconnect_confirmation_body(
 ) -> crate::ui::confirm_text::ConfirmText {
     let panels = match panel_count {
         0 => "No open panels".to_string(),
-        1 => "1 open panel".to_string(),
-        n => format!("{n} open panels"),
+        n => counted(n, "open panel", "open panels"),
     };
     let mut body = crate::ui::confirm_text::ConfirmText::from(format!("{panels} for ").as_str())
         .name(context_name)
         .text(" will close.");
     if other_windows > 0 {
-        let windows = match other_windows {
-            1 => "1 other window".to_string(),
-            n => format!("{n} other windows"),
-        };
+        let windows = counted(other_windows, "other window", "other windows");
         body = body
             .text(" ")
             .name(context_name)
@@ -113,8 +111,7 @@ pub(crate) fn disconnect_many_confirmation_body(
 ) -> crate::ui::confirm_text::ConfirmText {
     let panels = match panel_count {
         0 => "No open panels will close.".to_string(),
-        1 => "1 open panel will close.".to_string(),
-        n => format!("{n} open panels will close."),
+        n => format!("{} will close.", counted(n, "open panel", "open panels")),
     };
     let body = crate::ui::confirm_text::ConfirmText::new()
         .names(context_names)

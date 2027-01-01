@@ -28,16 +28,13 @@ mod filter;
 mod hints;
 #[cfg(test)]
 pub(crate) use commands::LIST_KEY_CONTEXT;
+use commands::OpenInBackground;
 pub(crate) use commands::STOP_PORT_FORWARD_KEY;
 pub use commands::{
     CloseQuickLook, DeletePod, DescribePod, EditPod, FocusFilter, GoToOwner, KillPod,
     OpenInNewPanel, OpenQuickLookDetails, PANEL_KEY_CONTEXT, PortForwardPod,
     QUICK_LOOK_KEY_CONTEXT, QuickLook, ShellPod, ShowPodLogs, ShowPodLogsFlipped, ShowPodYaml,
     StopPortForward, WarpAllToNamespace, WarpNamespace, register_commands,
-};
-use commands::{
-    DESCRIBE_KEY, FILTER_KEY, GO_TO_OWNER_KEY, LOGS_KEY, NAMESPACE_KEY, OPEN_IN_BACKGROUND_KEY,
-    OPEN_IN_NEW_PANEL_KEY, OpenInBackground, QUICK_LOOK_KEY, WARP_ALL_KEY, YAML_KEY,
 };
 
 mod owners;

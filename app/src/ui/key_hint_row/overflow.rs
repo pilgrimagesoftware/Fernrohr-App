@@ -4,7 +4,7 @@
 //! like a click, opens the Key Hints overlay, which lists every key available
 //! where focus is - the hidden ones included.
 
-use crate::util::key_hints::{SHOW_KEY_HINTS_KEY, ShowKeyHints};
+use crate::util::key_hints::ShowKeyHints;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -57,7 +57,7 @@ pub(super) fn control(
     hidden: Vec<(Vec<Kbd>, SharedString)>,
     window: &Window,
 ) -> Stateful<Div> {
-    let every_key = super::live_key(&ShowKeyHints, None, SHOW_KEY_HINTS_KEY, window);
+    let every_key = Kbd::binding_for_action(&ShowKeyHints, None, window);
     let button = Button::new(ElementId::Name(button_id(row)))
         .icon(IconName::Ellipsis)
         .xsmall()
@@ -80,8 +80,8 @@ pub(super) fn control(
 }
 
 /// "More keys", each hidden hint's key and label in row order, then where to
-/// find every key.
-fn tooltip(hidden: &[(Vec<Kbd>, SharedString)], every_key: Kbd) -> Div {
+/// find every key, unless the user removed that key.
+fn tooltip(hidden: &[(Vec<Kbd>, SharedString)], every_key: Option<Kbd>) -> Div {
     div()
         .debug_selector(|| crate::ui::icon_tooltip::selector(TOOLTIP))
         .flex()
@@ -94,15 +94,15 @@ fn tooltip(hidden: &[(Vec<Kbd>, SharedString)], every_key: Kbd) -> Div {
                 move || hidden_selector(&label)
             })
         }))
-        .child(
+        .children(every_key.map(|key| {
             div()
                 .flex()
                 .items_center()
                 .gap_1()
                 .child("Press")
-                .child(every_key)
-                .child("for every key"),
-        )
+                .child(key)
+                .child("for every key")
+        }))
 }
 
 /// The debug selector of the tooltip's line for the hidden hint `label`.

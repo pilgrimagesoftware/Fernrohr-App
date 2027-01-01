@@ -10,10 +10,9 @@
 //! `register_commands`).
 
 use super::section::{Navigable, VisibleSection};
-use crate::ui::key_hint_row::literal_key;
+use crate::ui::key_hint_row::live_key;
 use crate::ui::nav::NavTarget;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::*;
 
 actions!(
@@ -42,11 +41,10 @@ pub(super) const RIGHT_KEY: &str = "right";
 pub(super) const SPACE_KEY: &str = "space";
 pub(super) const SHIFT_LEFT_KEY: &str = "shift-left";
 pub(super) const SHIFT_RIGHT_KEY: &str = "shift-right";
-const SEARCH_KEY: &str = "/";
 
-/// Every literal key the hint row falls back to, for the parse test.
+/// The panel's literal keys, for the parse test.
 #[cfg(test)]
-pub(super) const LITERAL_KEYS: [&str; 9] = [
+pub(super) const LITERAL_KEYS: [&str; 8] = [
     DOWN_KEY,
     UP_KEY,
     ENTER_KEY,
@@ -55,7 +53,6 @@ pub(super) const LITERAL_KEYS: [&str; 9] = [
     SPACE_KEY,
     SHIFT_LEFT_KEY,
     SHIFT_RIGHT_KEY,
-    SEARCH_KEY,
 ];
 
 /// [`PANEL_KEY_CONTEXT`] minus the filter box: Space types a space there, so
@@ -141,53 +138,38 @@ pub(super) fn previous(visible: &[Cursor], current: Option<&Cursor>) -> Option<C
 
 /// The panel's shortcut hint row: every action section 1-4 add has a key, and
 /// this is what makes that visible rather than merely true. Reads the live
-/// keymap so a `keymap.toml` override is reflected here too, falling back to
-/// the literal key `panel_bindings` registers when nothing is bound yet (the
-/// first frame, before `cx.bind_keys` has run in a test).
+/// keymap so a `keymap.toml` override, or a removed key, is reflected here too.
 pub(super) fn hint_row(window: &mut Window, cx: &App) -> impl IntoElement {
     let updown = div()
         .flex()
         .gap_0p5()
-        .child(
-            Kbd::binding_for_action(&SelectPrevious, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| literal_key(UP_KEY)),
-        )
-        .child(
-            Kbd::binding_for_action(&SelectNext, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| literal_key(DOWN_KEY)),
-        );
+        .child(live_key(&SelectPrevious, Some(PANEL_KEY_CONTEXT), window))
+        .child(live_key(&SelectNext, Some(PANEL_KEY_CONTEXT), window));
     let leftright = div()
         .flex()
         .gap_0p5()
-        .child(
-            Kbd::binding_for_action(&CollapseSection, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| literal_key(LEFT_KEY)),
-        )
-        .child(
-            Kbd::binding_for_action(&ExpandSection, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| literal_key(RIGHT_KEY)),
-        );
-    let toggle = Kbd::binding_for_action(&ToggleSubgroup, Some(PANEL_KEY_CONTEXT), window)
-        .unwrap_or_else(|| literal_key(SPACE_KEY));
+        .child(live_key(&CollapseSection, Some(PANEL_KEY_CONTEXT), window))
+        .child(live_key(&ExpandSection, Some(PANEL_KEY_CONTEXT), window));
+    let toggle = live_key(&ToggleSubgroup, Some(PANEL_KEY_CONTEXT), window);
     let all_groups = div()
         .flex()
         .gap_0p5()
-        .child(
-            Kbd::binding_for_action(&CollapseAllSubgroups, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| literal_key(SHIFT_LEFT_KEY)),
-        )
-        .child(
-            Kbd::binding_for_action(&ExpandAllSubgroups, Some(PANEL_KEY_CONTEXT), window)
-                .unwrap_or_else(|| literal_key(SHIFT_RIGHT_KEY)),
-        );
-    let enter = Kbd::binding_for_action(&OpenSelected, Some(PANEL_KEY_CONTEXT), window)
-        .unwrap_or_else(|| literal_key(ENTER_KEY));
-    let filter = Kbd::binding_for_action(
+        .child(live_key(
+            &CollapseAllSubgroups,
+            Some(PANEL_KEY_CONTEXT),
+            window,
+        ))
+        .child(live_key(
+            &ExpandAllSubgroups,
+            Some(PANEL_KEY_CONTEXT),
+            window,
+        ));
+    let enter = live_key(&OpenSelected, Some(PANEL_KEY_CONTEXT), window);
+    let filter = live_key(
         &super::actions::FocusFilter,
         Some(PANEL_KEY_CONTEXT),
         window,
-    )
-    .unwrap_or_else(|| literal_key(SEARCH_KEY));
+    );
 
     div()
         .flex()

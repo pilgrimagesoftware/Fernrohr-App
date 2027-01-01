@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::consts::LABEL_LOGS_MAX_STREAMS;
+use crate::util::count::counted;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -232,8 +233,7 @@ impl LogsPanel {
     fn reset_control(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
         let key = crate::ui::key_hint_row::live_key(
             &super::super::commands::ResetLabelLogs,
-            Some(PANEL_KEY_CONTEXT),
-            super::super::commands::RESET_LABELS_KEY,
+            Some(super::super::commands::TYPED_LABELS_KEY_CONTEXT),
             window,
         );
         let this = cx.weak_entity();
@@ -274,8 +274,7 @@ impl LogsPanel {
         }
         let key = crate::ui::key_hint_row::live_key(
             &NextLabelContainer,
-            Some(PANEL_KEY_CONTEXT),
-            super::super::commands::CONTAINER_FILTER_KEY,
+            Some(super::super::commands::LABEL_LOGS_KEY_CONTEXT),
             window,
         );
         let this = cx.weak_entity();
@@ -355,19 +354,11 @@ pub(super) fn no_lines_message(following: &Following, selector: &str) -> String 
 pub(super) fn counts_text(matched: Matched) -> String {
     let mut counts = format!(
         "{} · {}",
-        plural(matched.pods, "pod"),
-        plural(matched.containers, "container")
+        counted(matched.pods, "pod", "pods"),
+        counted(matched.containers, "container", "containers")
     );
     if matched.containers > LABEL_LOGS_MAX_STREAMS {
         counts.push_str(&format!(" · streaming {LABEL_LOGS_MAX_STREAMS}"));
     }
     counts
-}
-
-fn plural(count: usize, noun: &str) -> String {
-    if count == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{count} {noun}s")
-    }
 }

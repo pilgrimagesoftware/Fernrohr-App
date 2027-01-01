@@ -4,6 +4,7 @@
 //! `kubectl get pods` does, and the views that list containers show them
 //! apart from both the app containers and the run-once init containers.
 
+use crate::util::count::counted;
 use k8s_openapi::api::core::v1::{Container, ContainerStatus, Pod};
 
 /// Whether `container`, one of a pod's init containers, is a sidecar.
@@ -72,8 +73,7 @@ pub(crate) fn sidecar_statuses(pod: &Pod) -> Vec<&ContainerStatus> {
 pub(crate) fn ready_text(ready: usize, total: usize, sidecars: usize) -> String {
     match sidecars {
         0 => format!("{ready}/{total}"),
-        1 => format!("{ready}/{total} (1 sidecar)"),
-        n => format!("{ready}/{total} ({n} sidecars)"),
+        n => format!("{ready}/{total} ({})", counted(n, "sidecar", "sidecars")),
     }
 }
 

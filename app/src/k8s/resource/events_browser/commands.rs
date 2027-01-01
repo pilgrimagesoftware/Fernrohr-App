@@ -23,7 +23,7 @@ pub const PANEL_KEY_CONTEXT: &str = "EventsPanel";
 /// [`PANEL_KEY_CONTEXT`] outside the search box, which needs these letters typed.
 pub(super) const KEY_CONTEXT: &str = "EventsPanel && !Input";
 
-/// The default keys, also the hint row's fallback when the keymap has none.
+/// The default keys.
 pub(super) const OPEN_KEY: &str = "enter";
 pub(super) const SEARCH_KEY: &str = "/";
 pub(super) const TYPE_KEY: &str = "t";

@@ -103,7 +103,6 @@ pub(crate) fn hints(
             crate::ui::key_hint_row::KeyHint::for_action(
                 &*action(*kind_action),
                 Some(command.gate),
-                command.key,
                 kind_action.label(),
                 window,
             )

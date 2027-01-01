@@ -14,6 +14,7 @@ use super::body::{IssueKind, LogSection, file_name};
 use super::window::{ReportIssueWindow, Route, close};
 use super::{AddScreenshots, CloseReport, KEY_CONTEXT, SendReport};
 use crate::consts::REPORT_MAX_SCREENSHOTS;
+use crate::util::count::counted;
 
 /// Element ids, for tests.
 pub(super) const REPORT_BUTTON: &str = "report-issue-report";
@@ -253,11 +254,14 @@ fn screenshots_section(
             .child(div().min_w_0().truncate().text_sm().child(name))
     });
     let skipped = (report.skipped > 0).then(|| {
-        let files = if report.skipped == 1 { "file" } else { "files" };
-        div().text_xs().text_color(theme.muted_foreground).child(format!(
-            "Skipped {} {files}: only PNG, JPEG and GIF images, up to {REPORT_MAX_SCREENSHOTS}.",
-            report.skipped
-        ))
+        let files = counted(report.skipped, "file", "files");
+        let text = format!(
+            "Skipped {files}: only PNG, JPEG and GIF images, up to {REPORT_MAX_SCREENSHOTS}."
+        );
+        div()
+            .text_xs()
+            .text_color(theme.muted_foreground)
+            .child(text)
     });
     div()
         .flex()

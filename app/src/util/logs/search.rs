@@ -9,6 +9,7 @@
 //! keys is `search_bar`'s; drawing a match is `render`'s.
 
 use super::line::LogLine;
+use crate::util::count::counted;
 use gpui_kit::EntityId;
 use std::ops::Range;
 
@@ -263,8 +264,7 @@ pub(super) fn count_label(search: &LogSearch) -> Option<String> {
     Some(match (search.position(), search.count()) {
         (_, 0) => "No matches".to_string(),
         (Some(position), count) => format!("{position} of {count}"),
-        (None, 1) => "1 match".to_string(),
-        (None, count) => format!("{count} matches"),
+        (None, count) => counted(count, "match", "matches"),
     })
 }
 

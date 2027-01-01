@@ -10,6 +10,7 @@ use crate::k8s::resource::events::EventSummary;
 use crate::k8s::resource::secret_value::{Reveal, RevealError};
 use crate::ui::style::{self, Tone};
 use crate::ui::typography::TypeRole as _;
+use crate::util::count::counted;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::ActiveTheme as _;
@@ -371,7 +372,7 @@ pub fn secret_key_row(
                 .child(
                     div()
                         .text_color(theme.muted_foreground)
-                        .child(format!("{size} bytes")),
+                        .child(counted(size, "byte", "bytes")),
                 )
                 .child(button),
         )
@@ -388,7 +389,7 @@ fn revealed_text(reveal: &Reveal) -> String {
         // The one place a value is read out of a `SecretValue`.
         Reveal::Shown(value) => match value.expose() {
             Some(text) => text.to_string(),
-            None => format!("binary, {} bytes", value.len()),
+            None => format!("binary, {}", counted(value.len(), "byte", "bytes")),
         },
         Reveal::Failed(RevealError::Missing) => "It no longer exists.".to_string(),
         Reveal::Failed(RevealError::Failed(message)) => format!("Could not read it: {message}"),

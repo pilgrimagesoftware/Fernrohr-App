@@ -53,8 +53,7 @@ const SHELL_LIST_CONTEXT: &str = "PodShellable && !Input";
 /// details" only then, while focus stays on the table.
 pub const QUICK_LOOK_KEY_CONTEXT: &str = "PodQuickLook";
 
-/// The default keys, also the hint bar's fallback when the keymap has no
-/// binding to show. Named once so the hint bar and the command can't drift.
+/// The default keys.
 /// Every list's filter key (`object_list::FILTER_KEY`, `events_browser::SEARCH_KEY`),
 /// so `/` means "focus the filter" the same way in every list panel
 /// (`list-search` #189).

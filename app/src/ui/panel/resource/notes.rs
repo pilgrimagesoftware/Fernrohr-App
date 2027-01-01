@@ -7,6 +7,7 @@
 use super::ResourcePanel;
 use super::discovery::RefreshResources;
 use crate::ui::panel_title;
+use crate::util::count::counted;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -46,12 +47,11 @@ impl ResourcePanel {
             return None;
         }
         let theme = cx.theme().clone();
-        let count = unavailable.len();
-        let summary = if count == 1 {
-            "1 API group unavailable".to_string()
-        } else {
-            format!("{count} API groups unavailable")
-        };
+        let summary = counted(
+            unavailable.len(),
+            "API group unavailable",
+            "API groups unavailable",
+        );
         let this = cx.weak_entity();
         let toggle = Button::new("resource-unavailable-toggle")
             .ghost()

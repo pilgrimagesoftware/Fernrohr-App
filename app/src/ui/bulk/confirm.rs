@@ -9,6 +9,7 @@
 use crate::k8s::resource::bulk::{BulkAction, BulkTarget, MetadataMap, Mutation, count_of_kinds};
 use crate::ui::confirm_dialog::{Confirmation, Severity};
 use crate::ui::confirm_text::ConfirmText;
+use crate::util::count::{self, noun};
 
 /// Every bulk confirmation's id prefix: its buttons are `bulk-confirm-cancel`
 /// and `bulk-confirm-confirm`.
@@ -57,7 +58,10 @@ pub(crate) fn confirmation(
             action.label().to_string(),
         ),
         (BulkAction::ViewLogs, _) => (
-            format!("Open {} Logs panels?", targets.len()),
+            format!(
+                "Open {}?",
+                count::counted(targets.len(), "Logs panel", "Logs panels")
+            ),
             "Open".to_string(),
         ),
         // A Scale, Label or Annotate with no matching mutation, and every other action.
@@ -103,7 +107,7 @@ pub(crate) fn severity(action: BulkAction) -> Severity {
 }
 
 fn replicas_word(replicas: i32) -> &'static str {
-    if replicas == 1 { "replica" } else { "replicas" }
+    noun(replicas, "replica", "replicas")
 }
 
 /// The objects by name, and what the action does beyond the obvious.
