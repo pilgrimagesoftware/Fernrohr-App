@@ -15,6 +15,7 @@ use crate::k8s::resource::load_phase::LoadPhase;
 use crate::ui::key_hint_row::{KeyHint, KeyHintRow};
 use crate::ui::list_state::{self, TableArea};
 use crate::ui::panel_title::{self, ScopeEvent};
+use crate::util::count::counted;
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
@@ -213,8 +214,8 @@ impl EventsPanel {
             self.search.query(cx).is_empty() && self.filters.is_empty(),
             rows.len(),
         ) {
-            (true, shown) => format!("{shown} events"),
-            (false, shown) => format!("{shown} of {total} events"),
+            (true, shown) => counted(shown, "event", "events"),
+            (false, shown) => format!("{shown} of {}", counted(total, "event", "events")),
         };
         // `list-loading-indicator`: the table only once the first list is in,
         // else what is loading or why it is empty.

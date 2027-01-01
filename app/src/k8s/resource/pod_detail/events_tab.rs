@@ -11,6 +11,7 @@ use super::window_commands::{LongerEventsWindow, ShorterEventsWindow, action_for
 use crate::config::ui::PodEventsWindow;
 use crate::k8s::resource::events::EventSummary;
 use crate::ui::detail::BadgeTone;
+use crate::util::count::counted;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -162,9 +163,5 @@ pub(super) fn empty_text(window: PodEventsWindow) -> String {
 
 /// The line under the list when the window hides some.
 pub(super) fn hidden_text(hidden: usize) -> String {
-    if hidden == 1 {
-        "1 older event hidden".to_string()
-    } else {
-        format!("{hidden} older events hidden")
-    }
+    counted(hidden, "older event hidden", "older events hidden")
 }

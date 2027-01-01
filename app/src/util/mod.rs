@@ -1,5 +1,6 @@
 pub(crate) mod app_log;
 pub(crate) mod context_lifecycle;
+pub(crate) mod count;
 pub(crate) mod exec_busy;
 pub(crate) mod key_hints;
 // The section 1.1 keyring spike; only its own (ignored) tests run it.

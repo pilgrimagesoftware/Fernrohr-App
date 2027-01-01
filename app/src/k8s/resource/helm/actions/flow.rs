@@ -11,6 +11,7 @@ use crate::k8s::resource::delete_flow::refusal::Refusal;
 use crate::k8s::resource::resource_actions::ActionFailure;
 use crate::ui::confirm_dialog::{self, Confirmation, Detail, Severity};
 use crate::ui::confirm_text::ConfirmText;
+use crate::util::count::counted;
 use gpui_kit::*;
 
 /// The confirmations' element-id prefixes.
@@ -179,8 +180,7 @@ fn open_uninstall<T: ActionHost>(
 ) {
     let name = release.release.clone();
     let objects = match count {
-        Some(1) => "the 1 object".to_string(),
-        Some(count) => format!("the {count} objects"),
+        Some(count) => format!("the {}", counted(count, "object", "objects")),
         None => "the objects".to_string(),
     };
     let confirmation = Confirmation {

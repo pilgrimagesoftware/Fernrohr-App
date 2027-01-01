@@ -4,6 +4,7 @@
 //! Remove. The editor is a dialog over it (`editor_dialog`).
 
 use super::*;
+use crate::util::count::counted;
 
 /// The row's kind badge.
 pub(super) fn kind_label(kind: TunnelKind) -> &'static str {
@@ -77,8 +78,7 @@ pub(super) fn row_detail(tunnel: &TunnelConfig, usage: usize) -> String {
 fn usage_label(count: usize) -> String {
     match count {
         0 => "Unused".to_string(),
-        1 => "In use by 1 context".to_string(),
-        n => format!("In use by {n} contexts"),
+        n => format!("In use by {}", counted(n, "context", "contexts")),
     }
 }
 

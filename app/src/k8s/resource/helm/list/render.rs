@@ -14,6 +14,7 @@ use crate::k8s::resource::load_phase::LoadPhase;
 use crate::ui::key_hint_row::{KeyHint, KeyHintRow};
 use crate::ui::list_state::{self, TableArea};
 use crate::ui::panel_title;
+use crate::util::count::counted;
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
@@ -120,9 +121,10 @@ impl HelmReleasesPanel {
         let rows = self.visible_rows(cx);
         let total = self.scoped_rows(cx).len();
         let count = if self.search.query(cx).is_empty() {
-            format!("{} releases", rows.len())
+            counted(rows.len(), "release", "releases")
         } else {
-            format!("{} of {total} releases", rows.len())
+            let total = counted(total, "release", "releases");
+            format!("{} of {total}", rows.len())
         };
         let area = list_state::table_area(
             self.phase(cx),

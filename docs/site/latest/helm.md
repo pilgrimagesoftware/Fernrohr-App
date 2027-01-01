@@ -82,7 +82,8 @@ Click a tab to show it too. Each tab is also in the command palette while the pa
 
 **First deployed** and **Last deployed** say how long ago that was, followed by the exact time Helm
 recorded, such as `3 days ago (2026-11-13T09:00:00Z)`. From 30 days on, they show the date in your
-own time zone instead, such as `Nov 13, 2026 (2026-11-13T09:00:00Z)`.
+own time zone instead, such as `Nov 13, 2026 (2026-11-13T09:00:00Z)`. A time still to come,
+which a cluster whose clock runs ahead can record, shows as a date too.
 
 Drag across the values to select part of them and copy it. To copy every field, press <kbd>C</kbd>,
 choose **Copy Overview**, or run **Helm Release: Copy Overview** from the command palette. Each field

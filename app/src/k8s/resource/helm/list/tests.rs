@@ -15,6 +15,7 @@ use crate::k8s::test_cluster::FakeCluster;
 use crate::keymap::{self, KeymapConfig};
 use crate::ui::nav::NavTarget;
 use crate::ui::panel_title::PanelScope;
+use crate::ui::typography::recorder::with_recorded_text;
 use base64::Engine as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::table::ColumnSort;
@@ -265,6 +266,31 @@ async fn a_namespace_scope_lists_only_its_releases(cx: &mut TestAppContext) {
     let panel = h.panel.clone();
     let scopes = h.vcx.update(|_, cx| panel.read(cx).watch_scopes());
     assert_eq!(scopes, [HelmScope::Namespace("shop".into())]);
+}
+
+/// The count beside the search box reads "1 release", and while a search
+/// narrows the list takes its noun from the total (#571).
+#[test]
+fn the_count_agrees_with_its_noun() {
+    with_recorded_text(|cx, recorded| {
+        let drew = |text: &str| recorded.lines().iter().any(|(line, _)| line == text);
+        let mut h = open(cx, &["shop"], |cluster| {
+            install(cluster, "shop", "web", 1, "deployed");
+            install(cluster, "ops", "monitoring", 1, "deployed");
+        });
+        h.wait_for("listed shop's release", |rows| names(rows) == ["web"]);
+        assert!(drew("1 release"));
+        assert!(!drew("1 releases"));
+
+        install(&h.cluster, "shop", "db", 1, "deployed");
+        h.wait_for("listed both", |rows| rows.len() == 2);
+        assert!(drew("2 releases"));
+
+        h.vcx.simulate_keystrokes("/");
+        h.vcx.simulate_input("we");
+        h.wait_for("narrowed to web", |rows| names(rows) == ["web"]);
+        assert!(drew("1 of 2 releases"));
+    });
 }
 
 /// The search, from the keyboard: `/` focuses it, typing narrows the rows,

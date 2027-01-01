@@ -4,6 +4,7 @@
 
 use super::super::model::{FieldValue, ObjectField, ObjectSection};
 use crate::k8s::object_ref::ObjectRef;
+use crate::util::count::counted;
 use k8s_openapi::api::core::v1::ConfigMap;
 use kube::api::DynamicObject;
 
@@ -22,7 +23,7 @@ pub(super) fn config_map(config_map: &ConfigMap) -> Vec<ObjectSection> {
         .binary_data
         .iter()
         .flatten()
-        .map(|(key, value)| format!("{key}: {} bytes", value.0.len()))
+        .map(|(key, value)| format!("{key}: {}", counted(value.0.len(), "byte", "bytes")))
         .collect();
     if !binary.is_empty() {
         fields.push(ObjectField::new("Binary Data", FieldValue::Lines(binary)));
@@ -72,7 +73,7 @@ pub(super) fn secret(object: &DynamicObject) -> Vec<ObjectSection> {
     }
     let string_data: Vec<String> = entries("stringData")
         .into_iter()
-        .map(|(key, size)| format!("{key}: {size} bytes"))
+        .map(|(key, size)| format!("{key}: {}", counted(size, "byte", "bytes")))
         .collect();
     if !string_data.is_empty() {
         fields.push(ObjectField::new(

@@ -8,6 +8,7 @@ use super::panel::{HelmReleasePanel, ReleaseTab};
 use crate::consts::{RELATIVE_DATE_LIMIT, RELATIVE_DATE_TICK};
 use crate::ui::style::{self, Tone};
 use crate::ui::typography::TypeRole as _;
+use crate::util::count::counted;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use jiff::Timestamp;
@@ -186,12 +187,11 @@ pub(super) fn readable_date(raw: &str, now: Timestamp, zone: &TimeZone) -> Strin
 /// "3 days ago": the single largest whole unit, rounded down. Nothing finer
 /// than a minute, which [`RELATIVE_DATE_TICK`] couldn't keep true.
 fn ago(secs: u64) -> String {
-    let (count, unit) = match secs {
+    let (count, one, many) = match secs {
         0..60 => return "less than a minute ago".to_string(),
-        60..3_600 => (secs / 60, "minute"),
-        3_600..86_400 => (secs / 3_600, "hour"),
-        _ => (secs / 86_400, "day"),
+        60..3_600 => (secs / 60, "minute", "minutes"),
+        3_600..86_400 => (secs / 3_600, "hour", "hours"),
+        _ => (secs / 86_400, "day", "days"),
     };
-    let plural = if count == 1 { "" } else { "s" };
-    format!("{count} {unit}{plural} ago")
+    format!("{} ago", counted(count, one, many))
 }

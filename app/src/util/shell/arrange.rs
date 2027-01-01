@@ -17,6 +17,7 @@ use crate::ui::panel::arrange::{
     SplitGroupLeft, SplitGroupRight, SplitGroupUp,
 };
 use crate::ui::panel::tabs;
+use crate::util::count::counted;
 use gpui_kit::component::dock::{InsertTarget, NodeId};
 
 impl MainWindow {
@@ -216,7 +217,10 @@ impl MainWindow {
             .copied()
             .filter(|&panel| !super::tab_menu::is_pinned(&dock_area, panel, cx))
             .collect();
-        let lead = format!("Closing this group closes {} panels.", panels.len());
+        let lead = format!(
+            "Closing this group closes {}.",
+            counted(panels.len(), "panel", "panels")
+        );
         close_confirming(
             dock_area,
             panels,

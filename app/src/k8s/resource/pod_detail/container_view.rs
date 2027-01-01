@@ -7,6 +7,7 @@ use super::panel::PodDetailPanel;
 use crate::ui::detail::{self, BadgeTone};
 use crate::ui::icon::{InlineKindIcon, for_container};
 use crate::ui::typography::TypeRole as _;
+use crate::util::count::counted;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
@@ -159,7 +160,7 @@ impl PodDetailPanel {
                     div()
                         .text_sm()
                         .text_color(detail::tone_color(BadgeTone::Warning, cx))
-                        .child(format!("{} restarts", container.restart_count)),
+                        .child(counted(container.restart_count, "restart", "restarts")),
                 )
             })
             .when(!container.ports.is_empty(), |this| {
