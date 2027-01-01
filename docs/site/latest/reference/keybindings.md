@@ -359,7 +359,8 @@ Pods, Deployments, StatefulSets, DaemonSets and Services, in their lists and det
 | Helm Releases: Search | <kbd>/</kbd> | `HelmReleasesPanel && !Input` | — | `helm.focus_search` |
 | Helm Releases: Open Release | <kbd>↵</kbd> | `HelmReleasesPanel && !Input` | — | `helm.open_release` |
 | Helm Releases: Describe Release | <kbd>D</kbd> | `HelmReleasesPanel && !Input` | — | `helm.describe_release` |
-| Helm Releases: Show Uninstalled Releases | — | `HelmReleasesPanel && !Input` | — | `helm.show_uninstalled` |
+| Helm Releases: Show Uninstalled Releases | <kbd>U</kbd> | `HelmReleasesPanel && !Input` | — | `helm.show_uninstalled` |
+| Helm Releases: Pick Namespaces | <kbd>N</kbd> | `HelmReleasesPanel && !Input` | — | `helm.pick_namespaces` |
 | Helm Releases: Uninstall Release… | <kbd>⌃D</kbd> | `HelmReleasesPanel && !Input` | — | `helm.uninstall_release` |
 
 ### Helm release panel
@@ -442,7 +443,7 @@ A first key that isn't a shortcut on its own, like <kbd>⌘K</kbd>, waits for it
 
 You can change a command's key two ways.
 
-- **In Settings.** Open Settings with <kbd>⌘,</kbd>, show Keyboard Shortcuts, pick a command and record a new key. You can also reset a command to its default or remove its key. The editor names a command that already uses the key you record and asks before it applies, and the change takes effect at once. It is saved to `keymap.toml`.
+- **In Settings.** Open Settings with <kbd>⌘,</kbd>, show Keyboard Shortcuts, pick a command and record a new key. You can also reset a command to its default or remove its key. The editor names a command that already uses the key you record and asks before it applies, and the change takes effect at once. It is saved to `keymap.toml`. Where a panel lists its keys, a command with no key reads **Unbound**.
 - **In `keymap.toml`.** Edit the file by hand and restart Fernrohr.
 
 ### The keymap.toml file
@@ -454,9 +455,11 @@ You can change a command's key two ways.
 | macOS | `~/Library/Preferences/com.pilgrimagesoftware.fernrohr/keymap.toml` |
 | Linux | `~/.config/fernrohr/keymap.toml` |
 
-On first run, Fernrohr writes the file with every command's default key. The file has one `[bindings]` table that maps a command ID to the keys. Use the ID from the tables above. Write keys in lowercase, joined with hyphens, as in `cmd-shift-k`. For a shortcut of two keys, separate the two with a space.
+On first run, Fernrohr writes the file with every default key. The `[bindings]` table maps a command ID to the keys. Use the ID from the tables above. Write keys in lowercase, joined with hyphens, as in `cmd-shift-k`. For a shortcut of two keys, separate the two with a space.
 
 ```toml
+format = 2
+
 [bindings]
 # Move a command to another key.
 "shell.new_window" = "cmd-shift-n"
@@ -472,6 +475,10 @@ On first run, Fernrohr writes the file with every command's default key. The fil
 ```
 
 Commands that you leave out keep their default keys, including commands added in a later release. An entry that maps a key already used by another command takes that key from the other command's default.
+
+Keep the `format` line. It tells Fernrohr that every empty value in the file is a key you removed.
+
+> Version 0.25 and earlier wrote an empty value for each command that had no default key, which kept out a default added later. The first time a newer version reads a file with no `format` line, it removes those empty values, adds the line and leaves the rest of the file as it is. If you had removed the key of **Open Logs by Label…**, **Helm Release: Copy Values** or **Helm Release: Copy Manifest**, remove it once more.
 
 > A key that is bound on its own and also starts a longer shortcut waits for the shortcut timeout before it runs. If you bind a key that is the first key of another shortcut, such as <kbd>⌘K</kbd>, the shorter shortcut is delayed.
 {: .warning}
