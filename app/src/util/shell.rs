@@ -115,8 +115,10 @@ pub(crate) use app::register_commands;
 // through here; elsewhere this re-export would be unused.
 #[cfg(any(target_os = "macos", test))]
 pub use app::NewWindow;
+#[cfg(test)]
+pub(crate) use app::TOGGLE_PALETTE_DEFAULT_BINDING;
+pub(crate) use app::ToggleCommandPalette;
 pub use app::{SetContextTunnel, default_workspace_path, init};
-pub(crate) use app::{TOGGLE_PALETTE_DEFAULT_BINDING, ToggleCommandPalette};
 pub(crate) use layout::{close_window, is_main_window, window_context_count, window_contexts};
 pub(crate) use logs_open::open_pods_logs;
 pub use main_window::MainWindow;

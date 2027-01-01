@@ -3,19 +3,15 @@
 //! drawn by their own modules.
 
 use super::commands::{
-    FocusTabSearch, HISTORY_KEY, MANIFEST_KEY, NOTES_KEY, OPEN_RESOURCE_KEY, OVERVIEW_KEY,
-    OpenResource, PANEL_KEY_CONTEXT, RESOURCES_KEY, REVEAL_KEY, SEARCH_KEY, ShowHistory,
-    ShowManifest, ShowNotes, ShowOverview, ShowResources, ShowValues, ToggleReveal, VALUES_KEY,
-    VIEW_MANIFEST_KEY, VIEW_VALUES_KEY, ViewManifest, ViewValues,
+    FocusTabSearch, OpenResource, PANEL_KEY_CONTEXT, ShowHistory, ShowManifest, ShowNotes,
+    ShowOverview, ShowResources, ShowValues, ToggleReveal, ViewManifest, ViewValues,
 };
 use super::fetch::Fetched;
 use super::history::HistoryColumn;
 use super::panel::{HelmReleasePanel, ReleaseTab};
 use super::resources::ResourceColumn;
 use crate::k8s::cluster::connection::ConnectionState;
-use crate::k8s::resource::helm::actions::{
-    self, BannerIds, ROLLBACK_KEY, RollbackRelease, UNINSTALL_KEY, UninstallRelease,
-};
+use crate::k8s::resource::helm::actions::{self, BannerIds, RollbackRelease, UninstallRelease};
 use crate::ui::key_hint_row::{KeyHint, KeyHintRow};
 use crate::ui::list_keys::Step;
 use crate::ui::panel_title;
@@ -38,14 +34,14 @@ pub(crate) const BANNER: BannerIds = BannerIds {
     unavailable_dismiss: "helm-release-action-unavailable-dismiss",
 };
 
-fn tab_action(tab: ReleaseTab) -> (Box<dyn Action>, &'static str) {
+fn tab_action(tab: ReleaseTab) -> Box<dyn Action> {
     match tab {
-        ReleaseTab::Overview => (Box::new(ShowOverview), OVERVIEW_KEY),
-        ReleaseTab::History => (Box::new(ShowHistory), HISTORY_KEY),
-        ReleaseTab::Values => (Box::new(ShowValues), VALUES_KEY),
-        ReleaseTab::Manifest => (Box::new(ShowManifest), MANIFEST_KEY),
-        ReleaseTab::Notes => (Box::new(ShowNotes), NOTES_KEY),
-        ReleaseTab::Resources => (Box::new(ShowResources), RESOURCES_KEY),
+        ReleaseTab::Overview => Box::new(ShowOverview),
+        ReleaseTab::History => Box::new(ShowHistory),
+        ReleaseTab::Values => Box::new(ShowValues),
+        ReleaseTab::Manifest => Box::new(ShowManifest),
+        ReleaseTab::Notes => Box::new(ShowNotes),
+        ReleaseTab::Resources => Box::new(ShowResources),
     }
 }
 
@@ -54,7 +50,7 @@ impl HelmReleasePanel {
         let space = crate::ui::space::spacing(cx);
         let mut bar = div().flex().items_center().gap(space.control_gap);
         for tab in ReleaseTab::ALL {
-            let (action, _) = tab_action(tab);
+            let action = tab_action(tab);
             let key = Kbd::binding_for_action(action.as_ref(), Some(PANEL_KEY_CONTEXT), window);
             let id = format!("helm-release-tab-{}", tab.id());
             let selector = id.clone();
@@ -203,32 +199,28 @@ impl HelmReleasePanel {
             .text_sm()
             .text_color(cx.theme().muted_foreground);
         for tab in ReleaseTab::ALL {
-            let (action, fallback) = tab_action(tab);
+            let action = tab_action(tab);
             hints = hints.hint(KeyHint::for_action(
                 action.as_ref(),
                 Some(PANEL_KEY_CONTEXT),
-                fallback,
                 tab.title(),
                 window,
             ));
         }
-        let extra: &[(&dyn Action, &str, &'static str)] = match self.tab {
+        let extra: &[(&dyn Action, &'static str)] = match self.tab {
             ReleaseTab::History => &[
-                (&FocusTabSearch, SEARCH_KEY, "Search"),
-                (&ViewValues, VIEW_VALUES_KEY, "View values"),
-                (&ViewManifest, VIEW_MANIFEST_KEY, "View manifest"),
+                (&FocusTabSearch, "Search"),
+                (&ViewValues, "View values"),
+                (&ViewManifest, "View manifest"),
             ],
-            ReleaseTab::Values | ReleaseTab::Manifest => {
-                &[(&ToggleReveal, REVEAL_KEY, "Reveal/Hide")]
-            }
-            ReleaseTab::Resources => &[(&FocusTabSearch, SEARCH_KEY, "Search")],
+            ReleaseTab::Values | ReleaseTab::Manifest => &[(&ToggleReveal, "Reveal/Hide")],
+            ReleaseTab::Resources => &[(&FocusTabSearch, "Search")],
             ReleaseTab::Overview | ReleaseTab::Notes => &[],
         };
-        for (action, fallback, label) in extra {
+        for (action, label) in extra {
             hints = hints.hint(KeyHint::for_action(
                 *action,
                 Some(PANEL_KEY_CONTEXT),
-                fallback,
                 *label,
                 window,
             ));
@@ -238,28 +230,20 @@ impl HelmReleasePanel {
         }
         if self.tab == ReleaseTab::Resources {
             hints = hints.hint(
-                KeyHint::for_action(
-                    &OpenResource,
-                    Some(PANEL_KEY_CONTEXT),
-                    OPEN_RESOURCE_KEY,
-                    "Open",
-                    window,
-                )
-                .essential(),
+                KeyHint::for_action(&OpenResource, Some(PANEL_KEY_CONTEXT), "Open", window)
+                    .essential(),
             );
         }
         hints = hints
             .hint(KeyHint::for_action(
                 &RollbackRelease,
                 Some(PANEL_KEY_CONTEXT),
-                ROLLBACK_KEY,
                 "Roll back",
                 window,
             ))
             .hint(KeyHint::for_action(
                 &UninstallRelease,
                 Some(PANEL_KEY_CONTEXT),
-                UNINSTALL_KEY,
                 "Uninstall",
                 window,
             ));

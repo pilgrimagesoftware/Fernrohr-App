@@ -56,8 +56,9 @@ other lists.
 ### Uninstalled releases
 
 A release uninstalled with `helm uninstall --keep-history` keeps its history, and its latest status
-is `uninstalled`. Like `helm list`, the list hides these. Run **Helm Releases: Show Uninstalled
-Releases** from the palette to show them, and again to hide them. The panel remembers the choice.
+is `uninstalled`. Like `helm list`, the list hides these. Press <kbd>U</kbd>, or run **Helm
+Releases: Show Uninstalled Releases** from the palette, to show them, and again to hide them. The
+panel remembers the choice.
 
 ## A release's details
 

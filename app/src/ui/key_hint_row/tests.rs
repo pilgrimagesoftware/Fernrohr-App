@@ -5,6 +5,7 @@
 use super::fit::{Fit, ItemKind, Measured, laid_out_lines, packed_lines, shown};
 use super::{KeyHint, KeyHintRow, control_selector, hidden_selector, row_selector};
 use crate::consts::MAX_HINT_LINES;
+use gpui_kit::AppContext as _;
 use gpui_kit::InteractiveElement as _;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::test::TestWindowExt as _;
@@ -271,6 +272,47 @@ fn the_overflow_tooltip_lists_each_hidden_hint(cx: &mut TestAppContext) {
     );
 }
 
+gpui_kit::actions!(key_hint_row_test, [Bound, Keyless]);
+
+/// A row hinting one action with a key and one without.
+struct Unbound;
+
+impl Render for Unbound {
+    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(
+            KeyHintRow::new("unbound-row")
+                .hint(KeyHint::for_action(&Bound, None, "Open", window))
+                .hint(KeyHint::for_action(&Keyless, None, "Close", window)),
+        )
+    }
+}
+
+/// #570: a command with no key used to hint an empty box, or the default key
+/// the user had removed. It says it is unbound instead.
+#[gpui_kit::test]
+fn a_hint_for_an_unbound_command_says_so(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::util::test_ui::init(cx);
+        cx.bind_keys([
+            gpui_kit::KeyBinding::new("x", Bound, None),
+            gpui_kit::KeyBinding::new("y", Keyless, None),
+            gpui_kit::KeyBinding::new(
+                "y",
+                gpui_kit::Unbind("key_hint_row_test::Keyless".into()),
+                None,
+            ),
+        ]);
+    });
+    // In a `Root`, which starts each frame's record of drawn text.
+    let (_, vcx) = cx.add_window_view(|window, cx| {
+        let row = cx.new(|_| Unbound);
+        gpui_kit::component::Root::new(row, window, cx)
+    });
+    settle(vcx);
+    let keys = vcx.update(|window, _| crate::util::test_ui::drawn_texts(window));
+    assert_eq!(keys, ["X", super::UNBOUND]);
+}
+
 /// `literal_key` `expect`s its literal to parse. This checks the two kinds of literal
 /// the call sites pass: every chord of every default binding the app registers
 /// (`util::shell::register_commands`), and the fixed keys the pickers and the
@@ -282,7 +324,7 @@ fn every_default_binding_parses() {
     crate::util::shell::register_commands(&mut registry);
     let mut checked = 0;
     for command in registry.iter() {
-        // An empty binding means "unbound by default"; nothing falls back to it.
+        // An empty binding means "unbound by default".
         for chord in command
             .default_binding
             .split_whitespace()

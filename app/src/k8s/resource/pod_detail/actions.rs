@@ -9,7 +9,7 @@
 //! (`live`), so it shows it Terminating, then deleted. A refused action shows
 //! why above the content; a forward says where it listens.
 
-use super::commands::{DELETE_KEY, PANEL_KEY_CONTEXT, PORT_FORWARD_KEY, SHELL_KEY};
+use super::commands::PANEL_KEY_CONTEXT;
 use super::fetch::PodDetailState;
 use super::panel::PodDetailPanel;
 use crate::k8s::cluster::discovery::DiscoveredKind;
@@ -182,8 +182,8 @@ impl PodDetailPanel {
             .live_pod()
             .is_some_and(crate::k8s::pod_resolver::is_running);
         let deletable = self.deletable(cx);
-        let hint = |action: &dyn Action, context: &str, fallback: &str, label: &'static str| {
-            let key = crate::ui::key_hint_row::live_key(action, Some(context), fallback, window);
+        let hint = |action: &dyn Action, context: &str, label: &'static str| {
+            let key = crate::ui::key_hint_row::live_key(action, Some(context), window);
             let selector = hint_selector(label);
             crate::ui::key_hint_row::KeyHint::styled(key, label, |body| {
                 body.debug_selector(move || selector)
@@ -191,31 +191,20 @@ impl PodDetailPanel {
         };
         let mut hints = Vec::new();
         if shellable {
-            hints.push(hint(&ShellPod, SHELLABLE_KEY_CONTEXT, SHELL_KEY, "Shell"));
+            hints.push(hint(&ShellPod, SHELLABLE_KEY_CONTEXT, "Shell"));
         }
         if forwardable {
-            hints.push(hint(
-                &PortForwardPod,
-                PANEL_KEY_CONTEXT,
-                PORT_FORWARD_KEY,
-                "Port forward",
-            ));
+            hints.push(hint(&PortForwardPod, PANEL_KEY_CONTEXT, "Port forward"));
         }
         if !self.pod_forwards(cx).is_empty() {
             hints.push(hint(
                 &crate::k8s::resource::pods::StopPortForward,
                 PANEL_KEY_CONTEXT,
-                crate::k8s::resource::pods::STOP_PORT_FORWARD_KEY,
                 "Stop forward",
             ));
         }
         if deletable {
-            hints.push(hint(
-                &DeletePod,
-                DELETABLE_KEY_CONTEXT,
-                DELETE_KEY,
-                "Delete",
-            ));
+            hints.push(hint(&DeletePod, DELETABLE_KEY_CONTEXT, "Delete"));
         }
         hints
     }

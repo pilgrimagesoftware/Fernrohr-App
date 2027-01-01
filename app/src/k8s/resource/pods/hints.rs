@@ -6,7 +6,6 @@
 
 use super::*;
 use crate::ui::key_hint_row::{KeyHint, KeyHintRow};
-use commands::{LOGS_FLIPPED_KEY, PORT_FORWARD_KEY, SHELL_KEY};
 use gpui_kit::prelude::FluentBuilder as _;
 
 /// The debug selector of the hint labelled `label`.
@@ -14,11 +13,16 @@ pub(super) fn hint_selector(label: &str) -> String {
     format!("pods-hint {label}")
 }
 
-/// One hint: `action`'s live key in the panel, else `fallback`, then `label`.
-fn hint(action: &dyn Action, fallback: &str, label: &'static str, window: &Window) -> KeyHint {
+/// One hint: `action`'s live key in the panel, then `label`.
+fn hint(action: &dyn Action, label: &'static str, window: &Window) -> KeyHint {
+    hint_in(PANEL_KEY_CONTEXT, action, label, window)
+}
+
+/// As [`hint`], for a command bound in `context`.
+fn hint_in(context: &str, action: &dyn Action, label: &'static str, window: &Window) -> KeyHint {
     let selector = hint_selector(label);
     KeyHint::styled(
-        crate::ui::key_hint_row::live_key(action, Some(PANEL_KEY_CONTEXT), fallback, window),
+        crate::ui::key_hint_row::live_key(action, Some(context), window),
         label,
         |body| body.debug_selector(move || selector),
     )
@@ -44,66 +48,42 @@ impl PodsPanel {
             .hint_gap(crate::ui::space::spacing(cx).control_gap)
             .text_sm()
             .text_color(cx.theme().muted_foreground)
-            .hint(hint(&FocusFilter, FILTER_KEY, "Filter", window).essential())
-            .hint(hint(&QuickLook, QUICK_LOOK_KEY, "Quick look", window))
-            .hint(hint(&WarpNamespace, NAMESPACE_KEY, "Namespace", window))
-            .hint(hint(
-                &WarpAllToNamespace,
-                WARP_ALL_KEY,
-                "All panels",
-                window,
-            ))
+            .hint(hint(&FocusFilter, "Filter", window).essential())
+            .hint(hint(&QuickLook, "Quick look", window))
+            .hint(hint(&WarpNamespace, "Namespace", window))
+            .hint(hint(&WarpAllToNamespace, "All panels", window))
             .hint(hint(
                 &crate::ui::namespace_picker::PickNamespaces,
-                crate::ui::namespace_picker::PICK_NAMESPACES_KEY,
                 "Pick namespaces",
                 window,
             ))
-            .hint(hint(&DescribePod, DESCRIBE_KEY, "Describe", window).essential())
-            .hint(hint(
-                &OpenInBackground,
-                OPEN_IN_BACKGROUND_KEY,
-                "Background",
-                window,
-            ))
-            .hint(hint(
-                &OpenInNewPanel,
-                OPEN_IN_NEW_PANEL_KEY,
-                "New panel",
-                window,
-            ))
-            .hint(hint(&ShowPodLogs, LOGS_KEY, "Logs", window))
+            .hint(hint(&DescribePod, "Describe", window).essential())
+            .hint(hint(&OpenInBackground, "Background", window))
+            .hint(hint(&OpenInNewPanel, "New panel", window))
+            .hint(hint(&ShowPodLogs, "Logs", window))
             .hint(hint(
                 &ShowPodLogsFlipped,
-                LOGS_FLIPPED_KEY,
                 crate::ui::logs_panels::flipped_label(cx),
                 window,
             ))
-            .hint(hint(&ShowPodYaml, YAML_KEY, "YAML", window))
+            .hint(hint(&ShowPodYaml, "YAML", window))
             .hint(crate::ui::bulk::commands::check_hint(window))
             .hint(crate::ui::bulk::commands::check_all_hint(window))
             .when(shellable, |row| {
-                row.hint(hint(&ShellPod, SHELL_KEY, "Shell", window))
+                row.hint(hint_in(
+                    super::SHELL_KEY_CONTEXT,
+                    &ShellPod,
+                    "Shell",
+                    window,
+                ))
             })
             .when(selected, |row| {
-                row.hint(hint(
-                    &PortForwardPod,
-                    PORT_FORWARD_KEY,
-                    "Port forward",
-                    window,
-                ))
+                row.hint(hint(&PortForwardPod, "Port forward", window))
             })
             // Pods with owners can go to them (#535).
-            .when(owned, |row| {
-                row.hint(hint(&GoToOwner, GO_TO_OWNER_KEY, "Owner", window))
-            })
+            .when(owned, |row| row.hint(hint(&GoToOwner, "Owner", window)))
             .when(stoppable, |row| {
-                row.hint(hint(
-                    &StopPortForward,
-                    crate::k8s::resource::pods::STOP_PORT_FORWARD_KEY,
-                    "Stop forward",
-                    window,
-                ))
+                row.hint(hint(&StopPortForward, "Stop forward", window))
             })
     }
 }

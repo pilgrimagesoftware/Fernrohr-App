@@ -4,7 +4,7 @@
 //! `Command`'s own confirm, and the tunnel and Tunnels-window shortcuts are the
 //! app-wide `context.set_tunnel` and `tunnels.manage` commands.
 
-use crate::ui::key_hint_row::literal_key;
+use crate::ui::key_hint_row::{literal_key, live_key};
 use crate::ui::tunnels::TunnelsManage;
 use crate::util::shell::SetContextTunnel;
 use gpui_kit::component::ActiveTheme as _;
@@ -37,12 +37,13 @@ pub fn key_hints(
         .text_sm()
         .text_color(cx.theme().muted_foreground)
         .child(hint(arrows.into_any_element(), "Select"))
-        .children(
-            Kbd::binding_for_action(&SetContextTunnel, None, window).map(|key| {
-                hint(key.into_any_element(), "Tunnel")
-                    .id("picker-tunnel-hint")
-                    .when(!tunnel_enabled, |hint| hint.opacity(DISABLED_HINT_OPACITY))
-            }),
+        .child(
+            hint(
+                live_key(&SetContextTunnel, None, window).into_any_element(),
+                "Tunnel",
+            )
+            .id("picker-tunnel-hint")
+            .when(!tunnel_enabled, |hint| hint.opacity(DISABLED_HINT_OPACITY)),
         )
         .when(!scroll_keys.is_empty(), |row| {
             let keys = div().flex().gap_0p5().children(scroll_keys);

@@ -232,8 +232,7 @@ impl LogsPanel {
     fn reset_control(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement + use<> {
         let key = crate::ui::key_hint_row::live_key(
             &super::super::commands::ResetLabelLogs,
-            Some(PANEL_KEY_CONTEXT),
-            super::super::commands::RESET_LABELS_KEY,
+            Some(super::super::commands::TYPED_LABELS_KEY_CONTEXT),
             window,
         );
         let this = cx.weak_entity();
@@ -274,8 +273,7 @@ impl LogsPanel {
         }
         let key = crate::ui::key_hint_row::live_key(
             &NextLabelContainer,
-            Some(PANEL_KEY_CONTEXT),
-            super::super::commands::CONTAINER_FILTER_KEY,
+            Some(super::super::commands::LABEL_LOGS_KEY_CONTEXT),
             window,
         );
         let this = cx.weak_entity();

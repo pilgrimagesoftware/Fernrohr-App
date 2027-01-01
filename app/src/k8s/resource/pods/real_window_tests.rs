@@ -128,6 +128,11 @@ async fn shift_f_on_a_running_pod_forwards_its_port(cx: &mut TestAppContext) {
         h.drawn(hint_selector("Shell")),
         "a running container: Shell too"
     );
+    assert!(
+        !h.vcx
+            .update(|window, _| crate::util::test_ui::drew_an_unbound_key(window)),
+        "every hint finds its key"
+    );
     h.press("shift-f");
     assert_eq!(h.forwards(), 1, "shift-f started the forward");
 }

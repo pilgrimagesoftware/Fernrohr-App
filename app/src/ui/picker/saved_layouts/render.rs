@@ -9,6 +9,7 @@
 //! it to its own `confirm_row`, so a bare `enter` does Replace.
 
 use super::*;
+use crate::ui::key_hint_row::live_key;
 
 /// The empty-list message's debug selector.
 pub(crate) const EMPTY_SELECTOR: &str = "saved-layouts-empty";
@@ -235,19 +236,16 @@ fn row(
 /// field has focus and `!Input` would matter, so the plain context is exactly
 /// right here, not just a workaround.
 fn hint_row(window: &mut Window) -> impl IntoElement {
-    let replace_key = Kbd::binding_for_action(&LoadReplace, Some(KEY_CONTEXT), window);
-    let add_key = Kbd::binding_for_action(&LoadAdd, Some(KEY_CONTEXT), window);
-    let rename_key = Kbd::binding_for_action(&RenameSelected, Some(KEY_CONTEXT), window);
-    let delete_key = Kbd::binding_for_action(&DeleteSelected, Some(KEY_CONTEXT), window);
+    let key = |action: &dyn Action| live_key(action, Some(KEY_CONTEXT), window);
     div()
         .flex()
         .flex_wrap()
         .gap_3()
         .text_sm()
-        .children(replace_key.map(|key| hint(key, "Load (Replace)")))
-        .children(add_key.map(|key| hint(key, "Load (Add)")))
-        .children(rename_key.map(|key| hint(key, "Rename")))
-        .children(delete_key.map(|key| hint(key, "Delete")))
+        .child(hint(key(&LoadReplace), "Load (Replace)"))
+        .child(hint(key(&LoadAdd), "Load (Add)"))
+        .child(hint(key(&RenameSelected), "Rename"))
+        .child(hint(key(&DeleteSelected), "Delete"))
 }
 
 fn hint(key: Kbd, label: &'static str) -> impl IntoElement {

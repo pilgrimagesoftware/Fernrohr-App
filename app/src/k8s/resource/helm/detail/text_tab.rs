@@ -3,8 +3,8 @@
 //! revealed the text as plain monospace lines with Hide and Copy controls.
 
 use super::commands::{
-    COPY_KEY, CopyManifest, CopyValues, MANIFEST_REVEALED_KEY_CONTEXT, PANEL_KEY_CONTEXT,
-    ToggleReveal, VALUES_REVEALED_KEY_CONTEXT,
+    CopyManifest, CopyValues, MANIFEST_REVEALED_KEY_CONTEXT, PANEL_KEY_CONTEXT, ToggleReveal,
+    VALUES_REVEALED_KEY_CONTEXT,
 };
 use super::panel::{HelmReleasePanel, ReleaseTab};
 use super::reveal::{RevealState, Revealed};
@@ -62,13 +62,7 @@ impl HelmReleasePanel {
     /// Copy's hint, while there is text to copy.
     pub(super) fn copy_hint(&self, window: &Window, cx: &App) -> Option<KeyHint> {
         let (action, context) = self.offered_copy(cx)?;
-        Some(KeyHint::for_action(
-            action,
-            Some(context),
-            COPY_KEY,
-            "Copy",
-            window,
-        ))
+        Some(KeyHint::for_action(action, Some(context), "Copy", window))
     }
 
     /// Handles the current tab's Copy action on `el`, only while its text is

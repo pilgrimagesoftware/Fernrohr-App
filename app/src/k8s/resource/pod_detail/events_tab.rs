@@ -7,9 +7,7 @@ use super::PodDetailPanel;
 use super::commands::PANEL_KEY_CONTEXT;
 use super::live_events::EventsView;
 use super::model::DetailSection;
-use super::window_commands::{
-    LONGER_KEY, LongerEventsWindow, SHORTER_KEY, ShorterEventsWindow, action_for,
-};
+use super::window_commands::{LongerEventsWindow, ShorterEventsWindow, action_for};
 use crate::config::ui::PodEventsWindow;
 use crate::k8s::resource::events::EventSummary;
 use crate::ui::detail::BadgeTone;
@@ -80,8 +78,8 @@ impl PodDetailPanel {
                     .gap_1()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child(key(&ShorterEventsWindow, SHORTER_KEY, window))
-                    .child(key(&LongerEventsWindow, LONGER_KEY, window))
+                    .child(key(&ShorterEventsWindow, window))
+                    .child(key(&LongerEventsWindow, window))
                     .child("Window"),
             )
     }
@@ -149,9 +147,9 @@ impl PodDetailPanel {
     }
 }
 
-/// `action`'s key from the live keymap, falling back to its default.
-fn key(action: &dyn Action, default: &str, window: &Window) -> Kbd {
-    crate::ui::key_hint_row::live_key(action, Some(PANEL_KEY_CONTEXT), default, window)
+/// `action`'s key from the live keymap.
+fn key(action: &dyn Action, window: &Window) -> Kbd {
+    crate::ui::key_hint_row::live_key(action, Some(PANEL_KEY_CONTEXT), window)
 }
 
 /// What an empty Events tab says for `window`.

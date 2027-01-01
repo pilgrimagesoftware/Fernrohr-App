@@ -248,7 +248,11 @@ fn hint_row(window: &mut Window, cx: &mut Context<ShortcutsSection>) -> impl Int
             .flex()
             .items_center()
             .gap_1()
-            .children(Kbd::binding_for_action(action, Some(CONTEXT), window))
+            .child(crate::ui::key_hint_row::live_key(
+                action,
+                Some(CONTEXT),
+                window,
+            ))
             .child(label)
     };
     div()
