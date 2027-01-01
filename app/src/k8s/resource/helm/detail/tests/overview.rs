@@ -99,6 +99,28 @@ async fn the_button_and_the_palettes_action_copy_too(cx: &mut TestAppContext) {
     assert!(says_copied(&mut h));
 }
 
+/// #570: with Copy Overview's key removed, its hint says so.
+#[gpui_kit::test]
+async fn copys_hint_is_marked_unbound_without_its_key(cx: &mut TestAppContext) {
+    use crate::util::test_ui::drew_an_unbound_key;
+    let mut h = on_overview(cx);
+    draw(&mut h);
+    assert!(!h.vcx.update(|window, _| drew_an_unbound_key(window)));
+
+    h.vcx.update(|window, cx| {
+        cx.bind_keys([gpui_kit::KeyBinding::new(
+            "c",
+            gpui_kit::Unbind(gpui_kit::Action::name(&CopyOverview).into()),
+            Some(super::super::commands::OVERVIEW_SHOWN_KEY_CONTEXT),
+        )]);
+        window.refresh();
+    });
+    draw(&mut h);
+    assert!(h.vcx.update(|window, _| drew_an_unbound_key(window)));
+    h.vcx.simulate_keystrokes("c");
+    assert_eq!(clipboard(&mut h), UNTOUCHED);
+}
+
 /// On another tab, or with the connection's state drawn in its place, the
 /// Overview isn't on screen, so `c` doesn't copy it.
 #[gpui_kit::test]
