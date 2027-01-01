@@ -6,6 +6,7 @@
 //! Named imports, not `use super::*`: see `util/shell.rs` on the
 //! macro-expansion budget.
 
+mod layouts;
 mod live;
 
 use crate::config::workspace::ColumnChoice;
