@@ -12,7 +12,7 @@ use gpui_kit::TestAppContext;
 #[gpui_kit::test]
 async fn a_per_request_client_is_told_this_session_ends_with_the_call(cx: &mut TestAppContext) {
     let request = ApprovalRequest::connect("staging", None, ConnectClient::PerRequest);
-    let confirmation = super::super::confirmation(&request, "⌘↵");
+    let confirmation = super::super::confirmation(&request, Some("⌘↵"));
     let body = confirmation.body.plain();
     assert!(
         body.contains("ends the connection as soon as this call returns"),
@@ -65,7 +65,7 @@ async fn a_per_request_client_is_told_this_session_ends_with_the_call(cx: &mut T
     let default = gpui_kit::component::kbd::Kbd::format(
         &crate::util::keystroke::parse("secondary-enter").expect("parses"),
     );
-    assert_eq!(named, default);
+    assert_eq!(named, Some(default));
     press(&mut vcx, "secondary-enter");
     assert!(!dialog_open(&mut vcx));
     assert_eq!(answer.try_recv(), Ok(Answer::AllowForClient));
@@ -76,7 +76,7 @@ async fn a_per_request_client_is_told_this_session_ends_with_the_call(cx: &mut T
 #[gpui_kit::test]
 async fn a_known_client_is_not_warned() {
     let request = ApprovalRequest::connect("staging", None, ConnectClient::Known);
-    let confirmation = super::super::confirmation(&request, "⌘↵");
+    let confirmation = super::super::confirmation(&request, Some("⌘↵"));
     let body = confirmation.body.plain();
     assert!(!body.contains("every request"), "{body}");
     // Security pass 2026-12-18, S1: it still says the broader allowance has no
@@ -88,4 +88,36 @@ async fn a_known_client_is_not_warned() {
         ),
         "{body}"
     );
+}
+
+/// #570: with the client-wide choice's key removed, the question names no key,
+/// not the default that no longer works. Enter still allows one session.
+#[gpui_kit::test]
+async fn the_warning_names_no_key_once_it_is_removed(cx: &mut TestAppContext) {
+    let request = ApprovalRequest::connect("staging", None, ConnectClient::PerRequest);
+    let (mut vcx, mut answer, _) = asked(cx, request.clone());
+    vcx.update(|_, cx| {
+        cx.bind_keys([gpui_kit::KeyBinding::new(
+            if cfg!(target_os = "macos") {
+                "cmd-enter"
+            } else {
+                "ctrl-enter"
+            },
+            gpui_kit::Unbind(
+                gpui_kit::Action::name(&crate::ui::confirm_dialog::ConfirmAlternate).into(),
+            ),
+            Some("Dialog"),
+        )]);
+    });
+
+    let named = vcx.update(|window, _| crate::ui::confirm_dialog::alternate_key_text(window));
+    assert_eq!(named, None);
+    let confirmation = super::super::confirmation(&request, named.as_deref());
+    let body = confirmation.body.plain();
+    assert!(
+        body.contains(&format!("{ALLOW_FOR_CLIENT} lets every session")),
+        "{body}"
+    );
+    press(&mut vcx, "enter");
+    assert_eq!(answer.try_recv(), Ok(Answer::Allow));
 }
