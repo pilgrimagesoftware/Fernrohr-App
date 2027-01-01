@@ -69,6 +69,7 @@ fn an_old_files_empty_defaults_give_way_to_the_new_keys() {
 # My keys
 [bindings]
 "helm.focus_search" = "ctrl-f"   # as in my editor
+
 "pods.logs" = ""
 "someone.elses" = ""
 "#,
@@ -138,6 +139,63 @@ fn a_new_file_has_no_empty_entries() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// Nothing the user wrote goes with a dropped entry (#604 review), wherever it
+/// sits. Each case is the text under `[bindings]`, before and after.
+#[test]
+fn text_around_a_dropped_entry_stays() {
+    for (place, before, after) in [
+        (
+            "above the first",
+            "# mine\n\n  # and this\n\"app.about\" = \"\"\n\"pods.logs\" = \"l\"\n",
+            "# mine\n\n  # and this\n\"pods.logs\" = \"l\"\n",
+        ),
+        (
+            "above a middle one",
+            "\"pods.logs\" = \"l\"\n# mine\n\"tab.pin\" = \"\"\n# next\n\"nav.back\" = \"b\"\n",
+            "\"pods.logs\" = \"l\"\n# mine\n# next\n\"nav.back\" = \"b\"\n",
+        ),
+        (
+            "above the last, with no newline at the end",
+            "\"pods.logs\" = \"l\"\n# mine\n\"window.zoom\" = \"\"",
+            "\"pods.logs\" = \"l\"\n# mine\n",
+        ),
+        (
+            "above the last, with a table after it",
+            "# mine\n\"window.zoom\" = \"\"\n\n# theirs\n[other]\nkey = 1\n",
+            "# mine\n\n# theirs\n[other]\nkey = 1\n",
+        ),
+        (
+            "beside it",
+            "\"tab.pin\" = \"\"   # mine\n\"pods.logs\" = \"l\"\n\"window.zoom\" = ''# and \"this\"",
+            "# mine\n\"pods.logs\" = \"l\"\n# and \"this\"",
+        ),
+        (
+            "every entry dropped",
+            "# a\n\"app.about\" = \"\" # b\n# c\n\"tab.pin\" = \"\"\n# d\n",
+            "# a\n# b\n# c\n# d\n",
+        ),
+        (
+            "Windows line endings",
+            "# mine\r\n\"tab.pin\" = \"\"\r\n\"pods.logs\" = \"l\" # l\r\n",
+            "# mine\r\n\"pods.logs\" = \"l\" # l\r\n",
+        ),
+    ] {
+        let newline = if before.contains('\r') { "\r\n" } else { "\n" };
+        for bom in ["", "\u{feff}"] {
+            let path = temp_path();
+            std::fs::write(&path, format!("{bom}[bindings]{newline}{before}")).unwrap();
+            let keymap = load(&path, &registry());
+            assert_eq!(
+                read(&path),
+                format!("{bom}format = 2{newline}[bindings]{newline}{after}"),
+                "{place}"
+            );
+            assert_eq!(load(&path, &registry()), keymap, "{place}: reads the same");
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
 /// A file with no table to edit, and one that spells it inline.
 #[test]
 fn other_layouts_of_the_file_upgrade_too() {
@@ -145,7 +203,19 @@ fn other_layouts_of_the_file_upgrade_too() {
         ("", "format = 2\n"),
         (
             "bindings = { \"helm.show_uninstalled\" = \"\", \"pods.logs\" = \"l\" }\n",
-            "bindings = { \"pods.logs\" = \"l\" }\nformat = 2\n",
+            "format = 2\nbindings = { \"pods.logs\" = \"l\" }\n",
+        ),
+        (
+            "bindings = { \"pods.logs\" = \"l\", \"helm.show_uninstalled\" = \"\", \"window.zoom\" = \"\" } # mine\n",
+            "format = 2\nbindings = { \"pods.logs\" = \"l\" } # mine\n",
+        ),
+        (
+            "bindings.\"helm.show_uninstalled\" = \"\" # was v\nbindings.\"pods.logs\" = \"l\"\n",
+            "format = 2\n# was v\nbindings.\"pods.logs\" = \"l\"\n",
+        ),
+        (
+            "format = 1 # old\n[bindings]\n",
+            "format = 2 # old\n[bindings]\n",
         ),
     ] {
         let path = temp_path();

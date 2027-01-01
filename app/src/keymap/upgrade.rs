@@ -11,6 +11,10 @@
 //! ever written, so every `""` is the user's.
 
 use super::KeymapConfig;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::ops::Range;
+use toml::Spanned;
 
 /// The `format` a file is given once every `""` in it means a removed key.
 pub(super) const FORMAT: u32 = 2;
@@ -104,43 +108,120 @@ fn shipped_without_key(id: &str) -> bool {
 }
 
 /// Upgrades `config`, read from `text`, and returns the file's new text:
-/// `text` with the empty defaults gone and `format` added, and every other
-/// entry, comment and blank line as the user left it. `None` when the file is
-/// already in this format or a later one.
+/// `text` without the empty defaults and with `format` added. Everything else
+/// stays byte for byte, a comment beside or above a dropped entry included.
+/// `None` when the file is already in this format or a later one.
 pub(super) fn upgrade(config: &mut KeymapConfig, text: &str) -> Option<String> {
     if config.format >= FORMAT {
         return None;
     }
-    let empty_defaults: Vec<String> = config
-        .bindings
-        .iter()
-        .filter(|(id, keys)| keys.trim().is_empty() && shipped_without_key(id))
-        .map(|(id, _)| id.clone())
-        .collect();
     config.format = FORMAT;
-    for id in &empty_defaults {
-        config.bindings.remove(id);
-    }
+    config
+        .bindings
+        .retain(|id, keys| !is_empty_default(id, keys));
 
-    let mut document = match text.parse::<toml_edit::DocumentMut>() {
-        Ok(document) => document,
-        Err(error) => {
-            // `config` was read from this text, so this isn't expected. The
-            // upgrade still holds for this run, and the next one tries again.
-            log::warn!("couldn't edit keymap.toml, so it stays in the old format: {error}");
-            return None;
-        }
+    let upgraded = edit(text);
+    // The edit works on the file's text, so check what it reads back as. The
+    // upgrade still holds for this run if it's wrong, and the next one tries
+    // again.
+    if toml::from_str::<KeymapConfig>(&upgraded).as_ref() != Ok(config) {
+        log::warn!("couldn't edit keymap.toml, so it stays in the old format");
+        return None;
+    }
+    Some(upgraded)
+}
+
+fn is_empty_default(id: &str, keys: &str) -> bool {
+    keys.trim().is_empty() && shipped_without_key(id)
+}
+
+/// Where the parts of a `keymap.toml` that [`edit`] changes are in its text.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Spans {
+    format: Option<Spanned<u32>>,
+    bindings: Option<Spanned<BTreeMap<Spanned<String>, Spanned<String>>>>,
+}
+
+/// `text` with the empty defaults cut out and `format` set.
+fn edit(text: &str) -> String {
+    let Ok(Spans { format, bindings }) = toml::from_str(text) else {
+        return text.to_string();
     };
-    if let Some(bindings) = document
-        .get_mut("bindings")
-        .and_then(|bindings| bindings.as_table_like_mut())
-    {
-        for id in &empty_defaults {
-            bindings.remove(id);
+    let mut edited = text.to_string();
+    // A `format` that's there is replaced at its own width, so that the
+    // positions below hold. A missing one goes in last, at the top.
+    if let Some(format) = &format {
+        let old = format.span();
+        let width = old.len();
+        edited.replace_range(old, &format!("{FORMAT:<width$}"));
+    }
+    if let Some(bindings) = bindings {
+        let cut = if text[bindings.span()].starts_with('{') {
+            inline_entry
+        } else {
+            entry_line
+        };
+        let mut entries: Vec<Range<usize>> = bindings
+            .get_ref()
+            .iter()
+            .filter(|(id, keys)| is_empty_default(id.get_ref(), keys.get_ref()))
+            .map(|(id, keys)| id.span().start..keys.span().end)
+            .collect();
+        // From the last one back, so that the positions still to come hold.
+        entries.sort_by_key(|entry| std::cmp::Reverse(entry.start));
+        for entry in entries {
+            let range = cut(&edited, entry);
+            edited.replace_range(range, "");
         }
     }
-    document["format"] = toml_edit::value(i64::from(FORMAT));
-    Some(document.to_string())
+    if format.is_none() {
+        // The top is the one place a root key is always allowed.
+        let top = if text.starts_with(BOM) {
+            BOM.len_utf8()
+        } else {
+            0
+        };
+        let newline = match text.find('\n') {
+            Some(end) if text[..end].ends_with('\r') => "\r\n",
+            _ => "\n",
+        };
+        edited.insert_str(top, &format!("format = {FORMAT}{newline}"));
+    }
+    edited
+}
+
+const BOM: char = '\u{feff}';
+
+/// What to cut for an `entry` on a line of its own: the line, or only up to
+/// the comment that follows the entry.
+fn entry_line(text: &str, entry: Range<usize>) -> Range<usize> {
+    // Not `entry.start`: a dotted `bindings."id"` starts before its id.
+    let start = text[..entry.start].rfind('\n').map_or(0, |at| at + 1);
+    let rest = &text[entry.end..];
+    let line = rest.split_inclusive('\n').next().unwrap_or_default();
+    let comment = line.len() - line.trim_start().len();
+    start..entry.end + comment
+}
+
+/// What to cut for an `entry` of an inline table: it and one of the commas
+/// around it.
+fn inline_entry(text: &str, entry: Range<usize>) -> Range<usize> {
+    let blank = |c| c == ' ' || c == '\t';
+    let rest = &text[entry.end..];
+    let after = rest.trim_start_matches(blank);
+    if let Some(next) = after.strip_prefix(',') {
+        return entry.start..text.len() - next.trim_start_matches(blank).len();
+    }
+    // The last entry: the comma before it goes, if it's on the same line. On
+    // an earlier one it may be a comment's, and a trailing comma is allowed.
+    match text[..entry.start]
+        .trim_end_matches(blank)
+        .strip_suffix(',')
+    {
+        Some(before) => before.len()..entry.end,
+        None => entry,
+    }
 }
 
 #[cfg(test)]
