@@ -5,7 +5,6 @@
 use super::{
     Harness, column_widths, deployments, focus_table, harness, harness_full, object, press,
 };
-use crate::k8s::resource::object_list::table::SavedColumn;
 use gpui_kit::component::table::TableEvent;
 use gpui_kit::{Pixels, TestAppContext, px};
 use kube::runtime::watcher;
@@ -104,10 +103,8 @@ async fn a_restored_layout_keeps_its_widths(cx: &mut TestAppContext) {
         None,
         &[],
         |panel| {
-            panel.initial_layout = vec![SavedColumn {
-                id: "name".into(),
-                width: 321.,
-            }];
+            let saved = serde_json::json!({ "columns": [{ "id": "name", "width": 321. }] });
+            panel.columns = panel.columns.clone().restored_from(&saved);
         },
     );
     assert_eq!(column_widths(&mut h)[0], px(321.), "the saved width stays");

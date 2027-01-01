@@ -12,7 +12,7 @@ impl PodsPanel {
     ) -> Entity<TableState<PodTableDelegate>> {
         if self.pod_table.is_none() {
             let key = crate::ui::list_sort::kind_key(&DiscoveredKind::pods());
-            let ids = crate::k8s::resource::pods_table::list_sort::column_ids();
+            let ids = list_columns::shown_ids(self, cx);
             let start = crate::ui::list_sort::starting(
                 self.initial_sort
                     .clone()
@@ -23,6 +23,7 @@ impl PodsPanel {
             );
             let table = cx.new(|cx| {
                 let mut delegate = PodTableDelegate::default();
+                list_columns::starting_columns(self, &mut delegate, cx);
                 delegate.remember_as(key);
                 delegate.set_sort_state(&start.0, start.1);
                 TableState::new(delegate, window, cx)
@@ -43,6 +44,10 @@ impl PodsPanel {
                     // Sized by the user: no fit on their behalf (#234).
                     this.initial_fit.settle();
                     table.update(cx, |table, _| table.delegate_mut().set_widths(widths));
+                    return;
+                }
+                if let TableEvent::MoveColumn(_, to) = event {
+                    list_columns::dragged(this, table, *to, cx);
                     return;
                 }
                 let row_ix = match event {
@@ -106,6 +111,7 @@ impl PodsPanel {
             self.pod_table = Some(table);
         }
         let table = self.pod_table.as_ref().unwrap().clone();
+        list_columns::sync(self, &table, cx);
         // #275: the store's live changes since the last draw flash their rows.
         let seen = table.read(cx).delegate().flashes().seen();
         let changes = self.listed_changes(seen, cx);

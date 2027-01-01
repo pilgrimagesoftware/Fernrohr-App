@@ -42,7 +42,7 @@ impl PodColumn {
 
     /// The column's stable id, used as both the `gpui_kit` [`Column`] key and
     /// [`crate::config::workspace::SortState::column`]'s persisted value.
-    pub(super) fn id(self) -> &'static str {
+    pub(in crate::k8s::resource) fn id(self) -> &'static str {
         match self {
             PodColumn::Name => "name",
             PodColumn::Namespace => "namespace",
@@ -57,7 +57,12 @@ impl PodColumn {
         }
     }
 
-    pub(super) fn title(self) -> &'static str {
+    /// The column an id names, if any - a saved one may be another build's.
+    pub(in crate::k8s::resource) fn from_id(id: &str) -> Option<Self> {
+        Self::DEFAULT_ORDER.into_iter().find(|col| col.id() == id)
+    }
+
+    pub(in crate::k8s::resource) fn title(self) -> &'static str {
         match self {
             PodColumn::Name => "Name",
             PodColumn::Namespace => "Namespace",

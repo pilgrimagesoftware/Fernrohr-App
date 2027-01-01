@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::k8s::cluster::discovery::DiscoveredKind;
+use crate::ui::list_columns::{self, PanelColumns};
 use crate::ui::list_search::ListSearch;
 use crate::ui::list_sort::saved::SavedSort;
 
@@ -17,9 +18,11 @@ pub fn register_restore(cx: &mut App) {
                 .restored_from(state);
             let sort = sort_from_state(state);
             let filter = filter::filter_from_state(state);
+            let columns = columns::following().restored_from(state);
             Ok(panel_handle(cx.new(|cx| {
                 let mut panel = PodsPanel::new(scope, cx);
                 panel.initial_sort = sort;
+                panel.columns = columns;
                 panel.filter = ListSearch::restored(filter);
                 panel
             })))
@@ -65,6 +68,8 @@ pub struct PodsPanel {
     /// column id and direction (`saved-panel-layouts` 1.6), or `None` for the
     /// table's own default (unsorted) order.
     pub(super) initial_sort: Option<(String, bool)>,
+    /// Which columns the table shows (`list-table-columns`).
+    pub(super) columns: PanelColumns,
     /// The filter box: its lazily built `InputState`, and the text to start it
     /// with once restored (`saved-panel-layouts` 1.6, `list-search` #189).
     pub(super) filter: ListSearch,
@@ -108,6 +113,7 @@ impl PodsPanel {
         })
         .detach();
         cx.observe(&namespaces, |_, _, cx| cx.notify()).detach();
+        list_columns::follow_choices(cx);
         // Redrawn on any forward starting or stopping, from here or elsewhere,
         // for the Forwards column (`port-forward-indicators` 2.1).
         let forwards = crate::k8s::cluster::port_forwards::PortForwards::entity(cx);
@@ -139,6 +145,7 @@ impl PodsPanel {
             action_failure: None,
             bulk_outcome: None,
             initial_sort: None,
+            columns: columns::following(),
             filter: ListSearch::new(),
             node: None,
         };
@@ -150,8 +157,10 @@ impl PodsPanel {
     /// (#186): a Node's detail panel's embedded table, built over the same
     /// shared, all-namespaces watch [`Self::new`] already subscribes to -
     /// filtered client-side rather than with a second, field-selected watch.
+    /// It always shows the default columns: the choice is for lists.
     pub(crate) fn scoped_to_node(mut self, node: impl Into<String>) -> Self {
         self.node = Some(node.into());
+        self.columns = columns::following().detached();
         self
     }
 
@@ -342,18 +351,23 @@ impl BasePanel for PodsPanel {
         };
         let sort = sort.map(|sort| SavedSort::from_pair(sort).to_value());
         let filter = self.filter.dump(cx);
+        let mut state = serde_json::json!({
+            "context_name": self.scope.context_name,
+            "namespaces": self.scope.namespaces,
+            "sort": sort,
+            "filter": filter,
+        });
+        // Widths are this table's alone, and not saved.
+        self.columns.save_into(
+            &mut state,
+            &list_columns::offered_ids(self, cx),
+            |_| None,
+            cx,
+        );
         PanelState {
             panel_name: self.panel_name().to_string(),
             children: Vec::new(),
-            info: PanelInfo::Panel(crate::ui::panel_title::with_saved_scope(
-                &self.scope,
-                serde_json::json!({
-                    "context_name": self.scope.context_name,
-                    "namespaces": self.scope.namespaces,
-                    "sort": sort,
-                    "filter": filter,
-                }),
-            )),
+            info: PanelInfo::Panel(crate::ui::panel_title::with_saved_scope(&self.scope, state)),
         }
     }
 }
@@ -382,6 +396,7 @@ impl Panel for PodsPanel {
     }
 }
 
+mod columns;
 mod sync;
 
 #[cfg(test)]

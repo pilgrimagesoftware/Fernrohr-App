@@ -132,6 +132,12 @@ impl EventsTableDelegate {
         self.rows.iter().position(|row| row.uid == uid)
     }
 
+    /// Shows exactly `columns`. One that is hidden forgets its width.
+    pub(super) fn set_columns(&mut self, columns: Vec<EventColumn>) {
+        self.widths.retain(|(column, _)| columns.contains(column));
+        self.columns = columns;
+    }
+
     fn width_of(&self, column: EventColumn) -> Pixels {
         self.widths
             .iter()

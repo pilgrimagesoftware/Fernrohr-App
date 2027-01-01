@@ -129,6 +129,7 @@ impl Render for PodsPanel {
                 // (`list-search` #189).
                 let filter_input = self.filter.input(filter::FILTER_PLACEHOLDER, window, cx);
                 let query = list_search::Query::new(&self.filter.query(cx));
+                let columns = self.shown_columns(cx);
                 let now = Timestamp::now();
                 let namespaces = &self.scope.namespaces;
                 let forwards = crate::k8s::cluster::port_forwards::PortForwards::entity(cx);
@@ -176,10 +177,10 @@ impl Render for PodsPanel {
                                 forwards,
                             }
                         })
-                        // Every visible column, not name alone - the table's own
-                        // idea of "visible" (`pods_table::visible_texts`) for the
-                        // shared matcher.
-                        .filter(|item| query.matches_any(pods_table::visible_texts(&item.row)))
+                        // Every shown column, not name alone.
+                        .filter(|item| {
+                            query.matches_any(pods_table::visible_texts(&item.row, &columns))
+                        })
                         .collect();
                     // `list-loading-indicator`: the table only once the first
                     // list is in, else what is loading or why it is empty. A
