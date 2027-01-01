@@ -8,6 +8,7 @@ use crate::k8s::resource::port_forwarding::{PortChoice, ask_port, port_button_id
 use crate::ui::confirm_dialog::{Confirmation, Severity, deliver_first_frame, open};
 use crate::ui::confirm_text::ConfirmText;
 use crate::ui::forward_stop::{pick_button_id, stop_one_of};
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::{App, TestAppContext, Window};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -91,4 +92,14 @@ async fn a_dialog_opened_from_another_ignores_its_enter(cx: &mut TestAppContext)
 
     tap(&mut vcx, "enter");
     assert!(!drawn(&mut vcx, &port), "a fresh Enter chooses");
+}
+
+/// A dialog with nothing else to focus opens on its own close button, which
+/// gpui-kit draws and the fork guards.
+#[gpui_kit::test]
+async fn the_close_button_ignores_a_held_key(cx: &mut TestAppContext) {
+    let mut vcx = host_window(cx);
+    held_keys_press_nothing(&mut vcx, "close", |window, cx| {
+        window.open_guarded_dialog(cx, |dialog, _, _| dialog.title("Keys"));
+    });
 }

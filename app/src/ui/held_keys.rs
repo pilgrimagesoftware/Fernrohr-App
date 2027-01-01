@@ -8,8 +8,8 @@
 //! fresh press works as usual. The app opens every dialog through it:
 //! `clippy.toml` refuses gpui-kit's own `open_dialog` anywhere else.
 //!
-//! Not covered: the dialog's own close control, which gpui-kit draws outside
-//! the parts a caller fills in, and which only turns the dialog down.
+//! gpui-kit draws the dialog's own close button outside the parts a caller
+//! fills in, so that one is guarded in the fork (docs/adr/0004).
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::dialog::{Dialog, DialogContent, DialogId};

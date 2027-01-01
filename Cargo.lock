@@ -2619,7 +2619,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "1.2.0"
-source = "git+https://github.com/pilgrimagesoftware/gpui-kit?tag=v1.2.0-fernrohr.1#5cb4f153722522e9b2078973d5b094859320652d"
+source = "git+https://github.com/pilgrimagesoftware/gpui-kit?tag=v1.2.0-fernrohr.2#1357fa5ee24f3304c54b59f41ed681de542ff42d"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2663,7 +2663,7 @@ dependencies = [
 [[package]]
 name = "gpui-component"
 version = "1.2.0"
-source = "git+https://github.com/pilgrimagesoftware/gpui-kit?tag=v1.2.0-fernrohr.1#5cb4f153722522e9b2078973d5b094859320652d"
+source = "git+https://github.com/pilgrimagesoftware/gpui-kit?tag=v1.2.0-fernrohr.2#1357fa5ee24f3304c54b59f41ed681de542ff42d"
 dependencies = [
  "anyhow",
  "core-text",
@@ -2711,7 +2711,7 @@ dependencies = [
 [[package]]
 name = "gpui-component-macros"
 version = "1.2.0"
-source = "git+https://github.com/pilgrimagesoftware/gpui-kit?tag=v1.2.0-fernrohr.1#5cb4f153722522e9b2078973d5b094859320652d"
+source = "git+https://github.com/pilgrimagesoftware/gpui-kit?tag=v1.2.0-fernrohr.2#1357fa5ee24f3304c54b59f41ed681de542ff42d"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -3093,7 +3093,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit"
 version = "1.2.0"
-source = "git+https://github.com/pilgrimagesoftware/gpui-kit?tag=v1.2.0-fernrohr.1#5cb4f153722522e9b2078973d5b094859320652d"
+source = "git+https://github.com/pilgrimagesoftware/gpui-kit?tag=v1.2.0-fernrohr.2#1357fa5ee24f3304c54b59f41ed681de542ff42d"
 dependencies = [
  "gpui",
  "gpui-base",
@@ -3110,7 +3110,7 @@ dependencies = [
 [[package]]
 name = "gpui-kit-assets"
 version = "1.2.0"
-source = "git+https://github.com/pilgrimagesoftware/gpui-kit?tag=v1.2.0-fernrohr.1#5cb4f153722522e9b2078973d5b094859320652d"
+source = "git+https://github.com/pilgrimagesoftware/gpui-kit?tag=v1.2.0-fernrohr.2#1357fa5ee24f3304c54b59f41ed681de542ff42d"
 dependencies = [
  "anyhow",
  "gpui",
