@@ -39,6 +39,7 @@ use std::rc::Rc;
 
 mod arming;
 mod enter;
+mod fresh_key;
 mod keys;
 
 use arming::Arming;
@@ -166,13 +167,14 @@ pub(crate) fn open_with(
     window: &mut Window,
     cx: &mut App,
 ) {
+    let arming = Arming::now(window, cx);
     show(
         confirmation,
         details,
         Rc::new(on_confirm),
         None,
         Rc::new(on_cancel),
-        Arming::NOW,
+        arming,
         window,
         cx,
     );
@@ -196,13 +198,14 @@ pub(crate) fn open_with_alternate(
     cx: &mut App,
 ) {
     debug_assert_eq!(confirmation.severity, Severity::Recoverable);
+    let arming = Arming::now(window, cx);
     show(
         confirmation,
         details,
         Rc::new(on_confirm),
         Some((alternate.into(), Rc::new(on_alternate))),
         Rc::new(on_cancel),
-        Arming::NOW,
+        arming,
         window,
         cx,
     );
@@ -311,7 +314,7 @@ fn show(
                         // back until it is let go - after the button it
                         // presses on release has decided.
                         .capture_key_down(move |event, window, cx| {
-                            key_down.key_pressed(&event.keystroke.key, event.is_held, cx);
+                            key_down.key_pressed(event, window, cx);
                             enter_runs_confirm(event, window, cx);
                         })
                         .capture_key_up(move |event, _, cx| {
@@ -319,8 +322,8 @@ fn show(
                             cx.defer(move |_| key_up.key_released(&key));
                         })
                         .when(irreversible, |buttons| {
-                            buttons.on_action(move |_: &ConfirmIrreversible, window, cx| {
-                                if !shortcut_armed.key_ready(cx) {
+                            buttons.on_action(move |action: &ConfirmIrreversible, window, cx| {
+                                if !shortcut_armed.shortcut_ready(action, cx) {
                                     return;
                                 }
                                 window.close_dialog(cx);
@@ -328,8 +331,8 @@ fn show(
                             })
                         })
                         .when_some(alternate.clone(), |buttons, (_, on_alternate)| {
-                            buttons.on_action(move |_: &ConfirmAlternate, window, cx| {
-                                if !alt_key_armed.key_ready(cx) {
+                            buttons.on_action(move |action: &ConfirmAlternate, window, cx| {
+                                if !alt_key_armed.shortcut_ready(action, cx) {
                                     return;
                                 }
                                 window.close_dialog(cx);
