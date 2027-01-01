@@ -16,6 +16,7 @@ actions!(
         ToggleReveal,
         ViewValues,
         ViewManifest,
+        CopyOverview,
         CopyValues,
         CopyManifest,
         OpenResource,
@@ -27,16 +28,18 @@ actions!(
 pub(crate) const PANEL_KEY_CONTEXT: &str = "HelmReleasePanel";
 /// [`PANEL_KEY_CONTEXT`] outside a tab's search box, which needs these keys typed.
 pub(crate) const KEY_CONTEXT: &str = "HelmReleasePanel && !Input";
-/// On the panel's element only while the Values tab's text is revealed, and
-/// only while the Manifest tab's is. Never both, so each tab's Copy can have
-/// the same key.
+/// On the panel's element only while the Overview tab shows a release, only
+/// while the Values tab's text is revealed, and only while the Manifest tab's
+/// is. Never two at once, so each tab's Copy can have the same key.
+pub(super) const OVERVIEW_SHOWN_KEY_CONTEXT: &str = "HelmOverviewShown";
 pub(super) const VALUES_REVEALED_KEY_CONTEXT: &str = "HelmValuesRevealed";
 pub(super) const MANIFEST_REVEALED_KEY_CONTEXT: &str = "HelmManifestRevealed";
 
-/// Every set of identifiers the panel's element can carry at once - with text
-/// revealed, or with a tab's sortable table showing - for
+/// Every set of identifiers the panel's element can carry at once - with
+/// something to copy, or with a tab's sortable table showing - for
 /// `keymap::conflicts` (#331).
 pub(crate) const KEY_CONTEXT_GROUPS: &[&[&str]] = &[
+    &[PANEL_KEY_CONTEXT, OVERVIEW_SHOWN_KEY_CONTEXT],
     &[PANEL_KEY_CONTEXT, VALUES_REVEALED_KEY_CONTEXT],
     &[PANEL_KEY_CONTEXT, MANIFEST_REVEALED_KEY_CONTEXT],
     &[PANEL_KEY_CONTEXT, crate::ui::list_sort::KEY_CONTEXT],
@@ -50,7 +53,7 @@ pub(super) const MANIFEST_KEY: &str = "4";
 pub(super) const NOTES_KEY: &str = "5";
 /// Reveal or hide the Values or Manifest tab's text.
 pub(super) const REVEAL_KEY: &str = "r";
-/// Copy the revealed Values or Manifest text, as Copy Resource Name's key
+/// Copy the Overview's fields, or the revealed Values or Manifest text, as Copy Resource Name's key
 /// does in the other detail panels.
 pub(super) const COPY_KEY: &str = crate::ui::copy::COPY_NAME_KEY;
 /// From History: the selected revision's values, or its manifest.
@@ -73,6 +76,13 @@ pub(crate) fn register_commands(registry: &mut CommandRegistry) {
             menu: None,
         });
     };
+    register_in(
+        OVERVIEW_SHOWN_KEY_CONTEXT,
+        "helm_release.copy_overview",
+        "Helm Release: Copy Overview",
+        COPY_KEY,
+        Box::new(CopyOverview),
+    );
     // Explicit, and only while revealed (helm-releases D6).
     register_in(
         VALUES_REVEALED_KEY_CONTEXT,

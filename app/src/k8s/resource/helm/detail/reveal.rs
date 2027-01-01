@@ -10,7 +10,6 @@ use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::resource::helm::decode_release;
 use crate::k8s::resource::helm::manifest::redacted_manifest;
 use crate::k8s::resource::secret_value::SecretValue;
-use crate::ui::copy::{CopiedFeedback, copy_with_feedback};
 use gpui_kit::*;
 use k8s_openapi::api::core::v1::Secret;
 use kube::Api;
@@ -149,20 +148,6 @@ impl HelmReleasePanel {
         };
         self.selected = Some(version);
         self.show(tab, cx);
-    }
-
-    /// Copies `tab`'s revealed text and shows `feedback` - only ever offered
-    /// while the text shows.
-    pub(super) fn copy_revealed(
-        &self,
-        tab: ReleaseTab,
-        feedback: &Entity<CopiedFeedback>,
-        cx: &mut App,
-    ) {
-        if let Some(text) = self.revealed_text(tab, cx) {
-            let text = text.to_string();
-            copy_with_feedback(&text, feedback, cx);
-        }
     }
 }
 

@@ -374,6 +374,7 @@ Pods, Deployments, StatefulSets, DaemonSets and Services, in their lists and det
 | Helm Release: Reveal or Hide | <kbd>R</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.reveal` |
 | Helm Release: View Revision's Values | <kbd>V</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.view_values` |
 | Helm Release: View Revision's Manifest | <kbd>M</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.view_manifest` |
+| Helm Release: Copy Overview | <kbd>C</kbd> | `HelmOverviewShown` | — | `helm_release.copy_overview` |
 | Helm Release: Copy Values | <kbd>C</kbd> | `HelmValuesRevealed` | — | `helm_release.copy_values` |
 | Helm Release: Copy Manifest | <kbd>C</kbd> | `HelmManifestRevealed` | — | `helm_release.copy_manifest` |
 | Helm Release: Resources | <kbd>6</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.resources` |
