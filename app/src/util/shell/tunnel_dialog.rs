@@ -3,6 +3,7 @@
 use super::*;
 use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
+use gpui_kit::prelude::FluentBuilder as _;
 
 /// Section 3.2: one row of `on_action_set_tunnel`'s dialog - writes the binding (or,
 /// for `tunnel_id: None`, removes it) and closes the dialog. A plain `Button` rather
@@ -13,6 +14,7 @@ pub(super) fn tunnel_dialog_option(
     tunnels_path: PathBuf,
     context_name: String,
     tunnel_id: Option<String>,
+    current: &FocusHandle,
 ) -> AnyElement {
     let label = if checked {
         format!("\u{2713} {label}")
@@ -26,6 +28,7 @@ pub(super) fn tunnel_dialog_option(
     .label(label)
     .ghost()
     .w_full()
+    .when(checked, |button| button.track_focus(current))
     .on_click(move |_event, window, cx| {
         set_context_tunnel_and_close(&tunnels_path, &context_name, tunnel_id.clone(), window, cx);
     })
@@ -50,6 +53,8 @@ fn open_tunnel_dialog_at(
     let store = TunnelStore::new(tunnels_path.clone());
     let choices = picker_tunnel::tunnel_choices(&store);
     let current = store.binding_for(&context_name);
+    let current_focus = cx.focus_handle();
+    let start = current_focus.clone();
 
     window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let mut options: Vec<AnyElement> = Vec::new();
@@ -59,6 +64,7 @@ fn open_tunnel_dialog_at(
             tunnels_path.clone(),
             context_name.clone(),
             None,
+            &current_focus,
         ));
         for choice in &choices {
             let checked = current.as_deref() == Some(choice.id.as_str());
@@ -68,6 +74,7 @@ fn open_tunnel_dialog_at(
                 tunnels_path.clone(),
                 context_name.clone(),
                 Some(choice.id.clone()),
+                &current_focus,
             ));
         }
         dialog
@@ -75,6 +82,7 @@ fn open_tunnel_dialog_at(
             .w(px(360.))
             .child(div().flex().flex_col().gap_1().children(options))
     });
+    start.focus(window, cx);
 }
 
 /// Section 3.2's actual write: binds (`Some`) or unbinds (`None`) `context_name`
