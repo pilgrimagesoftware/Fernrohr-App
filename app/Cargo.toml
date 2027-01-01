@@ -59,19 +59,19 @@ base64 = "=0.23.1"
 # Gunzipping a Helm release's stored payload (`k8s::resource::helm::decode`,
 # helm-releases D2). Already in the build through a transitive dependency;
 # pinned to that same version.
-flate2 = "=1.1.11"
+flate2 = "=1.2.0"
 # The `fernrohr mcp` stdio adapter (`mcp::adapter`, Fernrohr#189): the official
 # MCP SDK, for protocol negotiation and JSON-RPC framing. Only its server role
 # and stdio transport; its schemars, uuid, chrono and tracing are already in the
 # build, so it adds itself, its macros crate and their proc-macro helpers.
-rmcp = { version = "=3.16.0", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "=3.17.1", default-features = false, features = ["server", "transport-io"] }
 # The MCP endpoint's per-launch token (`mcp::endpoint`). Already in the build
 # through ahash and rand_core; pinned to that same version.
 getrandom = "=0.4.4"
 # Namespace set ids (`config::namespaces::SetId`, App#559): random v4 ids, so
 # no counter to overflow or reuse. Already in the build through accesskit and
 # rmcp with these features; pinned to that same version.
-uuid = { version = "=1.29.3", features = ["v4", "serde"] }
+uuid = { version = "=1.30.0", features = ["v4", "serde"] }
 # The MCP tools' input schemas, derived from their typed inputs
 # (`mcp::tools::ToolSpec::for_input`). Already in the build through gpui-base
 # and rmcp, with its derive; pinned to that same version.
