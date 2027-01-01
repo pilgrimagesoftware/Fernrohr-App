@@ -1,12 +1,11 @@
-//! Drawing the release detail panel: its tab bar, the Overview and Notes tabs,
-//! the hint row, and the states that stand in for them. The other tabs are
-//! drawn by their own modules.
+//! Drawing the release detail panel: its tab bar, the Notes tab, the hint
+//! row, and the states that stand in for a tab. The other tabs are drawn by
+//! their own modules.
 
 use super::commands::{
     FocusTabSearch, OpenResource, PANEL_KEY_CONTEXT, ShowHistory, ShowManifest, ShowNotes,
     ShowOverview, ShowResources, ShowValues, ToggleReveal, ViewManifest, ViewValues,
 };
-use super::fetch::Fetched;
 use super::history::HistoryColumn;
 use super::panel::{HelmReleasePanel, ReleaseTab};
 use super::resources::ResourceColumn;
@@ -72,75 +71,6 @@ impl HelmReleasePanel {
         bar
     }
 
-    fn field(label: &'static str, value: String, cx: &App) -> Div {
-        use crate::ui::typography::TypeRole as _;
-        div()
-            .flex()
-            .gap_2()
-            .child(
-                div()
-                    .w(px(140.))
-                    .text_color(cx.theme().muted_foreground)
-                    .child(label),
-            )
-            .child(
-                div()
-                    .data_font()
-                    .debug_selector(move || format!("helm-release-field-{label}"))
-                    .child(value),
-            )
-    }
-
-    fn overview(&self, cx: &App) -> AnyElement {
-        let history = self.history(cx);
-        let Some(latest) = history.first() else {
-            return div().into_any_element();
-        };
-        let detail = self.detail(latest.version);
-        let text = |value: Option<&str>| value.unwrap_or("").to_string();
-        let chart = detail.map(|detail| format!("{}-{}", detail.chart.name, detail.chart.version));
-        let fields = [
-            ("Name", self.key.name.clone()),
-            ("Namespace", self.key.namespace.clone()),
-            ("Status", latest.status.clone()),
-            ("Revision", latest.version.to_string()),
-            ("Chart", chart.unwrap_or_default()),
-            (
-                "App version",
-                text(detail.and_then(|detail| detail.chart.app_version.as_deref())),
-            ),
-            (
-                "First deployed",
-                text(detail.and_then(|detail| detail.info.first_deployed.as_deref())),
-            ),
-            (
-                "Last deployed",
-                text(detail.and_then(|detail| detail.info.last_deployed.as_deref())),
-            ),
-            (
-                "Description",
-                text(detail.and_then(|detail| detail.info.description.as_deref())),
-            ),
-        ];
-        let mut list = div().flex().flex_col().gap_1();
-        if let Some(Fetched::Unreadable(reason)) = self.fetched(latest.version) {
-            list = list.child(
-                div()
-                    .text_color(crate::ui::style::status(crate::ui::style::Tone::Bad, cx))
-                    .child(format!(
-                        "Revision {} couldn't be read: {reason}",
-                        latest.version
-                    )),
-            );
-        }
-        fields
-            .into_iter()
-            .fold(list, |list, (label, value)| {
-                list.child(Self::field(label, value, cx))
-            })
-            .into_any_element()
-    }
-
     /// The notes as plain, selectable monospace lines, as `helm get notes`
     /// prints them.
     /// Never Markdown: they are the chart author's text, and a fence or a
@@ -186,7 +116,7 @@ impl HelmReleasePanel {
             .into_any_element();
         }
         let body = match self.tab {
-            ReleaseTab::Overview => self.overview(cx),
+            ReleaseTab::Overview => self.overview(window, cx),
             ReleaseTab::History => self
                 .table_tab::<HistoryColumn>(window, cx)
                 .into_any_element(),

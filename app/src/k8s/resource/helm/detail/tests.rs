@@ -21,6 +21,7 @@ use std::io::Write as _;
 
 mod copy;
 mod history;
+mod overview;
 
 const CONTEXT: &str = "kind-dev";
 
