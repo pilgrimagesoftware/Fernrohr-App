@@ -94,6 +94,7 @@ This list matches the commands registered in `app/src/command.rs`.
 | Helm Releases | — | Global | — | `nav.show_helm_releases` |
 | Open Logs by Label… | <kbd>⌘⇧L</kbd> | Global | View | `logs.follow_labels` |
 | Fit Columns to Contents | — | Global | View | `table.fit_columns` |
+| Choose Columns… | — | Global | View | `table.choose_columns` |
 | Focus Resources | <kbd>⌘0</kbd> | Global | Navigate | `resource.focus` |
 | Resources: Refresh | <kbd>⌘R</kbd> | Global | View | `resource.refresh` |
 | Make Resource Panel's Side the Default | — | Global | View | `resource.save_side` |
@@ -255,6 +256,17 @@ This list matches the commands registered in `app/src/command.rs`.
 | Sort by Next Column | <kbd>⇧.</kbd> | `SortableList && !Input` | — | `list.sort_next_column` |
 | Sort by Previous Column | <kbd>⇧,</kbd> | `SortableList && !Input` | — | `list.sort_previous_column` |
 | Cycle Sort | <kbd>O</kbd> | `SortableList && !Input` | — | `list.cycle_sort` |
+| Choose Columns… | <kbd>V</kbd> | `ColumnedList && !Input` | — | `list.choose_columns` |
+
+### Column chooser
+
+| Command | Default binding | Context | Menu | ID |
+| --- | --- | --- | --- | --- |
+| Columns: Show or Hide | <kbd>Space</kbd> | `ColumnChooserList` | — | `columns.toggle` |
+| Columns: Move Up | <kbd>⌥↑</kbd> | `ColumnChooser` | — | `columns.move_up` |
+| Columns: Move Down | <kbd>⌥↓</kbd> | `ColumnChooser` | — | `columns.move_down` |
+| Columns: Reset | <kbd>R</kbd> | `ColumnChooser` | — | `columns.reset` |
+| Columns: Done | <kbd>Esc</kbd> | `ColumnChooser` | — | `columns.close` |
 
 ### Checked rows
 
