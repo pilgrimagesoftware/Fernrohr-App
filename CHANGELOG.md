@@ -1,4 +1,61 @@
 
+## 0.26.0 - 2027-01-02
+
+### <!-- 0 -->🚀 Features
+- Keep a column choice per kind in the workspace
+- Apply a column choice to a list's columns
+- Show each kind's column choice in its lists
+- Give a loaded layout's lists their own columns
+- Add the column chooser
+
+
+### <!-- 1 -->🐛 Bug Fixes
+- Update zbus for RUSTSEC-2026-0740 and RUSTSEC-2026-0752
+- Keep a held key from pressing a dialog's buttons
+- Never answer from a shortcut held since before
+- Open Set Tunnel on the current tunnel
+- Keep a held key from pressing a dialog's close button
+- Keep an unmarked repeat from answering on X11
+- Mark a hinted command that has no key as unbound
+- Let new default keys reach existing keymap.toml files
+- Keep comments around entries the upgrade drops
+- Don't name a removed key in the approval question
+- Don't panic upgrading a file that starts with a BOM
+- Make the release Overview copyable and its dates readable
+- Agree every count with its noun
+- Scroll the chooser to its cursor; flip once per Space
+- Scroll the editor to the focused section
+- Keep the chooser's buttons and keys in reach
+- Ignore a click whose press came before arming
+- Give same-named printer columns their own ids
+
+
+### <!-- 10 -->💼 Other
+- Upgrade gpui-kit from 0.13.0 to 1.2.0
+- Bump tokio from 1.55.0 to 1.55.1
+- Bump rustix from 1.1.6 to 1.1.7
+- Bump flate2 from 1.1.11 to 1.2.0
+- Bump uuid from 1.29.3 to 1.30.0
+- Bump rmcp from 3.16.0 to 3.17.1
+
+
+### <!-- 3 -->📚 Documentation
+- Describe choosing a list's columns
+- Say the chooser lists the columns a list has now
+- Name the current gpui in the key context note
+
+
+### <!-- 6 -->🧪 Testing
+- Cover an Enter held from before an agent's question
+- Cover Copy Overview's hint without its key
+- Wait for a prompt to post before flushing
+
+
+### <!-- 7 -->⚙️ Miscellaneous Tasks
+- Merge branch '569-helm-overview-copy' into 570-unbound-keys
+
+
+
 ## 0.25.0 - 2026-12-28
 
 ### <!-- 0 -->🚀 Features
