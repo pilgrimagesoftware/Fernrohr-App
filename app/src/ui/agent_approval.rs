@@ -37,16 +37,17 @@ const ALLOW_FOR_SESSION: &str = "Allow for this session";
 /// MCP server (App#548), so it says "may". For a per-request client, "for this
 /// session" would end with this one call, and the agent's next request would
 /// find the context disconnected. It names both buttons by their labels, and
-/// the client-wide one's key (`alternate_key`, from the live keymap), since
-/// Enter picks the other one. It states what each choice does without
+/// the client-wide one's key (`alternate_key`, from the live keymap, if it has
+/// one), since Enter picks the other one. It states what each choice does without
 /// recommending either (security pass 2026-12-18, S2): the client-wide one has
 /// no time limit, so it is the user's call, not the dialog's.
-fn per_request_warning(alternate_key: &str) -> String {
+fn per_request_warning(alternate_key: Option<&str>) -> String {
+    let key = alternate_key.map_or_else(String::new, |key| format!(" ({key})"));
     format!(
         " This client has already started more than one session, so it may start a new one for \
          every request. If it does, {ALLOW_FOR_SESSION} ends the connection as soon as this call \
          returns, and the agent's next request finds it disconnected. \
-         {ALLOW_FOR_CLIENT} ({alternate_key}) lets every session it starts use the connection \
+         {ALLOW_FOR_CLIENT}{key} lets every session it starts use the connection \
          without asking{CLIENT_LIFETIME}"
     )
 }
@@ -183,7 +184,10 @@ fn open_in(
     let details = details(&request);
     let dialog = window
         .update(cx, move |_, window, cx| {
-            let confirmation = confirmation(&request, &confirm_dialog::alternate_key_text(window));
+            let confirmation = confirmation(
+                &request,
+                confirm_dialog::alternate_key_text(window).as_deref(),
+            );
             window.activate_window();
             // The agent decides when this appears, and it takes focus: armed,
             // so a key the user was already pressing, or a click meant for
@@ -236,7 +240,7 @@ fn asking_window(cx: &App) -> Option<AnyWindowHandle> {
 
 /// The question for `request`. `alternate_key` is how the client-wide allow
 /// choice's key reads, for a question that names it.
-fn confirmation(request: &ApprovalRequest, alternate_key: &str) -> Confirmation {
+fn confirmation(request: &ApprovalRequest, alternate_key: Option<&str>) -> Confirmation {
     let body = match request.asking {
         Asking::Action { .. } => ConfirmText::from("An agent connected to Fernrohr asks to ")
             .text(&request.confirm.to_lowercase())

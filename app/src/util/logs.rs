@@ -38,7 +38,6 @@ use line::*;
 use stream::*;
 use view::*;
 
-use commands::PREVIOUS_KEY;
 pub use commands::{
     FocusLabelSelector, NextLabelContainer, OpenWorkloadLogs, PANEL_KEY_CONTEXT, PickLogsContext,
     ResetLabelLogs, ShowLabelLogs, SwitchLabelLogsContext, ToggleFollow, TogglePreviousLogs,

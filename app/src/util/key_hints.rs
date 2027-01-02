@@ -8,9 +8,9 @@
 //! the window's `Root` hands focus back to the element that had it.
 
 use crate::command::{Command, CommandRegistry};
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Root;
-use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::*;
 
@@ -91,7 +91,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
         return;
     }
     let rows = rows(window, cx);
-    window.open_dialog(cx, move |dialog, _window, cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, cx| {
         let muted = cx.theme().muted_foreground;
         let list = rows.iter().map(|row| {
             let selector = row_selector(row.id);
@@ -114,7 +114,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
                         None => div()
                             .text_sm()
                             .text_color(muted)
-                            .child("Unbound")
+                            .child(crate::ui::key_hint_row::UNBOUND)
                             .into_any_element(),
                     },
                 )

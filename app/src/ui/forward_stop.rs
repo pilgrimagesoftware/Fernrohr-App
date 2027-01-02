@@ -10,6 +10,7 @@
 use crate::k8s::cluster::port_forwards::{ForwardSummary, PortForwards};
 use crate::ui::confirm_dialog::{self, Confirmation};
 use crate::ui::confirm_text::ConfirmText;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 use std::net::SocketAddr;
@@ -112,7 +113,7 @@ pub fn stop_one_of(
         [only] => stop_forward(only, window, cx),
         _ => {
             let forwards = std::rc::Rc::new(forwards);
-            window.open_dialog(cx, move |dialog, window, _cx| {
+            window.open_guarded_dialog(cx, move |dialog, window, _cx| {
                 use gpui_kit::component::button::{Button, ButtonVariants as _};
                 use gpui_kit::component::dialog::{Cancel, DialogFooter};
                 use gpui_kit::component::kbd::Kbd;

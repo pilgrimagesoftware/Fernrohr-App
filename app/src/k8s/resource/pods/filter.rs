@@ -2,8 +2,8 @@
 //! narrows the table to rows whose visible column text contains it,
 //! case-insensitively, and Escape clears it and returns focus to the table -
 //! the same mechanism Events and every other list panel shares
-//! (`crate::ui::list_search`). What counts as "visible" here is the table's
-//! own fixed column set (`pods_table::visible_texts`), gathered in `render`.
+//! (`crate::ui::list_search`). What counts as "visible" here is the columns
+//! the user has shown (`pods_table::visible_texts`), gathered in `render`.
 
 use super::*;
 
@@ -38,7 +38,7 @@ impl PodsPanel {
 
     /// Focus to return to once the filter clears - the table if it's drawn,
     /// the panel itself otherwise.
-    fn table_focus_handle(&self, cx: &App) -> FocusHandle {
+    pub(super) fn table_focus_handle(&self, cx: &App) -> FocusHandle {
         match &self.pod_table {
             Some(table) => table.read(cx).focus_handle(cx),
             None => self.focus_handle.clone(),

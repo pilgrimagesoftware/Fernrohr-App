@@ -182,7 +182,6 @@ pub(crate) fn check_hint(window: &Window) -> crate::ui::key_hint_row::KeyHint {
     crate::ui::key_hint_row::KeyHint::for_action(
         &ToggleChecked,
         Some(CHECKABLE_CONTEXT),
-        TOGGLE_KEY,
         "Check",
         window,
     )
@@ -193,7 +192,6 @@ pub(crate) fn check_all_hint(window: &Window) -> crate::ui::key_hint_row::KeyHin
     crate::ui::key_hint_row::KeyHint::for_action(
         &CheckAll,
         Some(CHECKABLE_CONTEXT),
-        CHECK_ALL_KEY,
         "Check All",
         window,
     )

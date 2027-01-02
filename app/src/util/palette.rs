@@ -18,6 +18,7 @@
 //!   neither the arrows nor a click select it, and Enter skips it.
 
 use crate::command::CommandRegistry;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::Root;
@@ -118,7 +119,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
 
     let state = cx.new(|cx| CommandState::new(window, cx));
     let search_focus = state.read(cx).focus_handle(cx);
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let state = state.clone();
         let items = items.clone();
         let actions: Vec<Box<dyn Action>> =

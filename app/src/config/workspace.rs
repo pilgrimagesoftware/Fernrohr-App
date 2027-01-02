@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+mod columns;
+pub use columns::ColumnChoice;
+
 /// Every window and its panel layout, persisted across restarts.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -22,6 +25,13 @@ pub struct WorkspaceConfig {
     /// column by id: a new list of that kind starts with it. Absent from older
     /// files, and for any kind never sorted.
     pub sort_defaults: std::collections::BTreeMap<String, SortState>,
+    /// The columns the user chose for each kind of list (`list-table-columns`
+    /// D1), keyed as `sort_defaults` is, plus `helm-releases`. An entry with
+    /// nothing in it is a kind reset to its defaults. Absent from older files,
+    /// and for any kind whose columns were never touched. An entry that can't
+    /// be read is dropped alone, so it never costs the rest of the file.
+    #[serde(deserialize_with = "columns::readable_choices")]
+    pub column_choices: std::collections::BTreeMap<String, ColumnChoice>,
     /// Each context's Resource panel groups as the user last left them (#357):
     /// a panel opened on, or switched to, that context starts with them. Absent
     /// from older files, and for any context whose groups were never touched.
@@ -216,6 +226,7 @@ mod tests {
         let config = WorkspaceConfig {
             namespace_defaults: [("cluster-a".to_string(), vec!["team-a".to_string()])].into(),
             sort_defaults: Default::default(),
+            column_choices: Default::default(),
             resource_groups: Default::default(),
             ..WorkspaceConfig::default()
         };
@@ -230,6 +241,7 @@ mod tests {
             namespace_defaults: Default::default(),
             namespace_default_sets: Default::default(),
             sort_defaults: Default::default(),
+            column_choices: Default::default(),
             resource_groups: Default::default(),
             windows: vec![WindowLayout {
                 width: 1200.0,
@@ -279,6 +291,7 @@ mod tests {
             namespace_defaults: Default::default(),
             namespace_default_sets: Default::default(),
             sort_defaults: Default::default(),
+            column_choices: Default::default(),
             resource_groups: Default::default(),
             windows: vec![WindowLayout {
                 contexts: vec!["kind-dev".into(), "staging".into()],
@@ -324,6 +337,7 @@ mod tests {
             namespace_defaults: Default::default(),
             namespace_default_sets: Default::default(),
             sort_defaults: Default::default(),
+            column_choices: Default::default(),
             resource_groups: Default::default(),
             windows: vec![WindowLayout {
                 contexts: vec!["kind-dev".into(), "staging".into()],

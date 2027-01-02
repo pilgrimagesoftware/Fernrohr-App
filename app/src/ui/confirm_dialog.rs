@@ -27,6 +27,7 @@
 //! still presses the default.
 
 use crate::ui::confirm_text::ConfirmText;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_kit::component::dialog::{Cancel, Confirm, DialogFooter, DialogId};
@@ -37,10 +38,14 @@ use gpui_kit::*;
 use std::rc::Rc;
 
 mod arming;
+mod enter;
+mod fresh_key;
 mod keys;
 
 use arming::Arming;
 pub(crate) use arming::{Answers, open_armed};
+pub(crate) use enter::enter_runs_confirm;
+pub(crate) use fresh_key::FreshKey;
 pub(crate) use keys::alternate_key_text;
 
 actions!(confirm_dialog, [ConfirmIrreversible, ConfirmAlternate]);
@@ -54,9 +59,6 @@ const CONFIRM_ALTERNATE_KEY: &str = "secondary-enter";
 
 /// The key context gpui-component binds the dialog's Enter and Escape in.
 const DIALOG_KEY_CONTEXT: &str = "Dialog";
-/// Their default keys, the hint's fallback when the keymap has none.
-const CONFIRM_KEY: &str = "enter";
-const CANCEL_KEY: &str = "escape";
 
 /// The width of a dialog with an alternate button: three labelled buttons,
 /// each with its key, are wider than the dialog's default 448 px, and a button
@@ -163,13 +165,14 @@ pub(crate) fn open_with(
     window: &mut Window,
     cx: &mut App,
 ) {
+    let arming = Arming::now(window, cx);
     show(
         confirmation,
         details,
         Rc::new(on_confirm),
         None,
         Rc::new(on_cancel),
-        Arming::NOW,
+        arming,
         window,
         cx,
     );
@@ -193,13 +196,14 @@ pub(crate) fn open_with_alternate(
     cx: &mut App,
 ) {
     debug_assert_eq!(confirmation.severity, Severity::Recoverable);
+    let arming = Arming::now(window, cx);
     show(
         confirmation,
         details,
         Rc::new(on_confirm),
         Some((alternate.into(), Rc::new(on_alternate))),
         Rc::new(on_cancel),
-        Arming::NOW,
+        arming,
         window,
         cx,
     );
@@ -239,7 +243,7 @@ fn show(
     } else {
         confirm_focus.clone()
     };
-    let id = window.open_dialog(cx, move |dialog, window, cx| {
+    let id = window.open_guarded_dialog(cx, move |dialog, window, cx| {
         // The user has the dialog in front of them: the window is active and
         // focus is on one of its buttons. Arming counts from then (S7).
         let attending = window.is_window_active()
@@ -249,7 +253,7 @@ fn show(
         arming.attend(attending, cx);
         // One each: every handler below outlives this frame.
         let (ok_armed, shortcut_armed) = (arming.clone(), arming.clone());
-        let (key_down, key_up) = (arming.clone(), arming.clone());
+        let (key_down, key_up, mouse_down) = (arming.clone(), arming.clone(), arming.clone());
         let (alt_key_armed, alt_enter_armed, alt_click_armed) =
             (arming.clone(), arming.clone(), arming.clone());
         let (enter_armed, click_armed) = (arming.clone(), arming.clone());
@@ -258,9 +262,9 @@ fn show(
         let (cancel_on_ok, cancel_on_escape) = (on_cancel.clone(), on_cancel.clone());
         let (cancel_on_enter, cancel_on_click) = (on_cancel.clone(), on_cancel.clone());
         let confirm_key = if irreversible {
-            button_key(&ConfirmIrreversible, CONFIRM_IRREVERSIBLE_KEY, window)
+            button_key(&ConfirmIrreversible, window)
         } else {
-            button_key(&Confirm { secondary: false }, CONFIRM_KEY, window)
+            button_key(&Confirm { secondary: false }, window)
         };
         dialog
             .overlay_closable(false)
@@ -307,16 +311,20 @@ fn show(
                         // pressed before the dialog armed holds the others
                         // back until it is let go - after the button it
                         // presses on release has decided.
-                        .capture_key_down(move |event, _, cx| {
-                            key_down.key_pressed(&event.keystroke.key, event.is_held, cx);
+                        .capture_key_down(move |event, window, cx| {
+                            key_down.key_pressed(event, window, cx);
+                            enter_runs_confirm(event, window, cx);
+                        })
+                        .capture_any_mouse_down(move |event, _, cx| {
+                            mouse_down.mouse_pressed(event, cx);
                         })
                         .capture_key_up(move |event, _, cx| {
                             let (key_up, key) = (key_up.clone(), event.keystroke.key.clone());
                             cx.defer(move |_| key_up.key_released(&key));
                         })
                         .when(irreversible, |buttons| {
-                            buttons.on_action(move |_: &ConfirmIrreversible, window, cx| {
-                                if !shortcut_armed.key_ready(cx) {
+                            buttons.on_action(move |action: &ConfirmIrreversible, window, cx| {
+                                if !shortcut_armed.shortcut_ready(action, cx) {
                                     return;
                                 }
                                 window.close_dialog(cx);
@@ -324,8 +332,8 @@ fn show(
                             })
                         })
                         .when_some(alternate.clone(), |buttons, (_, on_alternate)| {
-                            buttons.on_action(move |_: &ConfirmAlternate, window, cx| {
-                                if !alt_key_armed.key_ready(cx) {
+                            buttons.on_action(move |action: &ConfirmAlternate, window, cx| {
+                                if !alt_key_armed.shortcut_ready(action, cx) {
                                     return;
                                 }
                                 window.close_dialog(cx);
@@ -346,7 +354,7 @@ fn show(
                                     Button::new(cancel_id(id_prefix))
                                         .track_focus(&cancel_focus)
                                         .label("Cancel")
-                                        .child(button_key(&Cancel, CANCEL_KEY, window))
+                                        .child(button_key(&Cancel, window))
                                         .on_click(move |_event, window, cx| {
                                             window.close_dialog(cx);
                                             cancel_on_click(window, cx);
@@ -369,11 +377,7 @@ fn show(
                                         Button::new(alternate_id(id_prefix))
                                             .track_focus(&alternate_focus)
                                             .label(label)
-                                            .child(button_key(
-                                                &ConfirmAlternate,
-                                                CONFIRM_ALTERNATE_KEY,
-                                                window,
-                                            ))
+                                            .child(button_key(&ConfirmAlternate, window))
                                             .on_click(move |event, window, cx| {
                                                 if !alt_click_armed.answers(event, cx) {
                                                     return;
@@ -462,10 +466,10 @@ pub(crate) fn focus_first_stop_in(dialog: &FocusHandle, window: &mut Window, cx:
 /// Enter's and Escape's keys in a dialog, for another dialog's own confirm and
 /// cancel buttons to show as these do.
 pub(crate) fn confirm_key(window: &Window) -> Kbd {
-    button_key(&Confirm { secondary: false }, CONFIRM_KEY, window)
+    button_key(&Confirm { secondary: false }, window)
 }
 pub(crate) fn cancel_key(window: &Window) -> Kbd {
-    button_key(&Cancel, CANCEL_KEY, window)
+    button_key(&Cancel, window)
 }
 
 /// Draws a frame and delivers the next one, as the platform would after a
@@ -483,10 +487,10 @@ pub(crate) fn deliver_first_frame(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
 }
 
-/// The key that triggers `action` in a dialog, as the keymap binds it -
-/// `fallback` if it binds none - drawn as the hint rows draw keys.
-fn button_key(action: &dyn Action, fallback: &str, window: &Window) -> Kbd {
-    crate::ui::key_hint_row::live_key(action, Some(DIALOG_KEY_CONTEXT), fallback, window)
+/// The key that triggers `action` in a dialog, as the keymap binds it, drawn
+/// as the hint rows draw keys.
+fn button_key(action: &dyn Action, window: &Window) -> Kbd {
+    crate::ui::key_hint_row::live_key(action, Some(DIALOG_KEY_CONTEXT), window)
 }
 
 #[cfg(test)]

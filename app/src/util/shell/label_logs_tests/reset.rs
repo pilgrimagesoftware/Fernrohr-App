@@ -123,6 +123,10 @@ async fn the_bar_button_names_itself_and_starts_over(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.find(RESET_BUTTON).bounds().center()
     });
+    assert!(
+        !vcx.update(|window, _| crate::util::test_ui::drew_an_unbound_key(window)),
+        "the bar's controls find their keys"
+    );
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     vcx.executor()
         .advance_clock(std::time::Duration::from_secs(1));

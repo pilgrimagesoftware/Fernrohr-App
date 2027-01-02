@@ -7,6 +7,7 @@
 //! Picking closes the dialog, puts focus back where it was and then runs the
 //! pick, so what it opens lands in the window the user was working in.
 
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
@@ -50,7 +51,7 @@ pub(crate) fn open(
     });
     let state = chooser.read(cx).state.clone();
     let title = title.into();
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let chooser = chooser.clone();
         dialog
             .title(title.clone())

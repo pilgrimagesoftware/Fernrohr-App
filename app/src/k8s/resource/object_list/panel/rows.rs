@@ -5,7 +5,7 @@
 
 use super::ObjectListPanel;
 use crate::k8s::resource::object_list::table::{ListColumn, ListRow, visible_texts};
-use crate::ui::list_search;
+use crate::ui::{list_columns, list_search};
 use gpui_kit::App;
 
 impl ObjectListPanel {
@@ -25,14 +25,16 @@ impl ObjectListPanel {
     }
 
     /// The rows to show now: the kind's objects in this panel's namespaces
-    /// whose visible column text - every one of [`Self::default_columns`],
-    /// the table's own column set regardless of the order the user left them
-    /// in - contains the filter text, case-insensitively (`list-search` #189).
+    /// whose shown columns' text contains the filter text, case-insensitively
+    /// (`list-search` #189). A hidden column isn't searched, so the user can
+    /// always see why a row matched.
     pub(in crate::k8s::resource::object_list) fn visible_rows(&self, cx: &App) -> Vec<ListRow> {
         let now = jiff::Timestamp::now();
         let namespaces = &self.scope.namespaces;
         let query = list_search::Query::new(&self.filter.query(cx));
-        let columns = self.default_columns(cx);
+        let shown = list_columns::shown_ids(self, cx);
+        let mut columns = self.default_columns(cx);
+        columns.retain(|column| shown.contains(&column.id));
         self.listed_rows(cx)
             .filter(|row| {
                 namespaces.is_empty()

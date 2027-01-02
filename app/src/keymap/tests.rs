@@ -70,7 +70,7 @@ fn override_rebinds_after_restart() {
 fn invalid_entry_falls_back_to_default_and_leaves_file_untouched() {
     let path = temp_path();
     let registry = registry();
-    let contents = "[bindings]\n\"test.command\" = \"not-a-key!!\"\n";
+    let contents = "format = 2\n[bindings]\n\"test.command\" = \"not-a-key!!\"\n";
     std::fs::write(&path, contents).unwrap();
 
     let keymap = load(&path, &registry);

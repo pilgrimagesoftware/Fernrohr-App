@@ -3,6 +3,7 @@
 //! picker offers one per port.
 
 use crate::k8s::resource::kind_actions::{Taint, TaintEffect};
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::DialogFooter;
@@ -49,7 +50,7 @@ pub(crate) fn choose(
         return chosen(only.clone(), window, cx);
     }
     let chosen = Rc::new(chosen);
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let mut footer = DialogFooter::new();
         for (index, taint) in taints.iter().enumerate() {
             let (chosen, taint) = (chosen.clone(), taint.clone());
@@ -75,3 +76,6 @@ pub(crate) fn choose(
             )
     });
 }
+
+#[cfg(test)]
+mod tests;

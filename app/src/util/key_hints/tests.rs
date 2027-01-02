@@ -21,12 +21,11 @@ fn window_with_pods(cx: &mut TestAppContext, overrides: &[(&str, &str)]) -> Visu
     let workspace = crate::util::test_paths::temp_path("key-hints-workspace");
     let keymap = crate::util::test_paths::temp_path("key-hints-keymap");
     if !overrides.is_empty() {
-        let config = KeymapConfig {
-            bindings: overrides
-                .iter()
-                .map(|(id, keys)| (id.to_string(), keys.to_string()))
-                .collect::<BTreeMap<_, _>>(),
-        };
+        let mut config = KeymapConfig::default();
+        config.bindings = overrides
+            .iter()
+            .map(|(id, keys)| (id.to_string(), keys.to_string()))
+            .collect::<BTreeMap<_, _>>();
         crate::config::save(&keymap, &config).expect("wrote keymap.toml");
     }
     cx.update(|cx| {

@@ -175,7 +175,7 @@ A saved layout holds:
 - the dock arrangement: splits, panel sizes, tab order, active tab and maximized state;
 - the Resource panel's width and whether it is visible;
 - each panel's content, meaning its kind, object, namespace selection and cluster context;
-- each list panel's filter text and sort column and direction;
+- each list panel's filter text, columns, and sort column and direction;
 - the window's size.
 
 A Secret value you have revealed is never saved.

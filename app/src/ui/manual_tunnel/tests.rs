@@ -143,9 +143,11 @@ async fn with_nothing_waiting_the_commands_do_nothing(cx: &mut TestAppContext) {
     assert!(!dialog_open(&mut vcx));
 }
 
+/// Every note posted so far. A prompt reaches the UI through a channel, so let
+/// it arrive and post first, then wait for the worker to run the post.
 fn posted(vcx: &mut VisualTestContext, recorder: &Recorder) -> Vec<crate::notify::Note> {
-    vcx.update(|_, cx| crate::notify::test_flush(cx));
     vcx.run_until_parked();
+    vcx.update(|_, cx| crate::notify::test_flush(cx));
     recorder.posted()
 }
 

@@ -3,11 +3,13 @@
 //! Resource panel's Helm Releases row and the "Helm Releases" command.
 //!
 //! This module declares and re-exports. [`row`] turns a release into the row
-//! the table shows, [`columns`] and [`table`] are its table, [`panel`] is the
+//! the table shows, [`columns`] and [`table`] are its table, [`column_choice`]
+//! which of its columns show, [`panel`] is the
 //! dock panel and [`render`] draws it, [`commands`] are its shortcuts, and
 //! [`restore`] saves and rebuilds it with the window's layout.
 
 mod actions;
+mod column_choice;
 mod columns;
 mod commands;
 mod panel;

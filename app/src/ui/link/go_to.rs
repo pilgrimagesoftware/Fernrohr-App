@@ -11,6 +11,7 @@ use super::FollowReference;
 use crate::command::{Command, CommandRegistry};
 use crate::k8s::cluster::discovery::DiscoveredKind;
 use crate::k8s::object_ref::ObjectRef;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use crate::ui::viewer::viewer_for;
 use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
@@ -40,12 +41,7 @@ pub fn register_commands(registry: &mut CommandRegistry) {
 
 /// The `go_to` key as currently bound, for a view's hint bar.
 pub fn go_to_key(window: &Window) -> Kbd {
-    crate::ui::key_hint_row::live_key(
-        &GoToReference,
-        Some(LINKS_KEY_CONTEXT),
-        GO_TO_DEFAULT_BINDING,
-        window,
-    )
+    crate::ui::key_hint_row::live_key(&GoToReference, Some(LINKS_KEY_CONTEXT), window)
 }
 
 /// One reference a view shows, and the field it came from ("Node", "Volume
@@ -105,7 +101,7 @@ pub fn open(
     }
     let picker = cx.new(|cx| GoToPicker::new(entries, context_name, return_focus, window, cx));
     let state = picker.read(cx).state.clone();
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let picker = picker.clone();
         dialog
             .title("Go to")

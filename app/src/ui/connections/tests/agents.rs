@@ -92,3 +92,21 @@ async fn escape_ends_nothing(cx: &mut TestAppContext) {
     assert!(!win.dialog_open());
     assert_eq!(agents_holding(cx, "cluster-a").len(), 2);
 }
+
+/// An Enter or Space held since before the picker opened ends nothing.
+#[gpui_kit::test]
+async fn a_held_key_ends_nothing(cx: &mut TestAppContext) {
+    use crate::ui::held_keys::test_support::{key_down, key_up};
+    two_agents(cx);
+    let mut win = open(cx);
+
+    win.press("e");
+    deliver_first_frame(&mut win.vcx);
+    for key in ["enter", "space"] {
+        key_down(&mut win.vcx, key, true);
+        key_down(&mut win.vcx, key, true);
+        key_up(&mut win.vcx, key);
+        assert!(win.dialog_open(), "{key}");
+    }
+    assert_eq!(agents_holding(cx, "cluster-a").len(), 2);
+}

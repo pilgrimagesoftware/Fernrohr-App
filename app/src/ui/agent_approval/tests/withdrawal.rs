@@ -25,7 +25,8 @@ fn question_drawn(vcx: &mut VisualTestContext) -> bool {
 #[gpui_kit::test]
 async fn withdrawing_leaves_a_dialog_opened_over_the_question(cx: &mut TestAppContext) {
     let (mut vcx, mut answer, question) = asked(cx, request(false));
-    vcx.update(|window, cx| window.open_dialog(cx, |dialog, _, _| dialog.title("Go To")));
+    use crate::ui::held_keys::OpenGuardedDialog as _;
+    vcx.update(|window, cx| window.open_guarded_dialog(cx, |dialog, _, _| dialog.title("Go To")));
     assert_eq!(dialogs_drawn(&mut vcx), 2);
 
     cx.update(|cx| withdraw(question, cx));

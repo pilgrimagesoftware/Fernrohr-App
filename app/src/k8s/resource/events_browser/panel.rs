@@ -11,6 +11,7 @@ use crate::k8s::cluster::connection::{ClusterConnection, ConnectionState};
 use crate::k8s::cluster::discovery_registry::{DiscoveredKinds, DiscoveryRegistry};
 use crate::k8s::cluster::namespaces::NamespaceList;
 use crate::k8s::cluster::session::ClusterRegistry;
+use crate::ui::list_columns::{self, PanelColumns};
 use crate::ui::list_search::{self, ListSearch};
 use crate::ui::panel_title::{self, PanelScope, ScopeEvent};
 use gpui_kit::component::dock::{
@@ -53,6 +54,8 @@ pub struct EventsPanel {
     /// The search box: its lazily built `InputState`, and the text to start
     /// it with once restored (`saved-panel-layouts` 1.6, `list-search` #189).
     pub(super) search: ListSearch,
+    /// Which columns the table shows (`list-table-columns`).
+    pub(super) columns: PanelColumns,
     /// The context's discovery, which decides which involved objects link.
     pub(super) discovery: Entity<DiscoveredKinds>,
 }
@@ -97,6 +100,7 @@ impl EventsPanel {
         discovery: Entity<DiscoveredKinds>,
         cx: &mut Context<Self>,
     ) -> Self {
+        list_columns::follow_choices(cx);
         Self {
             scope,
             namespace_picker: Default::default(),
@@ -113,6 +117,7 @@ impl EventsPanel {
             indicators: Default::default(),
             filters: EventFilters::default(),
             search: ListSearch::new(),
+            columns: super::column_choice::following(),
             discovery,
         }
     }
@@ -176,15 +181,25 @@ impl EventsPanel {
 
     /// The events to show now: [`Self::scoped_rows`] through the filters, then
     /// the search - a case-insensitive substring of its reason, involved
-    /// object or message (design D3's interim search), not every column the
-    /// table renders: this browser's own idea of "visible" for
-    /// `crate::ui::list_search`'s shared matcher.
+    /// object or message (design D3's interim search), where that column is
+    /// shown.
     pub(super) fn visible_rows(&self, cx: &App) -> Vec<EventRow> {
         let query = list_search::Query::new(&self.search.query(cx));
+        let shown = list_columns::shown_ids(self, cx);
+        let searched = [
+            EventColumn::Reason,
+            EventColumn::Object,
+            EventColumn::Message,
+        ];
+        let searched: Vec<EventColumn> = searched
+            .into_iter()
+            .filter(|column| shown.iter().any(|id| id == column.id()))
+            .collect();
+        let now = jiff::Timestamp::now();
         self.scoped_rows(cx)
             .into_iter()
             .filter(|row| self.filters.matches(row))
-            .filter(|row| query.matches_any([&row.reason, &row.object_label(), &row.message]))
+            .filter(|row| query.matches_any(searched.iter().map(|column| column.text(row, now))))
             .collect()
     }
 
@@ -211,10 +226,7 @@ impl EventsPanel {
                 ColumnSort::Descending => Some((column.id().into(), true)),
                 ColumnSort::Default => None,
             });
-            let ids: Vec<SharedString> = EventColumn::DEFAULT_ORDER
-                .iter()
-                .map(|column| SharedString::from(column.id()))
-                .collect();
+            let ids = list_columns::shown_ids(self, cx);
             let key = crate::ui::list_sort::EVENTS_KEY;
             let (column, descending) = crate::ui::list_sort::starting(
                 own,
@@ -235,6 +247,7 @@ impl EventsPanel {
             let table = cx.new(|cx| {
                 let mut delegate = EventsTableDelegate::new(sort);
                 delegate.remember_as(key);
+                list_columns::starting_columns(self, &mut delegate, cx);
                 TableState::new(delegate, window, cx)
                     .row_selectable(true)
                     .col_selectable(false)
@@ -252,6 +265,7 @@ impl EventsPanel {
                         this.initial_fit.settle();
                         table.update(cx, |table, _| table.delegate_mut().set_widths(widths))
                     }
+                    TableEvent::MoveColumn(_, to) => list_columns::dragged(this, table, *to, cx),
                     _ => {}
                 }
                 cx.notify();
@@ -260,6 +274,7 @@ impl EventsPanel {
             self.table = Some(table);
         }
         let table = self.table.clone().expect("built above");
+        list_columns::sync(self, &table, cx);
         // #275: the store's live changes since the last draw flash their rows.
         let seen = table.read(cx).delegate().flashes().seen();
         let changes = self.events.read(cx).journal().since(seen);

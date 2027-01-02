@@ -17,6 +17,7 @@ use k8s_openapi::apiextensions_apiserver::pkg::apis::apiextensions::v1::{
 };
 use kube::api::DynamicObject;
 use serde_json::Value;
+use std::collections::HashSet;
 
 /// The JSONPaths of what the base columns already show; a printer column
 /// reading one of them would only repeat it.
@@ -35,8 +36,9 @@ pub struct PrinterColumns {
 /// One printer column: its header, and where and as what its value is read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PrinterColumn {
-    /// `crd:` and the column's name - the key a saved layout names it by,
-    /// apart from the base columns' keys.
+    /// `crd:` and the column's name in lowercase - the key a saved layout
+    /// names it by, apart from the base columns' keys. Unique in its list:
+    /// see [`distinguish`].
     pub id: String,
     pub title: String,
     /// Default width in logical pixels, by type.
@@ -84,7 +86,7 @@ impl PrinterColumns {
     /// or the CRD doesn't serve `version`.
     pub fn from_crd(crd: &CustomResourceDefinition, version: &str) -> Option<Self> {
         let served = crd.spec.versions.iter().find(|v| v.name == version)?;
-        let columns: Vec<PrinterColumn> = served
+        let mut columns: Vec<PrinterColumn> = served
             .additional_printer_columns
             .iter()
             .flatten()
@@ -92,6 +94,7 @@ impl PrinterColumns {
             .filter(|column| !BASE_PATHS.contains(&column.json_path.trim()))
             .filter_map(PrinterColumn::new)
             .collect();
+        distinguish(&mut columns);
         (!columns.is_empty()).then_some(Self { columns })
     }
 
@@ -169,6 +172,27 @@ impl PrinterColumn {
             }
             _ => Cell::text(plain(value)),
         }
+    }
+}
+
+/// Gives each of `columns` an id of its own, as a CRD may repeat a name or vary
+/// only its case. The first with an id keeps it, since that is the column an
+/// already saved id has always found; the others are numbered from 2, passing
+/// over any id another column has by name.
+fn distinguish(columns: &mut [PrinterColumn]) {
+    let mut taken: HashSet<String> = columns.iter().map(|column| column.id.clone()).collect();
+    let mut kept = HashSet::new();
+    for column in columns {
+        if kept.insert(column.id.clone()) {
+            continue;
+        }
+        let mut number = 2;
+        let mut id = format!("{}#{number}", column.id);
+        while !taken.insert(id.clone()) {
+            number += 1;
+            id = format!("{}#{number}", column.id);
+        }
+        column.id = id;
     }
 }
 

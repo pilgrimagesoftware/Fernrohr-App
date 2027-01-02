@@ -6,7 +6,8 @@
 //! the context asked for (D1).
 
 use super::*;
-use crate::util::logs::commands::{PICK_CONTEXT_KEY, SwitchLabelLogsContext};
+use crate::ui::held_keys::OpenGuardedDialog as _;
+use crate::util::logs::commands::SwitchLabelLogsContext;
 use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::command::{Command as CommandList, CommandItem, CommandState};
@@ -37,8 +38,7 @@ impl LogsPanel {
         let current = self.scope.context_name.clone();
         let key = crate::ui::key_hint_row::live_key(
             &PickLogsContext,
-            Some(PANEL_KEY_CONTEXT),
-            PICK_CONTEXT_KEY,
+            Some(super::super::commands::TYPED_LABELS_KEY_CONTEXT),
             window,
         );
         let this = cx.weak_entity();
@@ -108,7 +108,7 @@ impl LogsPanel {
         let picker =
             cx.new(|cx| ContextPicker::new(contexts, current, panel, return_focus, window, cx));
         let state = picker.read(cx).state.clone();
-        window.open_dialog(cx, move |dialog, _window, _cx| {
+        window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
             let picker = picker.clone();
             dialog
                 .title("Pick Context")

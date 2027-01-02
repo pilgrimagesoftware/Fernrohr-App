@@ -67,6 +67,10 @@ fn each_action_names_how_many_of_which_kind() {
         title(BulkAction::ViewLogs, &targets(&pods, 8), None),
         "Open 8 Logs panels?"
     );
+    assert_eq!(
+        title(BulkAction::ViewLogs, &targets(&pods, 1), None),
+        "Open 1 Logs panel?"
+    );
 }
 
 #[test]

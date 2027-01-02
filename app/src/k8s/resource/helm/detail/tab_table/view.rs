@@ -9,6 +9,7 @@ use crate::ui::list_keys::{self, Step};
 use crate::ui::list_search::{self, ListSearch, Query};
 use crate::ui::list_sort;
 use crate::ui::table_fit::{self, FitAllColumns, InitialFit};
+use crate::util::count::counted;
 use gpui_kit::base::actions::{SelectDown, SelectUp};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
@@ -181,11 +182,11 @@ impl HelmReleasePanel {
         let mut rows = C::rows(self, cx);
         let total = rows.len();
         rows.retain(|row| C::matches(row, &query));
-        let noun = if total == 1 { C::NOUN.0 } else { C::NOUN.1 };
+        let all = counted(total, C::NOUN.0, C::NOUN.1);
         let count = if query.is_empty() {
-            format!("{total} {noun}")
+            all
         } else {
-            format!("{} of {total} {noun}", rows.len())
+            format!("{} of {all}", rows.len())
         };
         let no_match = rows.is_empty() && total > 0;
         let table = self.sync_table::<C>(rows, no_match, window, cx);

@@ -19,15 +19,11 @@ mod menu;
 use columns::cell_text;
 pub(super) use columns::{PodColumn, compare};
 
-/// Every column's text for `row`, in [`PodColumn::DEFAULT_ORDER`] - a list
-/// panel's "visible columns" for its search box (`crate::ui::list_search`,
-/// #189), gathered the same way [`PodTableDelegate::render_td`]/`cell_text`
-/// reads each cell. The Pods table's column *set* never changes with the
-/// user's reordering (only which position each sits in), so the fixed default
-/// order is every column there is to search, not just the ones currently left
-/// of the fold.
-pub(super) fn visible_texts(row: &PodRow) -> Vec<String> {
-    PodColumn::DEFAULT_ORDER
+/// `row`'s text in each of `columns`, the shown ones: what the panel's search
+/// box matches (`crate::ui::list_search`, #189), gathered the same way
+/// [`PodTableDelegate::render_td`]/`cell_text` reads each cell.
+pub(super) fn visible_texts(row: &PodRow, columns: &[PodColumn]) -> Vec<String> {
+    columns
         .iter()
         .map(|&column| cell_text(row, column))
         .collect()
@@ -234,10 +230,7 @@ impl PodTableDelegate {
     /// is ignored - no sort is applied - rather than falling back to another
     /// column.
     pub(super) fn set_sort_state(&mut self, column_id: &str, descending: bool) {
-        let Some(column) = PodColumn::DEFAULT_ORDER
-            .into_iter()
-            .find(|col| col.id() == column_id)
-        else {
+        let Some(column) = PodColumn::from_id(column_id) else {
             return;
         };
         let sort = if descending {

@@ -3,18 +3,18 @@
 //! connecting, loading, empty, and Helm's storage refused.
 
 use super::commands::{
-    DescribeRelease, FocusSearch, OPEN_KEY, OpenRelease, PANEL_KEY_CONTEXT, SEARCH_KEY,
-    ToggleUninstalled,
+    DescribeRelease, FocusSearch, OpenRelease, PANEL_KEY_CONTEXT, ToggleUninstalled,
 };
 use super::panel::HelmReleasesPanel;
 use super::table::data_table;
 use crate::k8s::cluster::connection::ConnectionState;
 use crate::k8s::resource::helm::HelmScope;
-use crate::k8s::resource::helm::actions::{self, BannerIds, UNINSTALL_KEY, UninstallRelease};
+use crate::k8s::resource::helm::actions::{self, BannerIds, UninstallRelease};
 use crate::k8s::resource::load_phase::LoadPhase;
 use crate::ui::key_hint_row::{KeyHint, KeyHintRow};
 use crate::ui::list_state::{self, TableArea};
 use crate::ui::panel_title;
+use crate::util::count::counted;
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
@@ -33,8 +33,11 @@ const HINTS_ID: &str = "helm-releases-hints";
 
 /// Every identifier the panel's element carries, for `keymap::conflicts`
 /// (#331): the panel's own and the sortable list's.
-pub(crate) const KEY_CONTEXT_GROUP: &[&str] =
-    &[PANEL_KEY_CONTEXT, crate::ui::list_sort::KEY_CONTEXT];
+pub(crate) const KEY_CONTEXT_GROUP: &[&str] = &[
+    PANEL_KEY_CONTEXT,
+    crate::ui::list_sort::KEY_CONTEXT,
+    crate::ui::list_columns::commands::PANEL_KEY_CONTEXT,
+];
 
 /// What the loading and empty states call this list's rows.
 const KIND_LABEL: &str = "Helm releases";
@@ -62,8 +65,8 @@ pub(super) fn refusal_text(scope: &HelmScope, message: &str) -> (String, String)
 }
 
 impl HelmReleasesPanel {
-    fn hint(action: &dyn Action, fallback: &str, label: &'static str, window: &Window) -> KeyHint {
-        KeyHint::for_action(action, Some(PANEL_KEY_CONTEXT), fallback, label, window)
+    fn hint(action: &dyn Action, label: &'static str, window: &Window) -> KeyHint {
+        KeyHint::for_action(action, Some(PANEL_KEY_CONTEXT), label, window)
     }
 
     fn content(
@@ -121,9 +124,10 @@ impl HelmReleasesPanel {
         let rows = self.visible_rows(cx);
         let total = self.scoped_rows(cx).len();
         let count = if self.search.query(cx).is_empty() {
-            format!("{} releases", rows.len())
+            counted(rows.len(), "release", "releases")
         } else {
-            format!("{} of {total} releases", rows.len())
+            let total = counted(total, "release", "releases");
+            format!("{} of {total}", rows.len())
         };
         let area = list_state::table_area(
             self.phase(cx),
@@ -153,21 +157,16 @@ impl HelmReleasesPanel {
             .hint_gap(space.control_gap)
             .text_sm()
             .text_color(cx.theme().muted_foreground)
-            .hint(Self::hint(&OpenRelease, OPEN_KEY, "Open", window).essential())
-            .hint(Self::hint(&FocusSearch, SEARCH_KEY, "Search", window).essential())
+            .hint(Self::hint(&OpenRelease, "Open", window).essential())
+            .hint(Self::hint(&FocusSearch, "Search", window).essential())
             .hint(Self::hint(
                 &crate::ui::namespace_picker::PickNamespaces,
-                crate::ui::namespace_picker::PICK_NAMESPACES_KEY,
                 "Namespaces",
                 window,
             ))
-            .hint(Self::hint(
-                &UninstallRelease,
-                UNINSTALL_KEY,
-                "Uninstall",
-                window,
-            ))
-            .hint(Self::hint(&ToggleUninstalled, "", uninstalled, window));
+            .hint(Self::hint(&UninstallRelease, "Uninstall", window))
+            .hint(Self::hint(&ToggleUninstalled, uninstalled, window))
+            .hint(crate::ui::list_columns::choose_hint(window));
         div()
             .size_full()
             .flex()
@@ -187,7 +186,8 @@ impl HelmReleasesPanel {
                     .child(count)
                     .into_any_element()]
                 .into_iter()
-                .chain(refreshing.then(|| list_state::refreshing(cx))),
+                .chain(refreshing.then(|| list_state::refreshing(cx)))
+                .chain([crate::ui::list_columns::choose_button(window, cx)]),
                 Some(&self.scope),
                 cx,
             ))
@@ -342,7 +342,10 @@ impl Render for HelmReleasesPanel {
         let mut key_context = KeyContext::default();
         key_context.add(PANEL_KEY_CONTEXT);
         key_context.add(crate::ui::list_sort::KEY_CONTEXT);
-        crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.table.clone(), cx)
+        key_context.add(crate::ui::list_columns::commands::PANEL_KEY_CONTEXT);
+        let panel =
+            crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.table.clone(), cx);
+        crate::ui::list_columns::on_choose_columns(panel, cx)
             .size_full()
             .key_context(key_context)
             .track_focus(&self.focus_handle)

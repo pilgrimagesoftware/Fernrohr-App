@@ -7,6 +7,7 @@ use crate::k8s::object_ref::ObjectRef;
 use crate::k8s::resource::pod_detail::panel::PodDetailPanel;
 use crate::ui::detail::{self, Collapsible};
 use crate::ui::typography::TypeRole as _;
+use crate::util::count::counted;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use std::rc::Rc;
@@ -135,9 +136,10 @@ impl PodDetailPanel {
                         )
                     }))
                     .children(binary.iter().map(|(key, size)| {
-                        div()
-                            .text_sm()
-                            .child(format!("{key}: binary, {size} bytes"))
+                        div().text_sm().child(format!(
+                            "{key}: binary, {}",
+                            counted(*size, "byte", "bytes")
+                        ))
                     }))
                     .into_any_element()
             }

@@ -78,16 +78,15 @@ impl KeyHint {
         }
     }
 
-    /// The hint for `action`: its live key within `context`, or `fallback`
-    /// when the keymap has none.
+    /// The hint for `action`: its live key within `context`, or [`UNBOUND`]
+    /// when it has none.
     pub fn for_action(
         action: &dyn Action,
         context: Option<&str>,
-        fallback: &str,
         label: impl Into<SharedString>,
         window: &Window,
     ) -> Self {
-        Self::new(live_key(action, context, fallback, window), label)
+        Self::new(live_key(action, context, window), label)
     }
 
     /// Kept when the row collapses (D2). Each row decides which of its hints
@@ -119,22 +118,24 @@ impl KeyHint {
     }
 }
 
-/// `action`'s key within `context` from the live keymap, else `fallback`.
-pub fn live_key(
-    action: &dyn Action,
-    context: Option<&str>,
-    fallback: &str,
-    window: &Window,
-) -> Kbd {
-    Kbd::binding_for_action(action, context, window).unwrap_or_else(|| literal_key(fallback))
+/// What a hint shows in place of a key when its command has none, as the Key
+/// Hints overlay does.
+pub(crate) const UNBOUND: &str = "Unbound";
+
+/// `action`'s key within `context` from the live keymap, else a tag reading
+/// [`UNBOUND`].
+///
+/// It takes no default key to fall back on: with nothing in the keymap, the
+/// default is a key the user removed, and pressing it does nothing (#570).
+pub fn live_key(action: &dyn Action, context: Option<&str>, window: &Window) -> Kbd {
+    Kbd::binding_for_action(action, context, window).unwrap_or_else(|| Kbd::label(UNBOUND))
 }
 
-/// The key spelled `literal`, for keys that aren't bound through the keymap (arrows,
-/// Enter) and for a default binding that backs up a live lookup.
+/// The key spelled `literal`, for keys that aren't bound through the keymap
+/// (arrows, Enter). A command's key comes from [`live_key`] instead.
 ///
-/// Callers pass compile-time literals (registered default bindings or fixed keys),
-/// each checked by `every_default_binding_parses`, so a parse failure is a bug in
-/// the literal, not bad input.
+/// Callers pass compile-time literals, so a parse failure is a bug in the
+/// literal, not bad input.
 pub fn literal_key(literal: &str) -> Kbd {
     Kbd::new(crate::util::keystroke::parse(literal).expect("a literal key that parses"))
 }

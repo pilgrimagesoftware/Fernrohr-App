@@ -318,3 +318,28 @@ async fn irreversible_focus_stays_in_the_dialog_over_a_busy_window(cx: &mut Test
     assert_eq!(confirmed.get(), 0, "nor the dialog's confirm");
     assert!(!dialog_open(&mut vcx), "Space pressed Cancel");
 }
+
+/// A dialog the user opened: the key that opened it, still down, doesn't
+/// confirm it - Enter, Space or the irreversible shortcut, which also deletes
+/// in the lists that ask - and a fresh press does.
+#[gpui_kit::test]
+async fn a_held_key_never_confirms(cx: &mut TestAppContext) {
+    use crate::ui::held_keys::test_support::{key_down, key_up, tap};
+    for (severity, key) in [
+        (Severity::Recoverable, "enter"),
+        (Severity::Recoverable, "space"),
+        (Severity::Irreversible, "secondary-backspace"),
+    ] {
+        let (mut vcx, confirmed) = opened_with(cx, severity);
+        for _ in 0..3 {
+            key_down(&mut vcx, key, true);
+        }
+        key_up(&mut vcx, key);
+        assert!(dialog_open(&mut vcx), "{key} held: still asking");
+        assert_eq!(confirmed.get(), 0, "{key}");
+
+        tap(&mut vcx, key);
+        assert!(!dialog_open(&mut vcx), "{key} pressed");
+        assert_eq!(confirmed.get(), 1, "{key}");
+    }
+}

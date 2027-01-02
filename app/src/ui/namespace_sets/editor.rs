@@ -13,15 +13,17 @@
 //! the dialog. Escape clears the list's filter first, then closes.
 
 use super::store::NamespaceSets;
-use super::{CREATE_KEY, CreateNamespaceSet, EDIT_KEY, EditNamespaceSet};
+use super::{CreateNamespaceSet, EditNamespaceSet};
 use crate::config::namespaces::{SetError, SetId};
 use crate::k8s::cluster::namespaces::NamespaceList;
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use crate::ui::namespace_filter::{NamespaceFilter, host_callbacks};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Enter, InputEvent, InputState};
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::*;
 
 /// Whether the editor makes a set or changes one.
@@ -59,13 +61,13 @@ pub fn open(
     }
     let editor = cx.new(|cx| SetEditor::new(mode.clone(), seed, cluster, on_created, window, cx));
     let name_input = editor.read(cx).name_input.clone();
-    let (title, action, fallback): (&str, &dyn Action, &str) = match mode {
-        EditorMode::Create => ("Create Namespace Set", &CreateNamespaceSet, CREATE_KEY),
-        EditorMode::Edit { .. } => ("Edit Namespace Set", &EditNamespaceSet, EDIT_KEY),
+    let (title, action): (&str, &dyn Action) = match mode {
+        EditorMode::Create => ("Create Namespace Set", &CreateNamespaceSet),
+        EditorMode::Edit { .. } => ("Edit Namespace Set", &EditNamespaceSet),
     };
-    // The command's live key, beside the title.
-    let key = crate::ui::key_hint_row::live_key(action, None, fallback, window);
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    // The command's live key, beside the title while it has one.
+    let key = Kbd::binding_for_action(action, None, window);
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let editor = editor.clone();
         dialog
             .w(px(480.))
@@ -75,7 +77,7 @@ pub fn open(
                     .items_center()
                     .gap_2()
                     .child(title)
-                    .child(key.clone()),
+                    .children(key.clone()),
             )
             .content(move |content, _window, _cx| content.child(editor.clone()))
     });

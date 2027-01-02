@@ -1,7 +1,7 @@
 // Named imports rather than `use super::*`: the parent's `gpui_kit::*` would
 // shadow the built-in `#[test]` for these plain synchronous tests.
 use super::super::row::ObjectRow;
-use super::{ListColumn, ListRow, ObjectTableDelegate, SavedColumn, apply_layout, cell_text};
+use super::{ListColumn, ListRow, ObjectTableDelegate, cell_text};
 use crate::k8s::cluster::discovery::DiscoveredKind;
 use gpui_kit::component::table::ColumnSort;
 use gpui_kit::px;
@@ -175,41 +175,6 @@ fn the_selection_follows_its_object_across_a_sort() {
     assert_eq!(delegate.selected_index(), None, "`b` is gone");
 }
 
-#[test]
-fn a_saved_layout_restores_order_and_widths_and_tolerates_change() {
-    let columns = ListColumn::for_kind(&kind("Event", true), Default::default(), None, false);
-    let saved = vec![
-        SavedColumn {
-            id: "age".into(),
-            width: 90.,
-        },
-        SavedColumn {
-            id: "gone".into(),
-            width: 50.,
-        },
-        SavedColumn {
-            id: "name".into(),
-            width: 300.,
-        },
-    ];
-    let laid_out = apply_layout(columns, &saved);
-    assert_eq!(
-        ids(&laid_out),
-        ["age", "name", "namespace"],
-        "unsaved columns follow"
-    );
-    assert_eq!(laid_out[0].width, px(90.));
-    assert_eq!(laid_out[1].width, px(300.));
-
-    let mut delegate = ObjectTableDelegate::new(laid_out);
-    delegate.reorder_columns(2, 0);
-    delegate.set_widths(&[px(120.), px(95.), px(310.)]);
-    let layout = delegate.layout();
-    let saved_ids: Vec<&str> = layout.iter().map(|column| column.id.as_str()).collect();
-    assert_eq!(saved_ids, ["namespace", "age", "name"]);
-    assert_eq!(layout[2].width, 310.);
-}
-
 fn deployments() -> DiscoveredKind {
     DiscoveredKind {
         gvk: GroupVersionKind::gvk("apps", "v1", "Deployment"),
@@ -283,44 +248,6 @@ fn a_deployments_list_shows_and_sorts_its_own_columns_numerically() {
         cell_text(&delegate.rows()[0], &delegate.columns()[available]),
         "9"
     );
-}
-
-/// A layout saved before the kind had its own columns still restores: the
-/// saved columns keep their order and widths, and the new ones join after.
-#[test]
-fn a_layout_saved_before_the_kinds_own_columns_still_restores() {
-    let saved = vec![
-        SavedColumn {
-            id: "age".into(),
-            width: 90.,
-        },
-        SavedColumn {
-            id: "name".into(),
-            width: 300.,
-        },
-        SavedColumn {
-            id: "namespace".into(),
-            width: 140.,
-        },
-    ];
-
-    let columns = apply_layout(
-        ListColumn::for_kind(&deployments(), Default::default(), None, false),
-        &saved,
-    );
-
-    assert_eq!(
-        ids(&columns),
-        [
-            "age",
-            "name",
-            "namespace",
-            "ready",
-            "up_to_date",
-            "available"
-        ]
-    );
-    assert_eq!(columns[1].width, px(300.));
 }
 
 fn every_condition() -> crate::k8s::resource::object_list::columns::ConditionsSeen {
@@ -414,67 +341,6 @@ fn condition_columns_sort_resize_and_reorder() {
 
     delegate.reorder_columns(4, 0);
     delegate.set_widths(&[px(500.), px(200.), px(100.), px(80.), px(110.), px(60.)]);
-    let layout = delegate.layout();
-    assert_eq!(layout[0].id, "message");
-    assert_eq!(layout[0].width, 500.);
-}
-
-/// The condition columns join a table the user has already arranged at their
-/// default place - right after the column before them - at a saved width if
-/// the restored layout names one, and go again if no longer called for.
-#[test]
-fn condition_columns_join_and_leave_an_arranged_table() {
-    let kind = kustomizations();
-    let mut delegate =
-        ObjectTableDelegate::new(ListColumn::for_kind(&kind, Default::default(), None, false));
-    delegate.reorder_columns(2, 0);
-    assert_eq!(ids(delegate.columns()), ["age", "name", "namespace"]);
-    let saved = vec![SavedColumn {
-        id: "message".into(),
-        width: 420.,
-    }];
-
-    let message_only = crate::k8s::resource::object_list::columns::ConditionsSeen {
-        conditions: true,
-        ready: false,
-        transition: false,
-    };
-    assert!(delegate.set_column_set(
-        ListColumn::for_kind(&kind, message_only, None, false),
-        &saved
-    ));
-    assert_eq!(
-        ids(delegate.columns()),
-        ["age", "name", "namespace", "message"]
-    );
-    assert_eq!(delegate.columns()[3].width, px(420.));
-
-    assert!(delegate.set_column_set(
-        ListColumn::for_kind(&kind, every_condition(), None, false),
-        &saved
-    ));
-    assert_eq!(
-        ids(delegate.columns()),
-        [
-            "age",
-            "name",
-            "namespace",
-            "ready",
-            "last_transition",
-            "message"
-        ]
-    );
-    assert!(
-        !delegate.set_column_set(
-            ListColumn::for_kind(&kind, every_condition(), None, false),
-            &saved
-        ),
-        "the same set changes nothing"
-    );
-
-    assert!(delegate.set_column_set(
-        ListColumn::for_kind(&kind, Default::default(), None, false),
-        &saved
-    ));
-    assert_eq!(ids(delegate.columns()), ["age", "name", "namespace"]);
+    assert_eq!(delegate.columns()[0].id, "message");
+    assert_eq!(delegate.columns()[0].width, px(500.));
 }

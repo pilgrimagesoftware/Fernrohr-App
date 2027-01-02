@@ -50,14 +50,16 @@ A failed release is drawn in the error color with an alert icon, and one in prog
 warning color with a progress icon, so a status reads without color too. If Fernrohr can't read a
 release's latest revision, its Chart column says so and the other releases still list.
 
-Search with <kbd>/</kbd>: it matches the name, namespace, chart and status. Sort by any column, as in
-other lists.
+Search with <kbd>/</kbd>: it matches the name, namespace, chart and status, except where you have hidden that
+column. Sort by any column, as in other lists. Press <kbd>V</kbd>, or click the columns button beside the search box, to
+[choose the columns]({{ '/latest/resources/' | relative_url }}#choose-the-columns).
 
 ### Uninstalled releases
 
 A release uninstalled with `helm uninstall --keep-history` keeps its history, and its latest status
-is `uninstalled`. Like `helm list`, the list hides these. Run **Helm Releases: Show Uninstalled
-Releases** from the palette to show them, and again to hide them. The panel remembers the choice.
+is `uninstalled`. Like `helm list`, the list hides these. Press <kbd>U</kbd>, or run **Helm
+Releases: Show Uninstalled Releases** from the palette, to show them, and again to hide them. The
+panel remembers the choice.
 
 ## A release's details
 
@@ -68,7 +70,7 @@ says it no longer exists.
 
 | Tab | Key | What it shows |
 | --- | --- | --- |
-| Overview | <kbd>1</kbd> | Name, namespace, status, revision, chart and app version, first and last deployed, and the last operation's description. |
+| Overview | <kbd>1</kbd> | Name, namespace, status, revision, chart and app version, first and last deployed, and the last operation's description. See [Overview](#overview). |
 | History | <kbd>2</kbd> | Every revision, newest first, with its status, when it was deployed, its chart and app version, and its description. The deployed revision is marked. See [History](#history). |
 | Values | <kbd>3</kbd> | The values the release was installed or upgraded with, as `helm get values` prints them. Hidden until you reveal them. |
 | Manifest | <kbd>4</kbd> | The objects the chart rendered, as `helm get manifest` prints them. Hidden until you reveal it. |
@@ -76,6 +78,24 @@ says it no longer exists.
 | Resources | <kbd>6</kbd> | Every object the deployed revision's manifest declares: its kind, name and namespace, and whether it's missing from the cluster. See [Resources](#resources). |
 
 Click a tab to show it too. Each tab is also in the command palette while the panel has focus.
+
+### Overview
+
+**First deployed** and **Last deployed** say how long ago that was, followed by the exact time Helm
+recorded, such as `3 days ago (2026-11-13T09:00:00Z)`. From 30 days on, they show the date in your
+own time zone instead, such as `Nov 13, 2026 (2026-11-13T09:00:00Z)`. A time still to come,
+which a cluster whose clock runs ahead can record, shows as a date too.
+
+Drag across the values to select part of them and copy it. To copy every field, press <kbd>C</kbd>,
+choose **Copy Overview**, or run **Helm Release: Copy Overview** from the command palette. Each field
+is copied as a `Label: value` line, with dates as the exact time only:
+
+```yaml
+Name: my-release
+Namespace: my-namespace
+Status: deployed
+Last deployed: 2026-11-13T09:00:00Z
+```
 
 ### History
 

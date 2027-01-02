@@ -3,8 +3,8 @@
 //! and the states that stand in for rows.
 
 use super::commands::{
-    CLEAR_KEY, ClearFilters, FilterByKind, FilterByReason, FilterByType, FocusSearch, KIND_KEY,
-    OPEN_KEY, OpenInvolvedObject, PANEL_KEY_CONTEXT, REASON_KEY, SEARCH_KEY, TYPE_KEY,
+    ClearFilters, FilterByKind, FilterByReason, FilterByType, FocusSearch, OpenInvolvedObject,
+    PANEL_KEY_CONTEXT,
 };
 use super::filters::Facet;
 use super::panel::EventsPanel;
@@ -15,6 +15,7 @@ use crate::k8s::resource::load_phase::LoadPhase;
 use crate::ui::key_hint_row::{KeyHint, KeyHintRow};
 use crate::ui::list_state::{self, TableArea};
 use crate::ui::panel_title::{self, ScopeEvent};
+use crate::util::count::counted;
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
@@ -22,8 +23,11 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::*;
 
 /// The Events panel element's identifiers, for `keymap::conflicts` (#331).
-pub(crate) const KEY_CONTEXT_GROUP: &[&str] =
-    &[PANEL_KEY_CONTEXT, crate::ui::list_sort::KEY_CONTEXT];
+pub(crate) const KEY_CONTEXT_GROUP: &[&str] = &[
+    PANEL_KEY_CONTEXT,
+    crate::ui::list_sort::KEY_CONTEXT,
+    crate::ui::list_columns::commands::PANEL_KEY_CONTEXT,
+];
 
 /// The hint row's id, which keeps whether it is collapsed.
 pub(super) const HINTS_ID: &str = "events-hints";
@@ -32,9 +36,9 @@ pub(super) const HINTS_ID: &str = "events-hints";
 const KIND_LABEL: &str = "events";
 
 impl EventsPanel {
-    /// One hint: `action`'s live key (or `fallback`) and what it does.
-    fn hint(action: &dyn Action, fallback: &str, label: &'static str, window: &Window) -> KeyHint {
-        KeyHint::for_action(action, Some(PANEL_KEY_CONTEXT), fallback, label, window)
+    /// One hint: `action`'s live key and what it does.
+    fn hint(action: &dyn Action, label: &'static str, window: &Window) -> KeyHint {
+        KeyHint::for_action(action, Some(PANEL_KEY_CONTEXT), label, window)
     }
 
     /// The filter buttons, each opening its facet's picker, then a chip per
@@ -213,8 +217,8 @@ impl EventsPanel {
             self.search.query(cx).is_empty() && self.filters.is_empty(),
             rows.len(),
         ) {
-            (true, shown) => format!("{shown} events"),
-            (false, shown) => format!("{shown} of {total} events"),
+            (true, shown) => counted(shown, "event", "events"),
+            (false, shown) => format!("{shown} of {}", counted(total, "event", "events")),
         };
         // `list-loading-indicator`: the table only once the first list is in,
         // else what is loading or why it is empty.
@@ -246,23 +250,18 @@ impl EventsPanel {
             .hint_gap(space.control_gap)
             .text_sm()
             .text_color(cx.theme().muted_foreground)
-            .hint(Self::hint(&OpenInvolvedObject, OPEN_KEY, "Open object", window).essential())
-            .hint(Self::hint(&FocusSearch, SEARCH_KEY, "Search", window).essential())
+            .hint(Self::hint(&OpenInvolvedObject, "Open object", window).essential())
+            .hint(Self::hint(&FocusSearch, "Search", window).essential())
             .hint(Self::hint(
                 &crate::ui::namespace_picker::PickNamespaces,
-                crate::ui::namespace_picker::PICK_NAMESPACES_KEY,
                 "Namespaces",
                 window,
             ))
-            .hint(Self::hint(&FilterByType, TYPE_KEY, "Type", window))
-            .hint(Self::hint(&FilterByKind, KIND_KEY, "Kind", window))
-            .hint(Self::hint(&FilterByReason, REASON_KEY, "Reason", window))
-            .hint(Self::hint(
-                &ClearFilters,
-                CLEAR_KEY,
-                "Clear filters",
-                window,
-            ));
+            .hint(Self::hint(&FilterByType, "Type", window))
+            .hint(Self::hint(&FilterByKind, "Kind", window))
+            .hint(Self::hint(&FilterByReason, "Reason", window))
+            .hint(Self::hint(&ClearFilters, "Clear filters", window))
+            .hint(crate::ui::list_columns::choose_hint(window));
         div()
             .size_full()
             .flex()
@@ -283,7 +282,8 @@ impl EventsPanel {
                     .child(count)
                     .into_any_element()]
                 .into_iter()
-                .chain(refreshing.then(|| list_state::refreshing(cx))),
+                .chain(refreshing.then(|| list_state::refreshing(cx)))
+                .chain([crate::ui::list_columns::choose_button(window, cx)]),
                 Some(&self.scope),
                 cx,
             ))
@@ -355,7 +355,10 @@ impl Render for EventsPanel {
         let mut key_context = KeyContext::default();
         key_context.add(PANEL_KEY_CONTEXT);
         key_context.add(crate::ui::list_sort::KEY_CONTEXT);
-        crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.table.clone(), cx)
+        key_context.add(crate::ui::list_columns::commands::PANEL_KEY_CONTEXT);
+        let panel =
+            crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.table.clone(), cx);
+        crate::ui::list_columns::on_choose_columns(panel, cx)
             .size_full()
             .key_context(key_context)
             .track_focus(&self.focus_handle)

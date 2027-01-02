@@ -41,3 +41,5 @@ use model::*;
 #[cfg(test)]
 pub(super) use command_form::TIMEOUT_FIELD_SELECTOR;
 pub use model::{TunnelEditor, TunnelEditorEvent};
+#[cfg(test)]
+pub(super) use render::{BODY_ID, section_selector};

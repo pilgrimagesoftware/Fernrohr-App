@@ -55,9 +55,11 @@ impl ExecPanel {
         } else {
             ("ctrl-shift-c", "ctrl-shift-v")
         };
-        let palette =
-            Kbd::binding_for_action(&crate::util::shell::ToggleCommandPalette, None, window)
-                .unwrap_or_else(|| key(crate::util::shell::TOGGLE_PALETTE_DEFAULT_BINDING));
+        let palette = crate::ui::key_hint_row::live_key(
+            &crate::util::shell::ToggleCommandPalette,
+            None,
+            window,
+        );
         let hint = |kbd: Kbd, label: &'static str| {
             div().flex().items_center().gap_1().child(kbd).child(label)
         };

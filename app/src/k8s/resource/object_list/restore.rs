@@ -3,10 +3,10 @@
 //! One pair of functions owns the saved shape - [`dump`] and [`from_state`] - read
 //! by the dock's restore and by the window when it rebuilds its panel keys.
 
-use super::panel::ObjectListPanel;
-use super::table::ColumnLayout;
+use super::panel::{ObjectListPanel, following};
 use crate::k8s::cluster::discovery::DiscoveredKind;
 use crate::k8s::cluster::discovery_registry::DiscoveryRegistry;
+use crate::ui::list_columns::{PanelColumns, offered_ids};
 use crate::ui::list_search::ListSearch;
 use crate::ui::list_sort::saved::SavedSort;
 use crate::ui::nav::NavTarget;
@@ -32,7 +32,7 @@ pub(crate) struct SavedList {
     pub(crate) kind: DiscoveredKind,
     pub(crate) context_name: String,
     pub(crate) namespaces: Vec<String>,
-    pub(super) columns: ColumnLayout,
+    pub(super) columns: PanelColumns,
     /// The filter text last saved with this panel, if any
     /// (`saved-panel-layouts` 1.6).
     pub(super) filter: Option<String>,
@@ -44,11 +44,6 @@ pub(crate) struct SavedList {
 /// What `panel` saves.
 pub(super) fn dump(panel: &ObjectListPanel, cx: &App) -> Value {
     let gvk = &panel.kind.gvk;
-    let columns = match &panel.table {
-        Some(table) => table.read(cx).delegate().layout(),
-        // Never drawn, so the layout it was given is still the one it has.
-        None => panel.initial_layout.clone(),
-    };
     let filter = panel.filter.dump(cx);
     let sort = match &panel.table {
         Some(table) => table
@@ -59,41 +54,43 @@ pub(super) fn dump(panel: &ObjectListPanel, cx: &App) -> Value {
         None => panel.initial_sort.clone(),
     };
     let sort = sort.map(|sort| SavedSort::from_pair(sort).to_value());
-    crate::ui::panel_title::with_saved_scope(
-        &panel.scope,
-        json!({
-            "context_name": panel.scope.context_name,
-            "namespaces": panel.scope.namespaces,
-            "group": gvk.group,
-            "version": gvk.version,
-            "kind": gvk.kind,
-            "plural": panel.kind.plural,
-            "namespaced": panel.kind.namespaced,
-            "columns": columns,
-            "filter": filter,
-            "sort": sort,
-        }),
-    )
+    let mut state = json!({
+        "context_name": panel.scope.context_name,
+        "namespaces": panel.scope.namespaces,
+        "group": gvk.group,
+        "version": gvk.version,
+        "kind": gvk.kind,
+        "plural": panel.kind.plural,
+        "namespaced": panel.kind.namespaced,
+        "filter": filter,
+        "sort": sort,
+    });
+    let offered = offered_ids(panel, cx);
+    // A list never drawn has only the widths it was given.
+    let width = |id: &str| panel.table.as_ref()?.read(cx).delegate().width_of(id);
+    panel.columns.save_into(&mut state, &offered, width, cx);
+    crate::ui::panel_title::with_saved_scope(&panel.scope, state)
 }
 
 /// The list a saved panel was, or `None` for state that doesn't name its kind and
 /// cluster. Also reads a pre-list `Resource` placeholder's state, which saved the
 /// same kind fields and no columns.
 pub(crate) fn from_state(state: &Value) -> Option<SavedList> {
+    let kind = DiscoveredKind {
+        gvk: GroupVersionKind::gvk(
+            state["group"].as_str()?,
+            state["version"].as_str()?,
+            state["kind"].as_str()?,
+        ),
+        plural: state["plural"].as_str()?.to_string(),
+        namespaced: state["namespaced"].as_bool()?,
+        verbs: Default::default(),
+    };
     Some(SavedList {
-        kind: DiscoveredKind {
-            gvk: GroupVersionKind::gvk(
-                state["group"].as_str()?,
-                state["version"].as_str()?,
-                state["kind"].as_str()?,
-            ),
-            plural: state["plural"].as_str()?.to_string(),
-            namespaced: state["namespaced"].as_bool()?,
-            verbs: Default::default(),
-        },
+        columns: following(&kind).restored_from(state),
+        kind,
         context_name: state["context_name"].as_str()?.to_string(),
         namespaces: serde_json::from_value(state["namespaces"].clone()).unwrap_or_default(),
-        columns: serde_json::from_value(state["columns"].clone()).unwrap_or_default(),
         filter: state["filter"].as_str().map(str::to_string),
         sort: sort_from_state(state),
     })
@@ -136,7 +133,7 @@ pub(crate) fn restore(state: &Value, cx: &mut App) -> Result<Arc<dyn PanelView>,
     }
     Ok(panel_handle(cx.new(|cx| {
         let mut panel = ObjectListPanel::new(saved.kind, scope, cx);
-        panel.initial_layout = saved.columns;
+        panel.columns = saved.columns;
         panel.filter = ListSearch::restored(saved.filter);
         panel.initial_sort = saved.sort;
         panel

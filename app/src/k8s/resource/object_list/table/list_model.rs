@@ -14,14 +14,13 @@
 use std::cmp::Ordering;
 
 use gpui_kit::*;
-use serde::{Deserialize, Serialize};
 
 use super::super::columns;
 use super::super::row::ObjectRow;
 use crate::k8s::cluster::discovery::DiscoveredKind;
 
-/// The base columns' keys. Also what [`ColumnLayout`] saves.
-pub(super) const NAME: &str = "name";
+/// The base columns' keys, also their ids in a saved column choice.
+pub(in crate::k8s::resource::object_list) const NAME: &str = "name";
 pub(super) const NAMESPACE: &str = "namespace";
 pub(super) const AGE: &str = "age";
 /// A core Service list's Forwards column (`port-forward-indicators` 2.1).
@@ -33,7 +32,7 @@ pub(super) const CONTROLLED_BY: &str = "controlled_by";
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::k8s::resource::object_list) struct ListColumn {
     pub(in crate::k8s::resource::object_list) id: SharedString,
-    pub(super) title: SharedString,
+    pub(in crate::k8s::resource::object_list) title: SharedString,
     pub(in crate::k8s::resource::object_list) width: Pixels,
     /// For one of the kind's own columns, which of a row's
     /// [`ObjectRow::cells`] it shows; `None` for a base column.
@@ -105,70 +104,6 @@ impl ListColumn {
         columns.push(ListColumn::new(AGE, "Age", 70.));
         columns
     }
-}
-
-/// How one column is laid out: what a panel saves so its columns come back in the
-/// order and at the widths the user left them.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(in crate::k8s::resource::object_list) struct SavedColumn {
-    pub(in crate::k8s::resource::object_list) id: String,
-    pub(in crate::k8s::resource::object_list) width: f32,
-}
-
-/// A table's column layout, left to right.
-pub(in crate::k8s::resource::object_list) type ColumnLayout = Vec<SavedColumn>;
-
-/// `columns` rearranged and resized to `saved`: the saved columns first, in their
-/// saved order and widths, then any column `saved` doesn't mention in its default
-/// place. A saved column the kind no longer has is dropped.
-pub(in crate::k8s::resource::object_list) fn apply_layout(
-    columns: Vec<ListColumn>,
-    saved: &[SavedColumn],
-) -> Vec<ListColumn> {
-    let mut remaining = columns;
-    let mut ordered = Vec::with_capacity(remaining.len());
-    for saved in saved {
-        if let Some(position) = remaining.iter().position(|column| column.id == saved.id) {
-            let mut column = remaining.remove(position);
-            column.width = px(saved.width);
-            ordered.push(column);
-        }
-    }
-    ordered.extend(remaining);
-    ordered
-}
-
-/// `current` - the table's columns as the user has arranged them - brought to
-/// the column set `defaults` lists, for a kind whose condition columns come
-/// and go as objects report them: a column `defaults` no longer has goes, and
-/// a new one joins right after the column that precedes it in `defaults`
-/// (first if none does), at its width in `saved` - the layout the panel was
-/// restored with - if that names it. Everything else keeps its place and
-/// width.
-pub(in crate::k8s::resource::object_list) fn reconcile(
-    current: &[ListColumn],
-    defaults: Vec<ListColumn>,
-    saved: &[SavedColumn],
-) -> Vec<ListColumn> {
-    let mut columns: Vec<ListColumn> = current
-        .iter()
-        .filter(|column| defaults.iter().any(|default| default.id == column.id))
-        .cloned()
-        .collect();
-    for (index, mut column) in defaults.iter().cloned().enumerate() {
-        if columns.iter().any(|kept| kept.id == column.id) {
-            continue;
-        }
-        if let Some(saved) = saved.iter().find(|saved| saved.id == column.id.as_ref()) {
-            column.width = px(saved.width);
-        }
-        let after = defaults[..index]
-            .iter()
-            .rev()
-            .find_map(|before| columns.iter().position(|kept| kept.id == before.id));
-        columns.insert(after.map_or(0, |position| position + 1), column);
-    }
-    columns
 }
 
 /// One listed object as the table shows it: the row, its age now, and the

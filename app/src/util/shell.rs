@@ -42,6 +42,7 @@ mod agent;
 mod app;
 mod arrange;
 mod close_agents;
+mod column_choices;
 mod contexts;
 mod empty_dock;
 mod exec;
@@ -72,6 +73,8 @@ mod edit_yaml_tests;
 mod helm_list_tests;
 #[cfg(test)]
 mod label_logs_tests;
+#[cfg(test)]
+mod list_columns_tests;
 #[cfg(test)]
 mod node_pods_window_tests;
 mod open;
@@ -115,12 +118,15 @@ pub(crate) use app::register_commands;
 // through here; elsewhere this re-export would be unused.
 #[cfg(any(target_os = "macos", test))]
 pub use app::NewWindow;
+#[cfg(test)]
+pub(crate) use app::TOGGLE_PALETTE_DEFAULT_BINDING;
+pub(crate) use app::ToggleCommandPalette;
 pub use app::{SetContextTunnel, default_workspace_path, init};
-pub(crate) use app::{TOGGLE_PALETTE_DEFAULT_BINDING, ToggleCommandPalette};
 pub(crate) use layout::{close_window, is_main_window, window_context_count, window_contexts};
 pub(crate) use logs_open::open_pods_logs;
 pub use main_window::MainWindow;
-// The list panels (`k8s::resource`) read and record per-kind sorts.
+// The list panels (`k8s::resource`) read and record per-kind sorts and columns.
+pub(crate) use column_choices::ColumnChoices;
 pub(crate) use resource_groups::ResourceGroupMemory;
 pub(crate) use sort_defaults::SortDefaults;
 // `agent-mcp`'s navigation tools (`mcp::navigate`) are the callers.

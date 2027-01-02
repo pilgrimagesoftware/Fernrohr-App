@@ -4,8 +4,8 @@
 //! which presses count, and that a window without a dialog never moves.
 
 use super::{dialog_open, in_title_bar_band};
+use gpui_kit::component::Root;
 use gpui_kit::component::TITLE_BAR_HEIGHT;
-use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::{
     AppContext as _, Context, IntoElement, Modifiers, MouseButton, MouseDownEvent, Render,
     TestAppContext, VisualTestContext, Window, div, point, px,
@@ -51,7 +51,10 @@ async fn a_dialog_is_seen_only_while_one_is_open(cx: &mut TestAppContext) {
     let window = cx.add_window(|window, cx| Root::new(cx.new(|_| Host), window, cx));
     let vcx = &mut VisualTestContext::from_window(window.into(), cx);
     assert!(!vcx.update(dialog_open));
-    vcx.update(|window, cx| window.open_dialog(cx, |dialog, _, _| dialog.title("Close Window?")));
+    use crate::ui::held_keys::OpenGuardedDialog as _;
+    vcx.update(|window, cx| {
+        window.open_guarded_dialog(cx, |dialog, _, _| dialog.title("Close Window?"))
+    });
     vcx.run_until_parked();
     assert!(vcx.update(dialog_open));
 }

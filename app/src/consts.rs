@@ -143,6 +143,14 @@ pub(crate) const STATUS_TICK_INTERVAL: Duration = Duration::from_secs(1);
 /// minute behind, and the window ticks only while such a row is listed.
 pub(crate) const CONNECTIONS_AGE_TICK: Duration = Duration::from_secs(30);
 
+/// How long ago a date may be and still read as "3 days ago" in a Helm
+/// release's Overview (#572). From then on it reads as a local date.
+pub(crate) const RELATIVE_DATE_LIMIT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+/// How often a Helm release's Overview redraws so its relative dates don't go
+/// stale. They read in whole minutes at the finest, as `CONNECTIONS_AGE_TICK`'s.
+pub(crate) const RELATIVE_DATE_TICK: Duration = Duration::from_secs(30);
+
 /// `unwatchable-kinds`: how often a list panel re-lists a kind it can't watch -
 /// one whose discovery has no `watch` verb, or whose list carries no
 /// `resourceVersion` to start a watch from (`componentstatuses`).
@@ -207,7 +215,7 @@ pub(crate) const SHORTCUT_TIMEOUT_MAX_SECS: u8 = 10;
 pub(crate) const SHORTCUT_TIMEOUT_DEFAULT_SECS: u8 = 3;
 
 /// GPUI's own wait before it flushes an ambiguous pending chord - its
-/// crate-private `PENDING_INPUT_TIMEOUT` in gpui-pre 0.3.7, which can't be read
+/// crate-private `PENDING_INPUT_TIMEOUT` in gpui 0.3.0, which can't be read
 /// from here. The status bar pauses that timer for the rest of the preference
 /// and lets this much run out at the end, so the total is the preference. A test
 /// pins the total wait, so a GPUI release that changes this fails it.
@@ -371,6 +379,14 @@ pub(crate) const CREDENTIAL_PLUGIN_STDERR_LIMIT: usize = 1000;
 /// `source()` chain looking for the auth layer's error. Real chains are a few
 /// links long; the cap stops a cyclic `source()` from looping forever.
 pub(crate) const ERROR_SOURCE_DEPTH_LIMIT: usize = 32;
+
+/// The column chooser's width, in pixels: room for its four buttons, each with
+/// its key, on one line, on Linux too, where key names are longest.
+pub(crate) const COLUMN_CHOOSER_WIDTH: f32 = 680.;
+
+/// How tall the column chooser's list may grow, in pixels, before it scrolls.
+/// The longest built-in list fits; a custom resource may have more columns.
+pub(crate) const COLUMN_CHOOSER_LIST_HEIGHT: f32 = 360.;
 
 #[cfg(test)]
 mod tests {

@@ -1,0 +1,4 @@
+# `ui/held_keys.rs`: a key held from before a dialog opened must not press its buttons.
+disallowed-methods = [
+    { path = "gpui_component::WindowExt::open_dialog", reason = "use `OpenGuardedDialog::open_guarded_dialog`, which ignores held keys" },
+]

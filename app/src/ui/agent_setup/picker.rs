@@ -5,6 +5,7 @@
 //! never the row Enter acts on (`keyboard-first.md`).
 
 use crate::mcp::setup::{AgentSetup, HARNESSES};
+use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::command::{Command as CommandList, CommandItem, CommandState};
@@ -30,7 +31,7 @@ pub(crate) fn open(window: &mut Window, cx: &mut App) {
         return_focus,
     });
     let state = picker.read(cx).state.clone();
-    window.open_dialog(cx, move |dialog, _window, _cx| {
+    window.open_guarded_dialog(cx, move |dialog, _window, _cx| {
         let picker = picker.clone();
         dialog
             .title(TITLE)

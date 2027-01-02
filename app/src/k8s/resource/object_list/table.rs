@@ -8,15 +8,15 @@ use gpui_kit::component::table::{Column, ColumnSort, DataTable, TableDelegate, T
 use gpui_kit::*;
 
 mod checked;
+mod columns_shown;
 mod fit;
 mod flash;
 mod list_model;
 mod menu;
 mod sort;
-pub(super) use list_model::{
-    ColumnLayout, ListColumn, ListRow, SavedColumn, apply_layout, reconcile,
-};
-use list_model::{FORWARDS, NAME, cell_text, compare};
+pub(super) use list_model::NAME;
+use list_model::{FORWARDS, cell_text, compare};
+pub(super) use list_model::{ListColumn, ListRow};
 pub(super) use sort::reselect;
 
 use super::columns;
@@ -67,6 +67,9 @@ pub(super) struct ObjectTableDelegate {
     natural: Vec<ListRow>,
     /// `natural` permuted by `sort`: what rendering and selection index.
     rows: Vec<ListRow>,
+    /// Every column the kind has now, in default order.
+    offered: Vec<ListColumn>,
+    /// The ones shown, in order, each as wide as it is drawn.
     columns: Vec<ListColumn>,
     sort: Option<(SharedString, ColumnSort)>,
     /// What a third header click or Cycle Sort returns to: the kind's first
@@ -116,6 +119,7 @@ impl ObjectTableDelegate {
         Self {
             natural: Vec::new(),
             rows: Vec::new(),
+            offered: columns.clone(),
             columns,
             sort: None,
             default_sort,
@@ -196,37 +200,6 @@ impl ObjectTableDelegate {
     #[cfg(test)]
     pub(super) fn columns(&self) -> &[ListColumn] {
         &self.columns
-    }
-
-    /// The column layout to save: ids and widths, left to right.
-    pub(super) fn layout(&self) -> ColumnLayout {
-        self.columns
-            .iter()
-            .map(|column| SavedColumn {
-                id: column.id.to_string(),
-                width: f32::from(column.width),
-            })
-            .collect()
-    }
-
-    /// Brings the columns to the set `defaults` lists (see [`reconcile`]),
-    /// `saved` the layout the panel was restored with. Whether that changed
-    /// them - the table then needs a `TableState::refresh`.
-    pub(super) fn set_column_set(
-        &mut self,
-        defaults: Vec<ListColumn>,
-        saved: &[SavedColumn],
-    ) -> bool {
-        let same = defaults.len() == self.columns.len()
-            && defaults
-                .iter()
-                .all(|default| self.columns.iter().any(|column| column.id == default.id));
-        if same {
-            return false;
-        }
-        self.columns = reconcile(&self.columns, defaults, saved);
-        self.apply_sort();
-        true
     }
 
     /// Records new widths for every column, left to right - the table's

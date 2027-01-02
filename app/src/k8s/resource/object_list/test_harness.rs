@@ -85,12 +85,11 @@ pub(super) fn open_objects(
         crate::ui::confirm_dialog::register_commands(&mut registry);
         crate::ui::bulk::register_commands(&mut registry);
         crate::ui::kind_actions::register_commands(&mut registry);
-        let keymap = KeymapConfig {
-            bindings: BULK_KEYS
-                .iter()
-                .map(|(id, key)| (id.to_string(), key.to_string()))
-                .collect(),
-        };
+        let mut keymap = KeymapConfig::default();
+        keymap.bindings = BULK_KEYS
+            .iter()
+            .map(|(id, key)| (id.to_string(), key.to_string()))
+            .collect();
         let bindings = keymap::bindings(&registry, &keymap, cx);
         cx.bind_keys(bindings);
         cx.bind_keys(crate::ui::list_keys::bindings(&[

@@ -94,6 +94,7 @@ This list matches the commands registered in `app/src/command.rs`.
 | Helm Releases | — | Global | — | `nav.show_helm_releases` |
 | Open Logs by Label… | <kbd>⌘⇧L</kbd> | Global | View | `logs.follow_labels` |
 | Fit Columns to Contents | — | Global | View | `table.fit_columns` |
+| Choose Columns… | — | Global | View | `table.choose_columns` |
 | Focus Resources | <kbd>⌘0</kbd> | Global | Navigate | `resource.focus` |
 | Resources: Refresh | <kbd>⌘R</kbd> | Global | View | `resource.refresh` |
 | Make Resource Panel's Side the Default | — | Global | View | `resource.save_side` |
@@ -255,6 +256,17 @@ This list matches the commands registered in `app/src/command.rs`.
 | Sort by Next Column | <kbd>⇧.</kbd> | `SortableList && !Input` | — | `list.sort_next_column` |
 | Sort by Previous Column | <kbd>⇧,</kbd> | `SortableList && !Input` | — | `list.sort_previous_column` |
 | Cycle Sort | <kbd>O</kbd> | `SortableList && !Input` | — | `list.cycle_sort` |
+| List: Choose Columns… | <kbd>V</kbd> | `ColumnedList && !Input` | — | `list.choose_columns` |
+
+### Column chooser
+
+| Command | Default binding | Context | Menu | ID |
+| --- | --- | --- | --- | --- |
+| Columns: Show or Hide | <kbd>Space</kbd> | `ColumnChooserList` | — | `columns.toggle` |
+| Columns: Move Up | <kbd>⌥↑</kbd> | `ColumnChooser` | — | `columns.move_up` |
+| Columns: Move Down | <kbd>⌥↓</kbd> | `ColumnChooser` | — | `columns.move_down` |
+| Columns: Reset | <kbd>R</kbd> | `ColumnChooser` | — | `columns.reset` |
+| Columns: Done | <kbd>Esc</kbd> | `ColumnChooser` | — | `columns.close` |
 
 ### Checked rows
 
@@ -359,7 +371,8 @@ Pods, Deployments, StatefulSets, DaemonSets and Services, in their lists and det
 | Helm Releases: Search | <kbd>/</kbd> | `HelmReleasesPanel && !Input` | — | `helm.focus_search` |
 | Helm Releases: Open Release | <kbd>↵</kbd> | `HelmReleasesPanel && !Input` | — | `helm.open_release` |
 | Helm Releases: Describe Release | <kbd>D</kbd> | `HelmReleasesPanel && !Input` | — | `helm.describe_release` |
-| Helm Releases: Show Uninstalled Releases | — | `HelmReleasesPanel && !Input` | — | `helm.show_uninstalled` |
+| Helm Releases: Show Uninstalled Releases | <kbd>U</kbd> | `HelmReleasesPanel && !Input` | — | `helm.show_uninstalled` |
+| Helm Releases: Pick Namespaces | <kbd>N</kbd> | `HelmReleasesPanel && !Input` | — | `helm.pick_namespaces` |
 | Helm Releases: Uninstall Release… | <kbd>⌃D</kbd> | `HelmReleasesPanel && !Input` | — | `helm.uninstall_release` |
 
 ### Helm release panel
@@ -374,6 +387,7 @@ Pods, Deployments, StatefulSets, DaemonSets and Services, in their lists and det
 | Helm Release: Reveal or Hide | <kbd>R</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.reveal` |
 | Helm Release: View Revision's Values | <kbd>V</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.view_values` |
 | Helm Release: View Revision's Manifest | <kbd>M</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.view_manifest` |
+| Helm Release: Copy Overview | <kbd>C</kbd> | `HelmOverviewShown` | — | `helm_release.copy_overview` |
 | Helm Release: Copy Values | <kbd>C</kbd> | `HelmValuesRevealed` | — | `helm_release.copy_values` |
 | Helm Release: Copy Manifest | <kbd>C</kbd> | `HelmManifestRevealed` | — | `helm_release.copy_manifest` |
 | Helm Release: Resources | <kbd>6</kbd> | `HelmReleasePanel && !Input` | — | `helm_release.resources` |
@@ -442,7 +456,7 @@ A first key that isn't a shortcut on its own, like <kbd>⌘K</kbd>, waits for it
 
 You can change a command's key two ways.
 
-- **In Settings.** Open Settings with <kbd>⌘,</kbd>, show Keyboard Shortcuts, pick a command and record a new key. You can also reset a command to its default or remove its key. The editor names a command that already uses the key you record and asks before it applies, and the change takes effect at once. It is saved to `keymap.toml`.
+- **In Settings.** Open Settings with <kbd>⌘,</kbd>, show Keyboard Shortcuts, pick a command and record a new key. You can also reset a command to its default or remove its key. The editor names a command that already uses the key you record and asks before it applies, and the change takes effect at once. It is saved to `keymap.toml`. Where a panel lists its keys, a command with no key reads **Unbound**.
 - **In `keymap.toml`.** Edit the file by hand and restart Fernrohr.
 
 ### The keymap.toml file
@@ -454,9 +468,11 @@ You can change a command's key two ways.
 | macOS | `~/Library/Preferences/com.pilgrimagesoftware.fernrohr/keymap.toml` |
 | Linux | `~/.config/fernrohr/keymap.toml` |
 
-On first run, Fernrohr writes the file with every command's default key. The file has one `[bindings]` table that maps a command ID to the keys. Use the ID from the tables above. Write keys in lowercase, joined with hyphens, as in `cmd-shift-k`. For a shortcut of two keys, separate the two with a space.
+On first run, Fernrohr writes the file with every default key. The `[bindings]` table maps a command ID to the keys. Use the ID from the tables above. Write keys in lowercase, joined with hyphens, as in `cmd-shift-k`. For a shortcut of two keys, separate the two with a space.
 
 ```toml
+format = 2
+
 [bindings]
 # Move a command to another key.
 "shell.new_window" = "cmd-shift-n"
@@ -472,6 +488,10 @@ On first run, Fernrohr writes the file with every command's default key. The fil
 ```
 
 Commands that you leave out keep their default keys, including commands added in a later release. An entry that maps a key already used by another command takes that key from the other command's default.
+
+Keep the `format` line. It tells Fernrohr that every empty value in the file is a key you removed.
+
+> Version 0.25 and earlier wrote an empty value for each command that had no default key, which kept out a default added later. The first time a newer version reads a file with no `format` line, it removes those empty values, adds the line and leaves the rest of the file as it is. If you had removed the key of **Open Logs by Label…**, **Helm Release: Copy Values** or **Helm Release: Copy Manifest**, remove it once more.
 
 > A key that is bound on its own and also starts a longer shortcut waits for the shortcut timeout before it runs. If you bind a key that is the first key of another shortcut, such as <kbd>⌘K</kbd>, the shorter shortcut is delayed.
 {: .warning}

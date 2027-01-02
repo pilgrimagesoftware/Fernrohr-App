@@ -3,10 +3,8 @@
 //! won't list.
 
 use super::commands::{
-    DELETE_KEY, DESCRIBE_KEY, DeleteSelected, DescribeSelected, FILTER_KEY, FocusFilter,
-    NAMESPACE_KEY, OPEN_IN_BACKGROUND_KEY, OPEN_IN_NEW_PANEL_KEY, OPEN_KEY, OpenInBackground,
-    OpenInNewPanel, OpenSelected, PANEL_KEY_CONTEXT, REFRESH_KEY, RefreshList, ShowSelectedYaml,
-    WarpNamespace, YAML_KEY,
+    DeleteSelected, DescribeSelected, FocusFilter, OpenInBackground, OpenInNewPanel, OpenSelected,
+    PANEL_KEY_CONTEXT, RefreshList, ShowSelectedYaml, WarpNamespace,
 };
 use super::panel::ObjectListPanel;
 use super::store::ListMode;
@@ -25,10 +23,9 @@ use gpui_kit::*;
 pub(super) const HINTS_ID: &str = "object-list-hints";
 
 impl ObjectListPanel {
-    /// One hint: `action`'s live key (or `fallback` when the keymap has none) and
-    /// what it does.
-    fn hint(action: &dyn Action, fallback: &str, label: &'static str, window: &Window) -> KeyHint {
-        KeyHint::for_action(action, Some(PANEL_KEY_CONTEXT), fallback, label, window)
+    /// One hint: `action`'s live key and what it does.
+    fn hint(action: &dyn Action, label: &'static str, window: &Window) -> KeyHint {
+        KeyHint::for_action(action, Some(PANEL_KEY_CONTEXT), label, window)
     }
 
     fn content(
@@ -134,39 +131,29 @@ impl ObjectListPanel {
             .hint_gap(space.control_gap)
             .text_sm()
             .text_color(cx.theme().muted_foreground)
-            .hint(Self::hint(&FocusFilter, FILTER_KEY, "Filter", window).essential())
-            .hint(Self::hint(&OpenSelected, OPEN_KEY, "Open", window).essential())
-            .hint(Self::hint(
-                &OpenInBackground,
-                OPEN_IN_BACKGROUND_KEY,
-                "Background",
-                window,
-            ))
-            .hint(Self::hint(
-                &OpenInNewPanel,
-                OPEN_IN_NEW_PANEL_KEY,
-                "New panel",
-                window,
-            ))
+            .hint(Self::hint(&FocusFilter, "Filter", window).essential())
+            .hint(Self::hint(&OpenSelected, "Open", window).essential())
+            .hint(Self::hint(&OpenInBackground, "Background", window))
+            .hint(Self::hint(&OpenInNewPanel, "New panel", window))
             // Only a namespaced kind has a picker to open.
             .when(self.scope.is_namespaced(), |hints| {
                 hints.hint(Self::hint(
                     &crate::ui::namespace_picker::PickNamespaces,
-                    crate::ui::namespace_picker::PICK_NAMESPACES_KEY,
                     "Namespaces",
                     window,
                 ))
             })
-            .hint(Self::hint(&DescribeSelected, DESCRIBE_KEY, "Describe", window).essential())
-            .hint(Self::hint(&ShowSelectedYaml, YAML_KEY, "YAML", window))
+            .hint(Self::hint(&DescribeSelected, "Describe", window).essential())
+            .hint(Self::hint(&ShowSelectedYaml, "YAML", window))
             .hint(crate::ui::bulk::commands::check_hint(window))
             .hint(crate::ui::bulk::commands::check_all_hint(window))
+            .hint(crate::ui::list_columns::choose_hint(window))
             .hints(self.kind_hints(window, cx));
         // A Service with a forward running can stop it (`port-forward-indicators` 4.1).
         if !self.selected_forwards(cx).is_empty() {
-            hints = hints.hint(Self::hint(
+            hints = hints.hint(KeyHint::for_action(
                 &crate::k8s::resource::pods::StopPortForward,
-                crate::k8s::resource::pods::STOP_PORT_FORWARD_KEY,
+                Some(super::port_forward::SERVICES_KEY_CONTEXT),
                 "Stop forward",
                 window,
             ));
@@ -175,39 +162,27 @@ impl ObjectListPanel {
             hints = hints.hint(KeyHint::for_action(
                 &super::commands::EditSelected,
                 Some(super::commands::EDITABLE_KEY_CONTEXT),
-                super::commands::EDIT_KEY,
                 "Edit",
                 window,
             ));
         }
         // Rows with owners can go to them (#535).
         if self.listed_owned(cx) {
-            hints = hints.hint(Self::hint(
-                &super::commands::GoToOwner,
-                super::commands::GO_TO_OWNER_KEY,
-                "Owner",
-                window,
-            ));
+            hints = hints.hint(Self::hint(&super::commands::GoToOwner, "Owner", window));
         }
         if polled {
-            hints = hints.hint(Self::hint(&RefreshList, REFRESH_KEY, "Refresh", window));
+            hints = hints.hint(Self::hint(&RefreshList, "Refresh", window));
         }
         if self.deletable() {
             hints = hints.hint(KeyHint::for_action(
                 &DeleteSelected,
                 Some(super::delete::DELETABLE_KEY_CONTEXT),
-                DELETE_KEY,
                 "Delete",
                 window,
             ));
         }
         if self.kind.namespaced {
-            hints = hints.hint(Self::hint(
-                &WarpNamespace,
-                NAMESPACE_KEY,
-                "Namespace",
-                window,
-            ));
+            hints = hints.hint(Self::hint(&WarpNamespace, "Namespace", window));
         }
         div()
             .size_full()
@@ -221,7 +196,10 @@ impl ObjectListPanel {
                     .on_action(cx.listener(Self::on_action_clear_filter))
                     .child(crate::ui::text_field::text_field(&filter, cx))
                     .into_any_element(),
-                refreshing.then(|| list_state::refreshing(cx)),
+                refreshing
+                    .then(|| list_state::refreshing(cx))
+                    .into_iter()
+                    .chain([crate::ui::list_columns::choose_button(window, cx)]),
                 Some(&self.scope),
                 cx,
             ))
@@ -265,8 +243,11 @@ pub(crate) const TABLE_KEY_CONTEXT_GROUP: &[&str] = &[
 
 /// The panel element's own identifiers, for `keymap::conflicts` (#331); the
 /// bulk and kind-action contexts it adds join them there.
-pub(crate) const PANEL_KEY_CONTEXT_GROUP: &[&str] =
-    &[PANEL_KEY_CONTEXT, crate::ui::list_sort::KEY_CONTEXT];
+pub(crate) const PANEL_KEY_CONTEXT_GROUP: &[&str] = &[
+    PANEL_KEY_CONTEXT,
+    crate::ui::list_sort::KEY_CONTEXT,
+    crate::ui::list_columns::commands::PANEL_KEY_CONTEXT,
+];
 
 impl ObjectListPanel {
     /// The contexts around the table that offer a command only when it
@@ -400,10 +381,12 @@ impl Render for ObjectListPanel {
         let mut key_context = KeyContext::default();
         key_context.add(PANEL_KEY_CONTEXT);
         key_context.add(crate::ui::list_sort::KEY_CONTEXT);
+        key_context.add(crate::ui::list_columns::commands::PANEL_KEY_CONTEXT);
         crate::ui::bulk::add_key_contexts(self, &mut key_context, cx);
         crate::ui::kind_actions::add_key_contexts(self, &mut key_context, true, cx);
         let panel =
             crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.table.clone(), cx);
+        let panel = crate::ui::list_columns::on_choose_columns(panel, cx);
         let panel = crate::ui::kind_actions::on_kind_actions(panel, cx);
         let panel = Self::on_exec_library_actions(panel, cx);
         let panel = crate::ui::bulk::on_bulk_actions(panel, cx)
