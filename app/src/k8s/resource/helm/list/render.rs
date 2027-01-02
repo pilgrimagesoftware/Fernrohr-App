@@ -33,8 +33,11 @@ const HINTS_ID: &str = "helm-releases-hints";
 
 /// Every identifier the panel's element carries, for `keymap::conflicts`
 /// (#331): the panel's own and the sortable list's.
-pub(crate) const KEY_CONTEXT_GROUP: &[&str] =
-    &[PANEL_KEY_CONTEXT, crate::ui::list_sort::KEY_CONTEXT];
+pub(crate) const KEY_CONTEXT_GROUP: &[&str] = &[
+    PANEL_KEY_CONTEXT,
+    crate::ui::list_sort::KEY_CONTEXT,
+    crate::ui::list_columns::commands::PANEL_KEY_CONTEXT,
+];
 
 /// What the loading and empty states call this list's rows.
 const KIND_LABEL: &str = "Helm releases";
@@ -162,7 +165,8 @@ impl HelmReleasesPanel {
                 window,
             ))
             .hint(Self::hint(&UninstallRelease, "Uninstall", window))
-            .hint(Self::hint(&ToggleUninstalled, uninstalled, window));
+            .hint(Self::hint(&ToggleUninstalled, uninstalled, window))
+            .hint(crate::ui::list_columns::choose_hint(window));
         div()
             .size_full()
             .flex()
@@ -182,7 +186,8 @@ impl HelmReleasesPanel {
                     .child(count)
                     .into_any_element()]
                 .into_iter()
-                .chain(refreshing.then(|| list_state::refreshing(cx))),
+                .chain(refreshing.then(|| list_state::refreshing(cx)))
+                .chain([crate::ui::list_columns::choose_button(window, cx)]),
                 Some(&self.scope),
                 cx,
             ))
@@ -337,7 +342,10 @@ impl Render for HelmReleasesPanel {
         let mut key_context = KeyContext::default();
         key_context.add(PANEL_KEY_CONTEXT);
         key_context.add(crate::ui::list_sort::KEY_CONTEXT);
-        crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.table.clone(), cx)
+        key_context.add(crate::ui::list_columns::commands::PANEL_KEY_CONTEXT);
+        let panel =
+            crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.table.clone(), cx);
+        crate::ui::list_columns::on_choose_columns(panel, cx)
             .size_full()
             .key_context(key_context)
             .track_focus(&self.focus_handle)

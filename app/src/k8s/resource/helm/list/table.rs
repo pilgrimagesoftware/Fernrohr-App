@@ -93,6 +93,12 @@ impl HelmTableDelegate {
         self.rows.iter().position(|row| row.uid == uid)
     }
 
+    /// Shows exactly `columns`. One that is hidden forgets its width.
+    pub(super) fn set_columns(&mut self, columns: Vec<HelmColumn>) {
+        self.widths.retain(|(column, _)| columns.contains(column));
+        self.columns = columns;
+    }
+
     fn width_of(&self, column: HelmColumn) -> Pixels {
         self.widths
             .iter()

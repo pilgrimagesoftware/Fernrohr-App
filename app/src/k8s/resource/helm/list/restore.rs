@@ -2,8 +2,10 @@
 //! its context, namespaces, sort, search text and whether uninstalled
 //! releases show.
 
+use super::column_choice::following;
 use super::columns::HelmColumn;
 use super::panel::HelmReleasesPanel;
+use crate::ui::list_columns::{PanelColumns, offered_ids};
 use crate::ui::list_search::ListSearch;
 use crate::ui::list_sort::saved::SavedSort;
 use crate::ui::nav::NavTarget;
@@ -29,6 +31,7 @@ pub(crate) struct SavedHelmReleases {
     pub(crate) namespaces: Vec<String>,
     pub(super) sort: Option<(HelmColumn, ColumnSort)>,
     pub(super) filter: Option<String>,
+    pub(super) columns: PanelColumns,
     pub(super) show_uninstalled: bool,
 }
 
@@ -37,16 +40,18 @@ pub(super) fn dump(panel: &HelmReleasesPanel, cx: &App) -> Value {
     let sort = panel
         .sort(cx)
         .map(|(column, sort)| SavedSort::new(column.id(), sort).to_value());
-    crate::ui::panel_title::with_saved_scope(
-        &panel.scope,
-        json!({
-            "context_name": panel.scope.context_name,
-            "namespaces": panel.scope.namespaces,
-            "sort": sort,
-            "filter": panel.search.dump(cx),
-            "show_uninstalled": panel.show_uninstalled,
-        }),
-    )
+    let mut state = json!({
+        "context_name": panel.scope.context_name,
+        "namespaces": panel.scope.namespaces,
+        "sort": sort,
+        "filter": panel.search.dump(cx),
+        "show_uninstalled": panel.show_uninstalled,
+    });
+    // Widths are this table's alone, and not saved.
+    panel
+        .columns
+        .save_into(&mut state, &offered_ids(panel, cx), |_| None, cx);
+    crate::ui::panel_title::with_saved_scope(&panel.scope, state)
 }
 
 /// The list a saved panel was, or `None` for state that doesn't name its
@@ -62,6 +67,7 @@ pub(crate) fn from_state(state: &Value) -> Option<SavedHelmReleases> {
         namespaces: serde_json::from_value(state["namespaces"].clone()).unwrap_or_default(),
         sort,
         filter: state["filter"].as_str().map(str::to_string),
+        columns: following().restored_from(state),
         show_uninstalled: state["show_uninstalled"].as_bool().unwrap_or(false),
     })
 }
@@ -76,6 +82,7 @@ pub(crate) fn restore(state: &Value, cx: &mut App) -> Result<Arc<dyn PanelView>,
     Ok(panel_handle(cx.new(|cx| {
         let mut panel = HelmReleasesPanel::new(scope, cx);
         panel.initial_sort = saved.sort;
+        panel.columns = saved.columns;
         panel.search = ListSearch::restored(saved.filter);
         panel.show_uninstalled = saved.show_uninstalled;
         panel

@@ -10,6 +10,7 @@ use crate::k8s::cluster::namespaces::NamespaceList;
 use crate::k8s::cluster::session::ClusterRegistry;
 use crate::k8s::resource::helm::{HelmReleasesTable, HelmScope};
 use crate::k8s::resource::load_phase::LoadPhase;
+use crate::ui::list_columns::{self, PanelColumns};
 use crate::ui::list_search::{self, ListSearch};
 use crate::ui::panel_title::{self, PanelScope, ScopeEvent};
 use gpui_kit::component::dock::{
@@ -51,6 +52,8 @@ pub struct HelmReleasesPanel {
     pub(super) initial_sort: Option<(HelmColumn, ColumnSort)>,
     pub(super) indicators: crate::ui::list_state::Indicators,
     pub(super) search: ListSearch,
+    /// Which columns the table shows (`list-table-columns`).
+    pub(super) columns: PanelColumns,
     /// Whether releases Helm uninstalled but kept the history of are listed
     /// (`helm list --uninstalled`); saved with the panel.
     pub(super) show_uninstalled: bool,
@@ -70,6 +73,7 @@ impl HelmReleasesPanel {
         })
         .detach();
         cx.observe(&namespaces, |_, _, cx| cx.notify()).detach();
+        list_columns::follow_choices(cx);
         cx.on_release(|this: &mut Self, cx| this.unsubscribe(cx))
             .detach();
         let mut this = Self {
@@ -84,6 +88,7 @@ impl HelmReleasesPanel {
             initial_sort: None,
             indicators: Default::default(),
             search: ListSearch::new(),
+            columns: super::column_choice::following(),
             show_uninstalled: false,
             actions: Default::default(),
         };
@@ -164,14 +169,24 @@ impl HelmReleasesPanel {
     }
 
     /// [`Self::scoped_rows`] through the search: a case-insensitive substring
-    /// of the name, namespace, chart or status.
+    /// of the name, namespace, chart or status, where that column is shown.
     pub(super) fn visible_rows(&self, cx: &App) -> Vec<HelmRow> {
         let query = list_search::Query::new(&self.search.query(cx));
+        let shown = list_columns::shown_ids(self, cx);
+        let searched = [
+            HelmColumn::Name,
+            HelmColumn::Namespace,
+            HelmColumn::Chart,
+            HelmColumn::Status,
+        ];
+        let searched: Vec<HelmColumn> = searched
+            .into_iter()
+            .filter(|column| shown.iter().any(|id| id == column.id()))
+            .collect();
+        let now = jiff::Timestamp::now();
         self.scoped_rows(cx)
             .into_iter()
-            .filter(|row| {
-                query.matches_any([&row.name, &row.namespace, &row.chart_text(), &row.status])
-            })
+            .filter(|row| query.matches_any(searched.iter().map(|column| column.text(row, now))))
             .collect()
     }
 
@@ -236,10 +251,7 @@ impl HelmReleasesPanel {
                 ColumnSort::Descending => Some((column.id().into(), true)),
                 ColumnSort::Default => None,
             });
-            let ids: Vec<SharedString> = HelmColumn::DEFAULT_ORDER
-                .iter()
-                .map(|column| SharedString::from(column.id()))
-                .collect();
+            let ids = list_columns::shown_ids(self, cx);
             let key = crate::ui::list_sort::HELM_RELEASES_KEY;
             let (column, descending) = crate::ui::list_sort::starting(
                 own,
@@ -260,6 +272,7 @@ impl HelmReleasesPanel {
             let table = cx.new(|cx| {
                 let mut delegate = HelmTableDelegate::new(sort);
                 delegate.remember_as(key);
+                list_columns::starting_columns(self, &mut delegate, cx);
                 TableState::new(delegate, window, cx)
                     .row_selectable(true)
                     .col_selectable(false)
@@ -283,6 +296,7 @@ impl HelmReleasesPanel {
                         this.initial_fit.settle();
                         table.update(cx, |table, _| table.delegate_mut().set_widths(widths))
                     }
+                    TableEvent::MoveColumn(_, to) => list_columns::dragged(this, table, *to, cx),
                     _ => {}
                 }
                 cx.notify();
@@ -291,6 +305,7 @@ impl HelmReleasesPanel {
             self.table = Some(table);
         }
         let table = self.table.clone().expect("built above");
+        list_columns::sync(self, &table, cx);
         let focus = self.focus_handle.clone();
         let unavailable =
             crate::k8s::resource::helm::actions::ActionHost::actions_unavailable(self, cx);

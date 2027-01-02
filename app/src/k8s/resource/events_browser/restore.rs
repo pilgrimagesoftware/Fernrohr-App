@@ -2,10 +2,12 @@
 //! context, namespace selection, sort and search text (`saved-panel-layouts`
 //! 1.6). [`dump`] and [`from_state`] own the saved shape.
 
+use super::column_choice::following;
 use super::columns::EventColumn;
 use super::filters::EventFilters;
 use super::panel::EventsPanel;
 use crate::k8s::cluster::discovery::DiscoveredKind;
+use crate::ui::list_columns::{PanelColumns, offered_ids};
 use crate::ui::list_search::ListSearch;
 use crate::ui::list_sort::saved::SavedSort;
 use crate::ui::nav::NavTarget;
@@ -34,6 +36,7 @@ pub(crate) struct SavedEvents {
     /// The search box's text last saved with this panel, if any
     /// (`saved-panel-layouts` 1.6).
     pub(super) filter: Option<String>,
+    pub(super) columns: PanelColumns,
 }
 
 /// What `panel` saves.
@@ -42,16 +45,18 @@ pub(super) fn dump(panel: &EventsPanel, cx: &App) -> Value {
         .sort(cx)
         .map(|(column, sort)| SavedSort::new(column.id(), sort).to_value());
     let filter = panel.search.dump(cx);
-    crate::ui::panel_title::with_saved_scope(
-        &panel.scope,
-        json!({
-            "context_name": panel.scope.context_name,
-            "namespaces": panel.scope.namespaces,
-            "sort": sort,
-            "filters": panel.filters,
-            "filter": filter,
-        }),
-    )
+    let mut state = json!({
+        "context_name": panel.scope.context_name,
+        "namespaces": panel.scope.namespaces,
+        "sort": sort,
+        "filters": panel.filters,
+        "filter": filter,
+    });
+    // Widths are this table's alone, and not saved.
+    panel
+        .columns
+        .save_into(&mut state, &offered_ids(panel, cx), |_| None, cx);
+    crate::ui::panel_title::with_saved_scope(&panel.scope, state)
 }
 
 /// The browser a saved panel was, or `None` for state that doesn't name its
@@ -70,6 +75,7 @@ pub(crate) fn from_state(state: &Value) -> Option<SavedEvents> {
         sort,
         filters: serde_json::from_value(state["filters"].clone()).unwrap_or_default(),
         filter: state["filter"].as_str().map(str::to_string),
+        columns: following().restored_from(state),
     })
 }
 
@@ -86,6 +92,7 @@ pub(crate) fn restore(state: &Value, cx: &mut App) -> Result<Arc<dyn PanelView>,
     Ok(panel_handle(cx.new(|cx| {
         let mut panel = EventsPanel::new(scope, cx);
         panel.initial_sort = saved.sort;
+        panel.columns = saved.columns;
         panel.filters = saved.filters;
         panel.search = ListSearch::restored(saved.filter);
         panel

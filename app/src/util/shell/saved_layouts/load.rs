@@ -32,7 +32,9 @@
 //! is `DockArea::load`'s own registry fallback's job already (section 5.3),
 //! and `load_add` has never opened one of those (there is no key to open).
 
+use super::own_columns::{adopt_columns, mark_own_columns};
 use super::*;
+use crate::ui::nav::opened_panel_for;
 use crate::ui::unrestored::{self, UnrestoredPanel};
 use gpui_kit::component::dock::panel_handle;
 
@@ -143,6 +145,7 @@ impl MainWindow {
         // Section 5.1: swapped in before `restored_panel_keys` reads the tree
         // and before `area.load` builds it, so both the key pairing below and
         // the dock itself agree on which slots are placeholders.
+        mark_own_columns(&mut dock.center);
         dock.center = placeholder_missing_contexts(dock.center, &contexts);
         // Computed before `dock` moves into the closure below - the same
         // `restored_panel_keys` decoder `enter_workspace`'s own restored
@@ -240,7 +243,7 @@ impl MainWindow {
     /// isn't in `Workspace` mode.
     pub(crate) fn load_add(
         &mut self,
-        layout: SavedLayout,
+        mut layout: SavedLayout,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -254,6 +257,7 @@ impl MainWindow {
         };
         let dock_area = dock_area.clone();
         let contexts = contexts.clone();
+        mark_own_columns(&mut layout.dock.center);
         for (state, key) in restored_panel_leaves(&layout.dock.center) {
             // `None` (an unrecognised panel kind, or one `panel_key`
             // couldn't read a required field from) is skipped the same way
@@ -267,7 +271,7 @@ impl MainWindow {
                 // Exactly the saved instance (`open-panel-new-instance` D2): a
                 // saved first instance doesn't duplicate an open panel on its
                 // resource, and a saved second one opens beside it.
-                self.open_target_as(
+                let shown = self.open_target_as(
                     key.target,
                     None,
                     Some(key.context_name),
@@ -278,6 +282,12 @@ impl MainWindow {
                     window,
                     cx,
                 );
+                // A panel that was already open keeps its columns.
+                if let Some(shown) = shown.filter(|shown| shown.created)
+                    && let Some(panel) = opened_panel_for(dock_area.read(cx), shown.id, cx)
+                {
+                    adopt_columns(&panel, &state, cx);
+                }
                 continue;
             }
             // Section 5.1: refused here exactly as `open_target_in` already

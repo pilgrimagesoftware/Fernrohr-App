@@ -77,6 +77,9 @@ pub(super) fn share_an_element<'a>(identifiers: impl IntoIterator<Item = &'a str
 pub(super) const STANDALONE: &[&str] = &[
     "AddContextWindow",
     "ClusterPicker",
+    // The column chooser's dialog, and the list inside it.
+    "ColumnChooser",
+    "ColumnChooserList",
     "ConnectionsWindow",
     // gpui-component's dialog's own context.
     "Dialog",

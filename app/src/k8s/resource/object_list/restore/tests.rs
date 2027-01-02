@@ -9,6 +9,7 @@ use crate::ui::panel_title::PanelScope;
 use gpui_kit::component::Root;
 use gpui_kit::component::dock::BasePanel as _;
 use gpui_kit::component::dock::PanelInfo;
+use gpui_kit::component::table::TableEvent;
 use gpui_kit::{AppContext as _, TestAppContext, VisualTestContext, px};
 use kube::core::GroupVersionKind;
 use serde_json::json;
@@ -54,15 +55,20 @@ async fn a_list_panel_round_trips_kind_namespaces_and_columns(cx: &mut TestAppCo
     let mut vcx = VisualTestContext::from_window(window.into(), cx);
     vcx.run_until_parked();
 
-    // The user moves Age to the front and widens Name.
+    // The user drags Age to the front and widens Name.
     vcx.update(|_, cx| {
         let table = panel.read(cx).table.clone().expect("the table is drawn");
-        table.update(cx, |table, _| {
-            let delegate = table.delegate_mut();
-            delegate.reorder_columns(2, 0);
-            delegate.set_widths(&[px(80.), px(330.), px(150.)]);
+        table.update(cx, |table, cx| {
+            table.delegate_mut().reorder_columns(2, 0);
+            cx.emit(TableEvent::MoveColumn(2, 0));
+            cx.emit(TableEvent::ColumnWidthsChanged(vec![
+                px(80.),
+                px(330.),
+                px(150.),
+            ]));
         });
     });
+    vcx.run_until_parked();
 
     let state = vcx.update(|_, cx| panel.read(cx).dump(cx));
     assert_eq!(state.panel_name, "ObjectList");
@@ -73,13 +79,15 @@ async fn a_list_panel_round_trips_kind_namespaces_and_columns(cx: &mut TestAppCo
     assert_eq!(saved.kind, leases());
     assert_eq!(saved.context_name, "kind-dev");
     assert_eq!(saved.namespaces, ["staging"]);
-    let ids: Vec<&str> = saved
-        .columns
-        .iter()
-        .map(|column| column.id.as_str())
-        .collect();
-    assert_eq!(ids, ["age", "name", "namespace"]);
-    assert_eq!(saved.columns[1].width, 330.);
+    assert_eq!(
+        data["columns"],
+        json!([
+            { "id": "age", "width": 80.0, "hidden": false },
+            { "id": "name", "width": 330.0, "hidden": false },
+            { "id": "namespace", "width": 150.0, "hidden": false },
+        ])
+    );
+    assert_eq!(saved.columns.width_of("name"), Some(330.));
 }
 
 /// A layout saved before list panels existed - a `Resource` placeholder, which saved
@@ -93,9 +101,10 @@ fn a_pre_list_placeholders_state_still_restores() {
     });
     let saved = from_state(&state).expect("the kind fields are all there");
     assert_eq!(saved.kind.gvk.kind, "Deployment");
+    assert!(!saved.columns.has_saved_widths());
     assert!(
-        saved.columns.is_empty(),
-        "no saved layout, so the defaults apply"
+        !saved.columns.is_own(),
+        "no saved columns, so the kind's apply"
     );
     assert!(from_state(&json!({ "context_name": "kind-dev" })).is_none());
 }
@@ -274,7 +283,7 @@ async fn a_restored_layout_is_the_tables_starting_layout(cx: &mut TestAppContext
         let scope = PanelScope::new(NavTarget::Kind(leases()), "kind-dev".into());
         let panel = cx.new(|cx| {
             let mut panel = ObjectListPanel::with_table(leases(), scope, objects, client, cx);
-            panel.initial_layout = saved.columns;
+            panel.columns = saved.columns;
             panel
         });
         built = Some(panel.clone());
@@ -284,12 +293,19 @@ async fn a_restored_layout_is_the_tables_starting_layout(cx: &mut TestAppContext
     let mut vcx = VisualTestContext::from_window(window.into(), cx);
     vcx.run_until_parked();
     let table = vcx.update(|_, cx| panel.read(cx).table.clone().expect("the table is drawn"));
-    let layout = vcx.update(|_, cx| table.read(cx).delegate().layout());
-    let ids: Vec<&str> = layout.iter().map(|column| column.id.as_str()).collect();
+    let layout: Vec<(String, gpui_kit::Pixels)> = vcx.update(|_, cx| {
+        let columns = table.read(cx).delegate().columns().iter();
+        columns
+            .map(|column| (column.id.to_string(), column.width))
+            .collect()
+    });
     assert_eq!(
-        ids,
-        ["namespace", "name", "age"],
-        "saved order first, then the rest"
+        layout,
+        [
+            ("namespace".to_string(), px(120.)),
+            // Not in the saved order, so after the column it follows by default.
+            ("age".to_string(), px(70.)),
+            ("name".to_string(), px(300.)),
+        ]
     );
-    assert_eq!(layout[0].width, 120.);
 }

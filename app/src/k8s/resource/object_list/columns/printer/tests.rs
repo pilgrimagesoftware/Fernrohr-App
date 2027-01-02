@@ -188,3 +188,92 @@ fn a_list_shows_its_printer_columns() {
     let ids: Vec<&str> = columns.iter().map(|column| column.id.as_ref()).collect();
     assert_eq!(ids, ["name", "namespace", "crd:size", "age"]);
 }
+
+fn ids(printer: &PrinterColumns) -> Vec<&str> {
+    printer.columns().iter().map(|c| c.id.as_str()).collect()
+}
+
+/// Columns whose names repeat, or differ only in case, get an id each. The
+/// first keeps the one saved before they did, and so does every column whose
+/// name is its own - even one that looks numbered.
+#[test]
+fn every_column_has_its_own_id() {
+    let named = |names: &[&str]| {
+        let columns: Vec<_> = names
+            .iter()
+            .map(|name| json!({ "name": name, "type": "string", "jsonPath": ".spec.x" }))
+            .collect();
+        PrinterColumns::from_crd(&crd(json!(columns)), "v1").expect("columns")
+    };
+    assert_eq!(
+        ids(&named(&["Ready", "READY", "Size", "Ready"])),
+        ["crd:ready", "crd:ready#2", "crd:size", "crd:ready#3"]
+    );
+    assert_eq!(
+        ids(&named(&["Ready", "ready", "Ready#2"])),
+        ["crd:ready", "crd:ready#3", "crd:ready#2"]
+    );
+}
+
+/// Same-named columns are all listed and shown, each reads its own value, and
+/// each hides and moves without the other. An id saved when they shared one
+/// finds the first.
+#[test]
+fn same_named_columns_are_chosen_apart() {
+    use crate::config::workspace::ColumnChoice;
+    use crate::k8s::cluster::discovery::DiscoveredKind;
+    use crate::k8s::resource::object_list::table::ListColumn;
+    use crate::ui::list_columns::arrange::{Direction, arranged, shown, step, toggle};
+    use gpui_kit::SharedString;
+    use kube::api::GroupVersionKind;
+
+    let kind = DiscoveredKind {
+        gvk: GroupVersionKind::gvk("example.com", "v1", "Widget"),
+        plural: "widgets".into(),
+        namespaced: false,
+        verbs: Default::default(),
+    };
+    let printer = PrinterColumns::from_crd(
+        &crd(json!([
+            { "name": "Ready", "type": "integer", "jsonPath": ".status.ready" },
+            { "name": "READY", "type": "integer", "jsonPath": ".status.total" },
+        ])),
+        "v1",
+    )
+    .expect("columns");
+    assert_eq!(
+        printer.cells_for(&widget(json!({ "status": { "ready": 1, "total": 3 } }))),
+        [Cell::Number(1), Cell::Number(3)]
+    );
+
+    let offered: Vec<SharedString> =
+        ListColumn::for_kind(&kind, Default::default(), Some(&printer), false)
+            .into_iter()
+            .map(|column| column.id)
+            .collect();
+    let (first, second) = ("crd:ready", "crd:ready#2");
+    let mut choice = ColumnChoice::default();
+    assert_eq!(arranged(&offered, &choice), ["name", first, second, "age"]);
+    assert_eq!(shown(&offered, &choice, "name"), offered);
+
+    toggle(&mut choice, second, "name");
+    assert_eq!(shown(&offered, &choice, "name"), ["name", first, "age"]);
+    toggle(&mut choice, second, "name");
+    toggle(&mut choice, first, "name");
+    assert_eq!(shown(&offered, &choice, "name"), ["name", second, "age"]);
+    toggle(&mut choice, first, "name");
+    assert!(step(&mut choice, &offered, second, Direction::Up));
+    assert_eq!(
+        shown(&offered, &choice, "name"),
+        ["name", second, first, "age"]
+    );
+
+    let saved = ColumnChoice {
+        order: vec!["crd:ready".into(), "name".into(), "age".into()],
+        ..Default::default()
+    };
+    assert_eq!(
+        shown(&offered, &saved, "name"),
+        [first, second, "name", "age"]
+    );
+}

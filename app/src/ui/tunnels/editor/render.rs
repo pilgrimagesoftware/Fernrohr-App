@@ -183,21 +183,26 @@ impl Render for TunnelEditor {
         self.reveal_focused(window, cx);
 
         div()
-            .id("tunnel-editor-body")
+            .id(BODY_ID)
+            .debug_selector(|| BODY_ID.into())
             .size_full()
             .flex()
             .flex_col()
             .gap(crate::ui::space::spacing(cx).section_gap)
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .vertical_scrollbar(&self.scroll)
             .track_focus(&self.focus_handle)
-            .children(
-                sections
-                    .into_iter()
-                    .zip(&self.sections)
-                    .map(|(section, focus)| div().track_focus(focus).child(section)),
-            )
+            .children(sections.into_iter().zip(&self.sections).enumerate().map(
+                |(ix, (section, focus))| {
+                    div()
+                        .debug_selector(move || section_selector(ix))
+                        .track_focus(focus)
+                        .child(section)
+                },
+            ))
+            // After the sections: it is a child too, and the scroll handle finds a
+            // section by its place among them.
+            .vertical_scrollbar(&self.scroll)
     }
 }
 
@@ -216,6 +221,14 @@ impl TunnelEditor {
         }
         self.revealed = focused;
     }
+}
+
+/// The body's element id and debug selector.
+pub(in crate::ui::tunnels) const BODY_ID: &str = "tunnel-editor-body";
+
+/// The debug selector of the body's section `ix`.
+pub(in crate::ui::tunnels) fn section_selector(ix: usize) -> String {
+    format!("tunnel-editor-section {ix}")
 }
 
 /// The tunnel delete prompt's question, naming the contexts that fall back.

@@ -254,6 +254,7 @@ fn the_view_menu_is_grouped() {
             "Move to New Window",
             "---",
             "Fit Columns to Contents",
+            "Choose Columns…",
         ]
     );
 }

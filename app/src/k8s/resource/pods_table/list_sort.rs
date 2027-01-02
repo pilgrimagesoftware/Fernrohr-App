@@ -1,8 +1,10 @@
 //! A Pods table's part in `ui::list_sort`: its columns by id, its default sort
 //! (Name, ascending, the first of [`PodColumn::DEFAULT_ORDER`]), and the key
-//! its user's sorts are remembered under.
+//! its user's sorts are remembered under. And in `ui::list_columns`: showing
+//! the chosen ones.
 
 use super::{PodColumn, PodTableDelegate, reselect};
+use crate::ui::list_columns::{ColumnTable, PanelColumns};
 use crate::ui::list_sort::{Sort, SortableTable};
 use gpui_kit::component::table::TableState;
 use gpui_kit::{Context, SharedString};
@@ -10,14 +12,6 @@ use gpui_kit::{Context, SharedString};
 /// What a third header click or Cycle Sort returns a Pods table to.
 pub(in crate::k8s::resource) fn default_sort() -> Sort {
     (SharedString::from(PodColumn::DEFAULT_ORDER[0].id()), false)
-}
-
-/// Every Pods column's id: the columns a saved or remembered sort may name.
-pub(in crate::k8s::resource) fn column_ids() -> Vec<SharedString> {
-    PodColumn::DEFAULT_ORDER
-        .iter()
-        .map(|column| SharedString::from(column.id()))
-        .collect()
 }
 
 impl PodTableDelegate {
@@ -54,5 +48,16 @@ impl SortableTable for PodTableDelegate {
 
     fn after_sort(table: &mut TableState<Self>, cx: &mut Context<TableState<Self>>) {
         reselect(table, cx);
+    }
+}
+
+impl ColumnTable for PodTableDelegate {
+    fn show_columns(&mut self, columns: &[SharedString], _: &PanelColumns) {
+        self.columns = columns
+            .iter()
+            .filter_map(|id| PodColumn::from_id(id))
+            .collect();
+        let shown = &self.columns;
+        self.widths.retain(|(column, _)| shown.contains(column));
     }
 }

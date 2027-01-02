@@ -50,8 +50,9 @@ A failed release is drawn in the error color with an alert icon, and one in prog
 warning color with a progress icon, so a status reads without color too. If Fernrohr can't read a
 release's latest revision, its Chart column says so and the other releases still list.
 
-Search with <kbd>/</kbd>: it matches the name, namespace, chart and status. Sort by any column, as in
-other lists.
+Search with <kbd>/</kbd>: it matches the name, namespace, chart and status, except where you have hidden that
+column. Sort by any column, as in other lists. Press <kbd>V</kbd>, or click the columns button beside the search box, to
+[choose the columns]({{ '/latest/resources/' | relative_url }}#choose-the-columns).
 
 ### Uninstalled releases
 

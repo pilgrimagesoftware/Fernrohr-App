@@ -124,7 +124,8 @@ releases list and the events browser cut off long values the same way.
   kind's default order. An arrow on the header shows the current sort. Numeric
   columns sort as numbers.
 - **Filter.** Press <kbd>/</kbd> and type to narrow the rows to those with the
-  text in any visible column, ignoring case. When nothing matches, the column
+  text in any shown column, ignoring case. A column you have hidden isn't
+  searched. When nothing matches, the column
   headers stay and the list reads "No rows match the filter". While the box holds
   text, the ✕ at its right clears it.
   The panel's context name sits to the right of the filter box, on the same
@@ -145,7 +146,8 @@ releases list and the events browser cut off long values the same way.
   with a layout keeps the widths it was saved with. The Pods list, the Helm
   releases list and the events browser open fitted the same way.
 - **Resize and reorder.** Drag a column boundary to resize it, or drag a header
-  to move it.
+  to move it. Moving a column moves it in every list of that kind, as the next
+  section describes.
 - **Move the selection.** <kbd>↓</kbd> on a list with no selection picks the
   first row, and <kbd>↑</kbd> picks the last. Hovering never moves the
   selection.
@@ -155,6 +157,39 @@ Each tab is titled with the kind's plural name only, such as "Pods" or
 as `apps/v1`. When two API groups have a kind of the same name, such as the
 core Event and `events.k8s.io`'s Event, the grouped one's tab adds its group:
 "Events · events.k8s.io".
+
+### Choose the columns
+
+Press <kbd>V</kbd> in a list, or click the columns button beside its search box,
+to choose which columns it shows and in what order. **Choose Columns…** is also
+in the command palette and the View menu. It works in object lists, the Pods
+list, the Helm releases list and the events browser.
+
+The dialog lists every column the list has now, in order. Some, such as Ready,
+Message and Controlled By, join it once one of its objects needs them.
+
+| Action | Keyboard | Mouse |
+| --- | --- | --- |
+| Pick a column | <kbd>↑</kbd> <kbd>↓</kbd> | Click its row |
+| Show or hide it | <kbd>Space</kbd> | Click its checkbox |
+| Move it earlier or later | <kbd>⌥↑</kbd> <kbd>⌥↓</kbd> | **Move Up** and **Move Down**, or drag its header in the list |
+| Go back to the default columns | <kbd>R</kbd> | **Reset to Defaults** |
+| Close | <kbd>Esc</kbd> or <kbd>Enter</kbd> | **Done** |
+
+Each change shows in the list at once. The choice belongs to the kind: hide
+Node in one Pods list and it's hidden in the Pods lists of every context and
+window, and after a restart. Column widths stay with each list, and a column you
+show again opens at its default width.
+
+- The column marked **Always shown** can't be hidden, because the list's default
+  sort uses it.
+- Hiding the column you sorted by returns the list to its default sort.
+- A list from a [saved layout]({{ '/latest/windows-panels/' | relative_url }})
+  opens with the columns it was saved with, and changes to it stay in that list.
+  The dialog says so. **Reset** makes it follow the kind's choice again.
+
+The tables inside a detail panel, such as a Node's pods or a Helm release's
+history, keep their own columns.
 
 ### Open an object
 

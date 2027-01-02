@@ -380,6 +380,14 @@ pub(crate) const CREDENTIAL_PLUGIN_STDERR_LIMIT: usize = 1000;
 /// links long; the cap stops a cyclic `source()` from looping forever.
 pub(crate) const ERROR_SOURCE_DEPTH_LIMIT: usize = 32;
 
+/// The column chooser's width, in pixels: room for its four buttons, each with
+/// its key, on one line, on Linux too, where key names are longest.
+pub(crate) const COLUMN_CHOOSER_WIDTH: f32 = 680.;
+
+/// How tall the column chooser's list may grow, in pixels, before it scrolls.
+/// The longest built-in list fits; a custom resource may have more columns.
+pub(crate) const COLUMN_CHOOSER_LIST_HEIGHT: f32 = 360.;
+
 #[cfg(test)]
 mod tests {
     /// The checked-in desktop entry groups windows by the app id they open with.

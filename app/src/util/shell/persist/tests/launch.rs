@@ -22,6 +22,7 @@ async fn launch_activates_the_first_saved_window(cx: &mut TestAppContext) {
             namespace_defaults: Default::default(),
             namespace_default_sets: Default::default(),
             sort_defaults: Default::default(),
+            column_choices: Default::default(),
             resource_groups: Default::default(),
             windows: vec![layout(900.), layout(1000.)],
         },

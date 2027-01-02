@@ -5,7 +5,6 @@
 
 use super::{Harness, deployments, focus_table, harness_full, object, press, row_names};
 use crate::config::workspace::SortState;
-use crate::k8s::resource::object_list::table::SavedColumn;
 use crate::util::shell::SortDefaults;
 use gpui_kit::component::table::TableDelegate as _;
 use gpui_kit::test::TestWindowExt as _;
@@ -167,10 +166,8 @@ async fn the_keyboard_cycles_a_column_and_the_kind_remembers_each_choice(cx: &mu
 async fn the_default_is_name_however_the_columns_are_ordered(cx: &mut TestAppContext) {
     // Age dragged ahead of Name.
     let mut h = panel(cx, |panel| {
-        panel.initial_layout = vec![SavedColumn {
-            id: "age".into(),
-            width: 80.,
-        }];
+        let saved = serde_json::json!({ "columns": [{ "id": "age", "width": 80. }] });
+        panel.columns = panel.columns.clone().restored_from(&saved);
     });
     assert_eq!(sort_of(&mut h), sorted("name", false));
     focus_table(&mut h);

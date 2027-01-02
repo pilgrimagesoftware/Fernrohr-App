@@ -11,7 +11,7 @@
 use super::{CANCEL_ID, SAVE_ID};
 use crate::config::tunnels::{TunnelConfig, TunnelKind};
 use crate::tunnel::store::TunnelStore;
-use crate::ui::tunnels::editor::TIMEOUT_FIELD_SELECTOR;
+use crate::ui::tunnels::editor::{BODY_ID, TIMEOUT_FIELD_SELECTOR, section_selector};
 use crate::ui::tunnels::list::TunnelsWindow;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
@@ -155,6 +155,18 @@ impl Harness {
         (at, viewport)
     }
 
+    /// The form's section holding focus, if one does, and where it and the
+    /// form's body are drawn.
+    fn focused_section(&mut self) -> Option<(usize, Bounds<Pixels>, Bounds<Pixels>)> {
+        let view = self.view.clone();
+        let ix = self.vcx.update(|window, cx| {
+            let editor = view.read(cx).editor.clone()?;
+            editor.read(cx).focused_section(window, cx)
+        })?;
+        let section = self.drawn(section_selector(ix).leak()).0;
+        Some((ix, section, self.drawn(BODY_ID).0))
+    }
+
     fn edit(&mut self) {
         self.click(&format!("tunnels-edit-{TUNNEL_ID}"));
         assert!(self.dialog_open(), "Edit opens the editor as a dialog");
@@ -210,6 +222,40 @@ async fn in_a_short_window_tab_reaches_the_command_forms_timeout(cx: &mut TestAp
         window.find(SAVE_ID).bounds()
     });
     assert!(save.bottom() <= viewport.bottom(), "Save stays in view");
+}
+
+/// In a window too short for any of the three forms, each section Tab reaches,
+/// forward and back, is scrolled wholly into the form's view.
+#[gpui_kit::test]
+async fn in_a_short_window_each_focused_section_is_in_view(cx: &mut TestAppContext) {
+    for (back, kind) in [TunnelKind::Ssh, TunnelKind::Manual, TunnelKind::Command]
+        .into_iter()
+        .enumerate()
+    {
+        let mut h = harness(cx, 420.);
+        h.edit();
+        for _ in 0..back {
+            h.keys("shift-tab");
+        }
+        if back > 0 {
+            h.press_space();
+        }
+        assert_eq!(h.editor_kind(), Some(kind));
+        for key in ["tab", "shift-tab"] {
+            for _ in 0..12 {
+                h.keys(key);
+                let Some((ix, section, body)) = h.focused_section() else {
+                    continue;
+                };
+                assert!(
+                    section.top() >= body.top() && section.bottom() <= body.bottom(),
+                    "{kind:?} {key}, section {ix}: {section:?} in {body:?}"
+                );
+            }
+        }
+        h.vcx.update(|window, cx| window.close_all_dialogs(cx));
+        h.vcx.run_until_parked();
+    }
 }
 
 /// Escape closes the dialog with the tunnel as it was, focus back on its row.

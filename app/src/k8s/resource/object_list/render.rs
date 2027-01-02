@@ -147,6 +147,7 @@ impl ObjectListPanel {
             .hint(Self::hint(&ShowSelectedYaml, "YAML", window))
             .hint(crate::ui::bulk::commands::check_hint(window))
             .hint(crate::ui::bulk::commands::check_all_hint(window))
+            .hint(crate::ui::list_columns::choose_hint(window))
             .hints(self.kind_hints(window, cx));
         // A Service with a forward running can stop it (`port-forward-indicators` 4.1).
         if !self.selected_forwards(cx).is_empty() {
@@ -195,7 +196,10 @@ impl ObjectListPanel {
                     .on_action(cx.listener(Self::on_action_clear_filter))
                     .child(crate::ui::text_field::text_field(&filter, cx))
                     .into_any_element(),
-                refreshing.then(|| list_state::refreshing(cx)),
+                refreshing
+                    .then(|| list_state::refreshing(cx))
+                    .into_iter()
+                    .chain([crate::ui::list_columns::choose_button(window, cx)]),
                 Some(&self.scope),
                 cx,
             ))
@@ -239,8 +243,11 @@ pub(crate) const TABLE_KEY_CONTEXT_GROUP: &[&str] = &[
 
 /// The panel element's own identifiers, for `keymap::conflicts` (#331); the
 /// bulk and kind-action contexts it adds join them there.
-pub(crate) const PANEL_KEY_CONTEXT_GROUP: &[&str] =
-    &[PANEL_KEY_CONTEXT, crate::ui::list_sort::KEY_CONTEXT];
+pub(crate) const PANEL_KEY_CONTEXT_GROUP: &[&str] = &[
+    PANEL_KEY_CONTEXT,
+    crate::ui::list_sort::KEY_CONTEXT,
+    crate::ui::list_columns::commands::PANEL_KEY_CONTEXT,
+];
 
 impl ObjectListPanel {
     /// The contexts around the table that offer a command only when it
@@ -374,10 +381,12 @@ impl Render for ObjectListPanel {
         let mut key_context = KeyContext::default();
         key_context.add(PANEL_KEY_CONTEXT);
         key_context.add(crate::ui::list_sort::KEY_CONTEXT);
+        key_context.add(crate::ui::list_columns::commands::PANEL_KEY_CONTEXT);
         crate::ui::bulk::add_key_contexts(self, &mut key_context, cx);
         crate::ui::kind_actions::add_key_contexts(self, &mut key_context, true, cx);
         let panel =
             crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.table.clone(), cx);
+        let panel = crate::ui::list_columns::on_choose_columns(panel, cx);
         let panel = crate::ui::kind_actions::on_kind_actions(panel, cx);
         let panel = Self::on_exec_library_actions(panel, cx);
         let panel = crate::ui::bulk::on_bulk_actions(panel, cx)

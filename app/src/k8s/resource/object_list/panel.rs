@@ -4,12 +4,13 @@
 
 use super::commands::{FocusFilter, OpenListedObject, OpenSelected};
 use super::store::ObjectsTable;
-use super::table::{ColumnLayout, ListRow, ObjectTableDelegate, apply_layout, reselect};
+use super::table::{ListRow, ObjectTableDelegate, reselect};
 use crate::k8s::cluster::connection::{ClusterConnection, ConnectionState};
 use crate::k8s::cluster::discovery::DiscoveredKind;
 use crate::k8s::cluster::namespaces::NamespaceList;
 use crate::k8s::cluster::session::ClusterRegistry;
 use crate::k8s::resource::pod_detail::DetailView;
+use crate::ui::list_columns::{self, PanelColumns};
 use crate::ui::list_search::ListSearch;
 use crate::ui::nav::{ObjectTarget, OpenMode};
 use crate::ui::panel_title::{self, PanelScope, ScopeEvent};
@@ -20,6 +21,8 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::table::{TableEvent, TableState};
 use gpui_kit::*;
 
+mod columns;
+pub(super) use columns::following;
 mod fallback;
 mod keys;
 mod namespaces;
@@ -54,8 +57,8 @@ pub struct ObjectListPanel {
     /// The filter box: its lazily built `InputState`, and the text to start it
     /// with once restored (`saved-panel-layouts` 1.6, `list-search` #189).
     pub(super) filter: ListSearch,
-    /// The column layout to start the table with, once it's built.
-    pub(super) initial_layout: ColumnLayout,
+    /// Which columns the table shows (`list-table-columns`).
+    pub(super) columns: PanelColumns,
     /// The sort to start the table with, once it's built - a saved layout's
     /// column id and direction (`saved-panel-layouts` 1.6), or `None` for
     /// none of its own: the kind's remembered sort, else Name ascending
@@ -92,6 +95,7 @@ impl ObjectListPanel {
         })
         .detach();
         cx.observe(&namespaces, |_, _, cx| cx.notify()).detach();
+        list_columns::follow_choices(cx);
         // A Services list's Forwards column follows every forward starting or
         // stopping (`port-forward-indicators` 2.1).
         let forwards = crate::k8s::cluster::port_forwards::PortForwards::entity(cx);
@@ -104,6 +108,7 @@ impl ObjectListPanel {
         })
         .detach();
         let mut this = Self {
+            columns: columns::following(&kind),
             kind,
             scope,
             namespace_picker: Default::default(),
@@ -116,7 +121,6 @@ impl ObjectListPanel {
             table: None,
             initial_fit: Default::default(),
             filter: ListSearch::new(),
-            initial_layout: Vec::new(),
             initial_sort: None,
             indicators: Default::default(),
             refusal: None,
@@ -144,7 +148,9 @@ impl ObjectListPanel {
             cx.notify();
         })
         .detach();
+        list_columns::follow_choices(cx);
         Self {
+            columns: columns::following(&kind),
             kind,
             scope,
             namespace_picker: Default::default(),
@@ -157,7 +163,6 @@ impl ObjectListPanel {
             table: None,
             initial_fit: Default::default(),
             filter: ListSearch::new(),
-            initial_layout: Vec::new(),
             initial_sort: None,
             indicators: Default::default(),
             refusal: None,
@@ -222,9 +227,8 @@ impl ObjectListPanel {
                     .map_or_else(|| SharedString::from("name"), |column| column.id.clone()),
                 false,
             );
-            let columns = apply_layout(defaults, &self.initial_layout);
             let key = crate::ui::list_sort::kind_key(&self.kind);
-            let ids: Vec<SharedString> = columns.iter().map(|column| column.id.clone()).collect();
+            let ids = list_columns::shown_ids(self, cx);
             let start = crate::ui::list_sort::starting(
                 self.initial_sort
                     .clone()
@@ -237,7 +241,7 @@ impl ObjectListPanel {
             let owner_panel = this.clone();
             let kind_menu = self.kind_menu(cx);
             let table = cx.new(|cx| {
-                let mut delegate = ObjectTableDelegate::new(columns);
+                let mut delegate = ObjectTableDelegate::opening(defaults, &ids, &self.columns);
                 delegate.set_sorting(default_sort, key);
                 delegate.set_sort(&start.0, start.1);
                 delegate.set_on_open(move |row_ix, window, cx| {
@@ -286,29 +290,26 @@ impl ObjectListPanel {
                         this.initial_fit.settle();
                         table.update(cx, |table, _| table.delegate_mut().set_widths(widths));
                     }
+                    TableEvent::MoveColumn(_, to) => list_columns::dragged(this, table, *to, cx),
                     _ => {}
                 },
             )
             .detach();
             // A layout restored with the panel keeps its saved widths (#234).
-            if !self.initial_layout.is_empty() {
+            if self.columns.has_saved_widths() {
                 self.initial_fit.settle();
             }
             self.table = Some(table);
         }
         let table = self.table.clone().expect("built above");
-        let defaults = self.default_columns(cx);
+        let offered = self.default_columns(cx);
+        table.update(cx, |table, _| table.delegate_mut().set_offered(offered));
+        list_columns::sync(self, &table, cx);
         // #275: the store's live changes since the last draw flash their rows.
         let seen = table.read(cx).delegate().flashes().seen();
         let changes = self.listed_changes(seen, cx);
         let at = cx.background_executor().now();
         table.update(cx, |table, cx| {
-            if table
-                .delegate_mut()
-                .set_column_set(defaults, &self.initial_layout)
-            {
-                table.refresh(cx);
-            }
             table.delegate_mut().set_rows_flashing(changes, rows, at);
             reselect(table, cx);
             cx.notify();

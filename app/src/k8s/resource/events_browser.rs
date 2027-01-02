@@ -5,10 +5,11 @@
 //! This module declares and re-exports. [`row`] turns one event into the row the
 //! table shows, [`store`] keeps a context's rows current, and [`watch`] feeds it
 //! from the shared typed Event watch (design D1). [`panel`] is the dock panel,
-//! [`render`] draws it, [`table`] and [`columns`] are its table, and
-//! [`restore`] saves and rebuilds it with the window's layout.
+//! [`render`] draws it, [`table`] and [`columns`] are its table,
+//! [`column_choice`] which of its columns show, and [`restore`] saves and rebuilds it with the window's layout.
 
 mod actions;
+mod column_choice;
 mod columns;
 mod commands;
 mod filters;

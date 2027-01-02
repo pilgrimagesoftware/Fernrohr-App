@@ -17,6 +17,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 pub(crate) const KEY_CONTEXT_GROUP: &[&str] = &[
     PANEL_KEY_CONTEXT,
     crate::ui::list_sort::KEY_CONTEXT,
+    crate::ui::list_columns::commands::PANEL_KEY_CONTEXT,
     QUICK_LOOK_KEY_CONTEXT,
     crate::ui::exec_library::commands::RESOURCE_CONTEXT,
 ];
@@ -129,6 +130,7 @@ impl Render for PodsPanel {
                 // (`list-search` #189).
                 let filter_input = self.filter.input(filter::FILTER_PLACEHOLDER, window, cx);
                 let query = list_search::Query::new(&self.filter.query(cx));
+                let columns = self.shown_columns(cx);
                 let now = Timestamp::now();
                 let namespaces = &self.scope.namespaces;
                 let forwards = crate::k8s::cluster::port_forwards::PortForwards::entity(cx);
@@ -176,10 +178,10 @@ impl Render for PodsPanel {
                                 forwards,
                             }
                         })
-                        // Every visible column, not name alone - the table's own
-                        // idea of "visible" (`pods_table::visible_texts`) for the
-                        // shared matcher.
-                        .filter(|item| query.matches_any(pods_table::visible_texts(&item.row)))
+                        // Every shown column, not name alone.
+                        .filter(|item| {
+                            query.matches_any(pods_table::visible_texts(&item.row, &columns))
+                        })
                         .collect();
                     // `list-loading-indicator`: the table only once the first
                     // list is in, else what is loading or why it is empty. A
@@ -223,6 +225,10 @@ impl Render for PodsPanel {
                         table.read(cx).delegate().index_of(target).is_none()
                     });
                     let owned = self.listed_owned(cx);
+                    let columns_button = self
+                        .node
+                        .is_none()
+                        .then(|| crate::ui::list_columns::choose_button(window, cx));
                     let shortcuts = self.render_hints(shellable, owned, window, cx);
                     // The same gap between every row, the search row and the
                     // table included, as the other list panels (#252).
@@ -239,7 +245,10 @@ impl Render for PodsPanel {
                                 .on_action(cx.listener(Self::on_action_clear_filter))
                                 .child(crate::ui::text_field::text_field(&filter_input, cx))
                                 .into_any_element(),
-                            refreshing.then(|| list_state::refreshing(cx)),
+                            refreshing
+                                .then(|| list_state::refreshing(cx))
+                                .into_iter()
+                                .chain(columns_button),
                             self.node.is_none().then_some(&self.scope),
                             cx,
                         ))
@@ -315,12 +324,21 @@ impl Render for PodsPanel {
         let mut key_context = KeyContext::default();
         key_context.add(PANEL_KEY_CONTEXT);
         key_context.add(crate::ui::list_sort::KEY_CONTEXT);
+        // A node's table has the default columns, and no chooser.
+        if self.node.is_none() {
+            key_context.add(crate::ui::list_columns::commands::PANEL_KEY_CONTEXT);
+        }
         crate::ui::bulk::add_key_contexts(self, &mut key_context, cx);
         if self.quick_look.is_some() {
             key_context.add(QUICK_LOOK_KEY_CONTEXT);
         }
         let panel =
             crate::ui::list_sort::on_sort_actions(div(), |this: &Self| this.pod_table.clone(), cx);
+        let panel = if self.node.is_none() {
+            crate::ui::list_columns::on_choose_columns(panel, cx)
+        } else {
+            panel
+        };
         let panel = Self::on_exec_library_actions(panel, &mut key_context, cx);
         let panel = crate::ui::bulk::on_bulk_actions(panel, cx)
             .size_full()

@@ -26,6 +26,7 @@ pub mod key_hint_row;
 pub(crate) mod keyboard_pick;
 pub(crate) mod kind_actions;
 pub mod link;
+pub(crate) mod list_columns;
 pub mod list_keys;
 pub mod list_search;
 pub mod list_sort;
