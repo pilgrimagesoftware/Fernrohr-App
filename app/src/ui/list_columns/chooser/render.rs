@@ -104,21 +104,18 @@ impl<H: ColumnHost> ColumnChooser<H> {
             &MoveColumnDown,
             Direction::Down,
         );
+        let reset = Self::button(selectors::RESET, "Reset", &ResetColumns, window)
+            .on_click(cx.listener(|this, _, _, cx| this.reset(cx)));
+        let done = Self::button(selectors::DONE, "Done", &CloseColumnChooser, window)
+            .on_click(|_, window, cx| window.close_dialog(cx));
+        let group = || div().flex().gap_2();
         div()
             .flex()
             .flex_wrap()
+            .justify_between()
             .gap_2()
-            .child(up)
-            .child(down)
-            .child(div().flex_1())
-            .child(
-                Self::button(selectors::RESET, "Reset", &ResetColumns, window)
-                    .on_click(cx.listener(|this, _, _, cx| this.reset(cx))),
-            )
-            .child(
-                Self::button(selectors::DONE, "Done", &CloseColumnChooser, window)
-                    .on_click(|_, window, cx| window.close_dialog(cx)),
-            )
+            .child(group().child(up).child(down))
+            .child(group().child(reset).child(done))
     }
 }
 
@@ -157,13 +154,16 @@ impl<H: ColumnHost> Render for ColumnChooser<H> {
                     .on_action(cx.listener(Self::on_select_down))
                     .on_action(cx.listener(Self::on_select_up))
                     .on_action(cx.listener(Self::on_toggle))
+                    .on_key_down(cx.listener(Self::on_key_down))
                     .flex()
                     .flex_col()
                     .max_h(px(COLUMN_CHOOSER_LIST_HEIGHT))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .vertical_scrollbar(&self.scroll)
-                    .children(list),
+                    .children(list)
+                    // After the rows: it is a child too, and the scroll handle
+                    // finds a row by its place among them.
+                    .vertical_scrollbar(&self.scroll),
             )
             .child(
                 div()

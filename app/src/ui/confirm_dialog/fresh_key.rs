@@ -19,7 +19,7 @@ use std::rc::{Rc, Weak};
 
 /// What is known of the key now being handled in a dialog's window.
 #[derive(Default)]
-pub(super) struct FreshKey {
+pub(crate) struct FreshKey {
     /// A key is being handled, and its event hasn't been heard.
     unheard: Cell<bool>,
     /// The answer that key asked for, until its event is heard.
@@ -29,7 +29,7 @@ pub(super) struct FreshKey {
 }
 
 impl FreshKey {
-    pub(super) fn new(window: &Window, cx: &mut App) -> Rc<Self> {
+    pub(crate) fn new(window: &Window, cx: &mut App) -> Rc<Self> {
         let fresh = Rc::new(Self::default());
         let handle = window.window_handle();
         let weak: Weak<Self> = Rc::downgrade(&fresh);
@@ -59,7 +59,7 @@ impl FreshKey {
 
     /// Whether `action` may answer now. If its key's event is still to be
     /// heard, keeps it for [`Self::heard`] and lets the key through.
-    pub(super) fn judge(&self, action: &dyn Action, cx: &mut App) -> bool {
+    pub(crate) fn judge(&self, action: &dyn Action, cx: &mut App) -> bool {
         if !self.unheard.get() {
             return true;
         }
@@ -72,7 +72,7 @@ impl FreshKey {
 
     /// The dialog's key listener heard `event`: a fresh press sends the answer
     /// it asked for again, now to be acted on; a repeat drops it.
-    pub(super) fn heard(&self, event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
+    pub(crate) fn heard(&self, event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
         if is_replay(event) {
             return;
         }

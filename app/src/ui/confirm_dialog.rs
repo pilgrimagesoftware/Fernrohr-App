@@ -45,6 +45,7 @@ mod keys;
 use arming::Arming;
 pub(crate) use arming::{Answers, open_armed};
 pub(crate) use enter::enter_runs_confirm;
+pub(crate) use fresh_key::FreshKey;
 pub(crate) use keys::alternate_key_text;
 
 actions!(confirm_dialog, [ConfirmIrreversible, ConfirmAlternate]);

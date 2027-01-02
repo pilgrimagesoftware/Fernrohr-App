@@ -8,12 +8,13 @@ use super::{
 };
 use crate::config::workspace::WorkspaceConfig;
 use crate::ui::confirm_dialog::deliver_first_frame;
+use crate::ui::held_keys::test_support::{key_down, key_up};
 use crate::ui::list_columns::{BUTTON_ID, BUTTON_LABEL, OWN_COLUMNS, selectors};
 use crate::ui::nav::OpenedPanel;
 use crate::util::shell::{ColumnChoices, LoadMode, save};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{ElementId, Modifiers, SharedString, TestAppContext};
+use gpui_kit::{Bounds, ElementId, Modifiers, Pixels, SharedString, TestAppContext};
 
 impl Shell {
     fn chooser_open(&mut self) -> bool {
@@ -48,6 +49,15 @@ impl Shell {
         let at = gpui_kit::point(row.right() - gpui_kit::px(20.), row.center().y);
         self.vcx.simulate_click(at, Modifiers::none());
         self.vcx.run_until_parked();
+    }
+
+    /// Where `column`'s row and the list around it are drawn.
+    fn row_in_list(&mut self, column: &str) -> (Bounds<Pixels>, Bounds<Pixels>) {
+        self.vcx.update(|window, cx| window.render_frame(cx));
+        let row = Box::leak(selectors::row(column).into_boxed_str());
+        let row = self.vcx.debug_bounds(row).expect("the row is drawn");
+        let list = self.vcx.debug_bounds(selectors::LIST);
+        (row, list.expect("the list is drawn"))
     }
 
     fn open_by_click(&mut self) {
@@ -289,6 +299,67 @@ async fn the_buttons_fit_below_the_list(cx: &mut TestAppContext) {
     assert!(row.bottom() <= list.bottom(), "{row:?} in {list:?}");
     assert!(list.bottom() < buttons[0].top());
     assert!(buttons[3].right() <= list.right() + gpui_kit::px(1.));
+}
+
+/// The cursor's row is scrolled into view each way, where the list is taller
+/// than the dialog gives it: here, at large text.
+#[gpui_kit::test]
+async fn the_list_scrolls_to_the_cursor(cx: &mut TestAppContext) {
+    start(cx);
+    cx.update(|cx| {
+        let size = crate::consts::DEFAULT_FONT_SIZE * 1.5;
+        gpui_kit::component::Theme::global_mut(cx).font_size = gpui_kit::px(size);
+    });
+    let mut shell = listing(cx, PODS, A);
+    shell
+        .vcx
+        .simulate_resize(gpui_kit::size(gpui_kit::px(1400.), gpui_kit::px(1000.)));
+    let columns = shell.columns(PODS, A);
+    shell.open_by_key();
+    let first = shell.row_in_list(&columns[0]).0;
+    for column in &columns[1..] {
+        shell.press("down");
+        let (row, list) = shell.row_in_list(column);
+        assert!(
+            row.top() >= list.top() && row.bottom() <= list.bottom(),
+            "{column}: {row:?} in {list:?}"
+        );
+    }
+    assert_ne!(shell.row_in_list(&columns[0]).0, first, "it had to scroll");
+    for column in columns.iter().rev().skip(1) {
+        shell.press("up");
+        let (row, list) = shell.row_in_list(column);
+        assert!(
+            row.top() >= list.top() && row.bottom() <= list.bottom(),
+            "back to {column}: {row:?} in {list:?}"
+        );
+    }
+}
+
+/// Holding Space flips the column once, however long it repeats; a new press
+/// flips it back. Held arrows go on moving.
+#[gpui_kit::test]
+async fn a_held_space_flips_a_column_once(cx: &mut TestAppContext) {
+    start(cx);
+    let mut shell = listing(cx, PODS, A);
+    let before = shell.columns(PODS, A);
+    shell.open_by_key();
+    key_down(&mut shell.vcx, "down", false);
+    key_down(&mut shell.vcx, "down", true);
+    key_up(&mut shell.vcx, "down");
+    let hidden = without(&before, &before[2]);
+
+    key_down(&mut shell.vcx, "space", false);
+    for repeat in 0..3 {
+        assert_eq!(shell.columns(PODS, A), hidden, "repeat {repeat}");
+        key_down(&mut shell.vcx, "space", true);
+    }
+    key_up(&mut shell.vcx, "space");
+    assert_eq!(shell.columns(PODS, A), hidden);
+
+    key_down(&mut shell.vcx, "space", false);
+    key_up(&mut shell.vcx, "space");
+    assert_eq!(shell.columns(PODS, A), before, "a new press shows it again");
 }
 
 /// The button's tooltip names it and its key.

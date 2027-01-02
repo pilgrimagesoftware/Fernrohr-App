@@ -11,12 +11,15 @@ use super::commands::{
 };
 use super::{ColumnHost, offered_ids};
 use crate::consts::COLUMN_CHOOSER_WIDTH;
+use crate::ui::confirm_dialog::FreshKey;
 use crate::ui::held_keys::OpenGuardedDialog as _;
 use gpui_kit::base::actions::{SelectDown, SelectUp};
 use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, FocusHandle, ScrollHandle, SharedString, Window, px,
+    App, AppContext as _, Context, Entity, FocusHandle, KeyDownEvent, ScrollHandle, SharedString,
+    Window, px,
 };
+use std::rc::Rc;
 
 /// Opens the chooser for `host`'s columns. Closing it, by any route, puts focus
 /// back on the list.
@@ -29,7 +32,7 @@ pub(super) fn open<H: ColumnHost>(host: Entity<H>, window: &mut Window, cx: &mut
     let list = host.read(cx).list_focus(cx);
     list.focus(window, cx);
     let title = format!("Choose {} Columns", host.read(cx).rows_label());
-    let chooser = cx.new(|cx| ColumnChooser::new(host, cx));
+    let chooser = cx.new(|cx| ColumnChooser::new(host, window, cx));
     let focus = chooser.read(cx).focus_handle.clone();
     window.open_guarded_dialog(cx, move |dialog, _, _| {
         let chooser = chooser.clone();
@@ -56,16 +59,19 @@ struct ColumnChooser<H> {
     cursor: Option<SharedString>,
     focus_handle: FocusHandle,
     scroll: ScrollHandle,
+    /// Keeps a held key from showing and hiding a column in turn.
+    fresh: Rc<FreshKey>,
 }
 
 impl<H: ColumnHost> ColumnChooser<H> {
-    fn new(host: Entity<H>, cx: &mut Context<Self>) -> Self {
+    fn new(host: Entity<H>, window: &Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&host, |_, _, cx| cx.notify()).detach();
         Self {
             host,
             cursor: None,
             focus_handle: cx.focus_handle().tab_stop(true),
             scroll: ScrollHandle::new(),
+            fresh: FreshKey::new(window, cx),
         }
     }
 
@@ -172,10 +178,18 @@ impl<H: ColumnHost> ColumnChooser<H> {
         self.step_cursor(Direction::Up, cx);
     }
 
-    fn on_toggle(&mut self, _: &ToggleColumn, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_toggle(&mut self, action: &ToggleColumn, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.fresh.judge(action, cx) {
+            return;
+        }
         if let Some(column) = self.cursor_column(cx) {
             self.toggle(column, cx);
         }
+    }
+
+    /// A key reached the list: a fresh press sends the toggle it asked for.
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.fresh.heard(event, window, cx);
     }
 
     fn on_move_up(&mut self, _: &MoveColumnUp, _: &mut Window, cx: &mut Context<Self>) {
