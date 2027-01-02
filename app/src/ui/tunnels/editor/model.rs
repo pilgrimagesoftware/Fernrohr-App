@@ -84,6 +84,18 @@ impl TunnelEditor {
         self.mode
     }
 
+    /// The section holding focus. Test-only.
+    #[cfg(test)]
+    pub(in crate::ui::tunnels) fn focused_section(
+        &self,
+        window: &Window,
+        cx: &App,
+    ) -> Option<usize> {
+        self.sections
+            .iter()
+            .position(|section| section.contains_focused(window, cx))
+    }
+
     /// The field holding focus, by label, if one does. Test-only.
     #[cfg(test)]
     pub(in crate::ui::tunnels) fn focused_field(
