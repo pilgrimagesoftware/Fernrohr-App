@@ -583,6 +583,7 @@ async fn a_request_while_in_front_posts_nothing(cx: &mut TestAppContext) {
     assert_eq!(posted(cx, &recorder).len(), posted_before, "nothing new");
 }
 
+mod early_click;
 mod held_enter;
 mod per_request;
 mod trace;
