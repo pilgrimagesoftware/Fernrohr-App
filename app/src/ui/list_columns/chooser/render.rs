@@ -17,8 +17,9 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Action, AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    Action, AnyElement, ClickEvent, Context, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    div, px,
 };
 
 impl<H: ColumnHost> ColumnChooser<H> {
@@ -79,6 +80,14 @@ impl<H: ColumnHost> ColumnChooser<H> {
             .into_any_element()
     }
 
+    /// After a mouse click on a button, focuses the list, so its keys work. A
+    /// button pressed by key keeps focus, to be pressed again.
+    fn refocus_after(&self, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !event.is_keyboard() {
+            self.focus_handle.focus(window, cx);
+        }
+    }
+
     fn button(id: &'static str, label: &'static str, key: &dyn Action, window: &Window) -> Button {
         Button::new(id)
             .label(label)
@@ -95,7 +104,10 @@ impl<H: ColumnHost> ColumnChooser<H> {
         let step = |id, label, key: &dyn Action, direction| {
             Self::button(id, label, key, window)
                 .disabled(!can_move(cursor, rows, direction))
-                .on_click(cx.listener(move |this, _, _, cx| this.move_column(direction, cx)))
+                .on_click(cx.listener(move |this, event, window, cx| {
+                    this.move_column(direction, cx);
+                    this.refocus_after(event, window, cx);
+                }))
         };
         let up = step(selectors::MOVE_UP, "Move Up", &MoveColumnUp, Direction::Up);
         let down = step(
@@ -104,8 +116,18 @@ impl<H: ColumnHost> ColumnChooser<H> {
             &MoveColumnDown,
             Direction::Down,
         );
-        let reset = Self::button(selectors::RESET, "Reset", &ResetColumns, window)
-            .on_click(cx.listener(|this, _, _, cx| this.reset(cx)));
+        // A list with its own columns goes back to its kind's, not to defaults.
+        let reset = if self.host.read(cx).columns().is_own() {
+            "Reset"
+        } else {
+            "Reset to Defaults"
+        };
+        let reset = Self::button(selectors::RESET, reset, &ResetColumns, window).on_click(
+            cx.listener(|this, event, window, cx| {
+                this.reset(cx);
+                this.refocus_after(event, window, cx);
+            }),
+        );
         let done = Self::button(selectors::DONE, "Done", &CloseColumnChooser, window)
             .on_click(|_, window, cx| window.close_dialog(cx));
         let group = || div().flex().gap_2();
@@ -137,6 +159,7 @@ impl<H: ColumnHost> Render for ColumnChooser<H> {
             .on_action(cx.listener(Self::on_close))
             .flex()
             .flex_col()
+            .min_h_0()
             .gap_3()
             .child(
                 div()
@@ -157,6 +180,7 @@ impl<H: ColumnHost> Render for ColumnChooser<H> {
                     .on_key_down(cx.listener(Self::on_key_down))
                     .flex()
                     .flex_col()
+                    .min_h_0()
                     .max_h(px(COLUMN_CHOOSER_LIST_HEIGHT))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)

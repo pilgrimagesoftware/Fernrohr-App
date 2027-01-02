@@ -173,8 +173,8 @@ Message and Controlled By, join it once one of its objects needs them.
 | Pick a column | <kbd>↑</kbd> <kbd>↓</kbd> | Click its row |
 | Show or hide it | <kbd>Space</kbd> | Click its checkbox |
 | Move it earlier or later | <kbd>⌥↑</kbd> <kbd>⌥↓</kbd> | **Move Up** and **Move Down**, or drag its header in the list |
-| Go back to the default columns | <kbd>R</kbd> | **Reset** |
-| Close | <kbd>Esc</kbd> | **Done** |
+| Go back to the default columns | <kbd>R</kbd> | **Reset to Defaults** |
+| Close | <kbd>Esc</kbd> or <kbd>Enter</kbd> | **Done** |
 
 Each change shows in the list at once. The choice belongs to the kind: hide
 Node in one Pods list and it's hidden in the Pods lists of every context and

@@ -17,7 +17,7 @@ use gpui_kit::base::actions::{SelectDown, SelectUp};
 use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FocusHandle, KeyDownEvent, ScrollHandle, SharedString,
-    Window, px,
+    Styled as _, Window, px,
 };
 use std::rc::Rc;
 
@@ -39,7 +39,9 @@ pub(super) fn open<H: ColumnHost>(host: Entity<H>, window: &mut Window, cx: &mut
         dialog
             .title(title.clone())
             .w(px(COLUMN_CHOOSER_WIDTH))
-            .content(move |content, _, _| content.child(chooser.clone()))
+            // The content gives way in a short window, and in it the list,
+            // which scrolls: the buttons below stay in the dialog.
+            .content(move |content, _, _| content.flex_1().min_h_0().child(chooser.clone()))
     });
     focus.focus(window, cx);
 }

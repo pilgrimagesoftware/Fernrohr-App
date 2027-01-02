@@ -16,6 +16,21 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Bounds, ElementId, Modifiers, Pixels, SharedString, TestAppContext};
 
+/// The chooser's buttons, left to right.
+const BUTTONS: [&str; 4] = [
+    selectors::MOVE_UP,
+    selectors::MOVE_DOWN,
+    selectors::RESET,
+    selectors::DONE,
+];
+
+fn set_text_scale(cx: &mut TestAppContext, scale: f32) {
+    cx.update(|cx| {
+        let size = crate::consts::DEFAULT_FONT_SIZE * scale;
+        gpui_kit::component::Theme::global_mut(cx).font_size = gpui_kit::px(size);
+    });
+}
+
 impl Shell {
     fn chooser_open(&mut self) -> bool {
         self.vcx.update(|window, cx| window.has_active_dialog(cx))
@@ -278,13 +293,7 @@ async fn the_buttons_fit_below_the_list(cx: &mut TestAppContext) {
     shell.open_by_key();
     let buttons = shell.vcx.update(|window, cx| {
         window.render_frame(cx);
-        let ids = [
-            selectors::MOVE_UP,
-            selectors::MOVE_DOWN,
-            selectors::RESET,
-            selectors::DONE,
-        ];
-        ids.map(|id| window.find(id).bounds())
+        BUTTONS.map(|id| window.find(id).bounds())
     });
     let list = shell
         .vcx
@@ -306,10 +315,7 @@ async fn the_buttons_fit_below_the_list(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn the_list_scrolls_to_the_cursor(cx: &mut TestAppContext) {
     start(cx);
-    cx.update(|cx| {
-        let size = crate::consts::DEFAULT_FONT_SIZE * 1.5;
-        gpui_kit::component::Theme::global_mut(cx).font_size = gpui_kit::px(size);
-    });
+    set_text_scale(cx, 1.5);
     let mut shell = listing(cx, PODS, A);
     shell
         .vcx
@@ -334,6 +340,78 @@ async fn the_list_scrolls_to_the_cursor(cx: &mut TestAppContext) {
             "back to {column}: {row:?} in {list:?}"
         );
     }
+}
+
+/// However large the text and small the window, the list gives way: every
+/// button stays in the dialog, a row still shows, and a click on Done closes.
+#[gpui_kit::test]
+async fn the_buttons_stay_in_reach_at_every_size(cx: &mut TestAppContext) {
+    start(cx);
+    let min = crate::ui::picker::MIN_WINDOW_SIZE;
+    for scale in [1.0, 1.25, 1.5] {
+        set_text_scale(cx, scale);
+        for list in LISTS {
+            for height in [f32::from(min.height), 700., 768.] {
+                let at = format!("{list:?}, text x{scale}, {height} px high");
+                let mut shell = listing(cx, list, A);
+                let window = gpui_kit::size(min.width, gpui_kit::px(height));
+                shell.vcx.simulate_resize(window);
+                let first = shell.columns(list, A).swap_remove(0);
+                shell.open_by_key();
+                // Past the opening animation.
+                let second = std::time::Duration::from_secs(1);
+                shell.vcx.executor().advance_clock(second);
+                shell.vcx.run_until_parked();
+                let (row, around) = shell.row_in_list(&first);
+                assert!(row.bottom() <= around.bottom(), "{at}: {row:?}");
+                let dialog = shell.vcx.debug_bounds("dialog-0").expect("a dialog");
+                let screen = Bounds::new(Default::default(), window);
+                for button in BUTTONS {
+                    let button = shell.vcx.update(|window, _| window.find(button).bounds());
+                    for around in [dialog, screen] {
+                        assert!(
+                            around.contains(&button.origin)
+                                && around.contains(&button.bottom_right()),
+                            "{at}: {button:?} in {around:?}"
+                        );
+                    }
+                }
+                shell.click(selectors::DONE);
+                assert!(!shell.chooser_open(), "{at}: Done closes it");
+            }
+        }
+    }
+}
+
+/// A mouse click on a button hands focus back to the list, wherever Tab had
+/// taken it, so the list's keys work. A button pressed by key keeps focus.
+#[gpui_kit::test]
+async fn a_clicked_button_returns_focus_to_the_list(cx: &mut TestAppContext) {
+    start(cx);
+    for button in [selectors::MOVE_UP, selectors::MOVE_DOWN, selectors::RESET] {
+        let mut shell = listing(cx, PODS, A);
+        let columns = shell.columns(PODS, A);
+        shell.open_by_key();
+        shell.press("down down tab");
+        shell.click(button);
+        let now = shell.columns(PODS, A);
+        let cursor = now.iter().position(|column| *column == columns[2]);
+        let next = &now[cursor.expect("still shown") + 1];
+        shell.press("down space");
+        assert_eq!(shell.columns(PODS, A), without(&now, next), "{button}");
+        shell.press("r escape");
+    }
+
+    let mut shell = listing(cx, PODS, A);
+    shell.open_by_key();
+    shell.press("down down tab");
+    key_down(&mut shell.vcx, "space", false);
+    key_up(&mut shell.vcx, "space");
+    let focused = shell.vcx.update(|window, cx| {
+        window.render_frame(cx);
+        window.find(selectors::MOVE_UP).focused()
+    });
+    assert_eq!(focused, Some(true), "Space on Move Up leaves focus there");
 }
 
 /// Holding Space flips the column once, however long it repeats; a new press

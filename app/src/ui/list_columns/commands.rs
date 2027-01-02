@@ -27,7 +27,7 @@ pub(crate) const CHOOSER_LIST_KEY_CONTEXT: &str = "ColumnChooserList";
 pub(crate) fn register_commands(registry: &mut CommandRegistry) {
     registry.register(Command {
         id: "list.choose_columns",
-        title: "Choose Columns…",
+        title: "List: Choose Columns…",
         default_binding: "v",
         context: Some(PANEL_COMMAND_CONTEXT),
         action: Box::new(ChooseColumns),

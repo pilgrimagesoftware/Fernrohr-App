@@ -256,7 +256,7 @@ This list matches the commands registered in `app/src/command.rs`.
 | Sort by Next Column | <kbd>⇧.</kbd> | `SortableList && !Input` | — | `list.sort_next_column` |
 | Sort by Previous Column | <kbd>⇧,</kbd> | `SortableList && !Input` | — | `list.sort_previous_column` |
 | Cycle Sort | <kbd>O</kbd> | `SortableList && !Input` | — | `list.cycle_sort` |
-| Choose Columns… | <kbd>V</kbd> | `ColumnedList && !Input` | — | `list.choose_columns` |
+| List: Choose Columns… | <kbd>V</kbd> | `ColumnedList && !Input` | — | `list.choose_columns` |
 
 ### Column chooser
 
