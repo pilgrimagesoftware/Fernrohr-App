@@ -8,7 +8,9 @@
 //!   the dialog, not from when it opened - bringing a hidden or minimised app
 //!   forward can take longer than the delay - and starts again whenever the
 //!   window stops being active or focus leaves the dialog.
-//! - Until then, a click on a confirm button does nothing.
+//! - Until then, a click on a confirm button does nothing, and neither does one
+//!   whose press came before: the button has to go down, as well as up, once
+//!   the dialog has armed (App#612).
 //! - Until then, a confirm key (Enter, Space, the confirm shortcuts) does
 //!   nothing, and it must be let go before any confirm key counts: a key held
 //!   down from before the dialog, auto-repeating, never answers it - not
@@ -23,7 +25,10 @@ use super::fresh_key::FreshKey;
 use super::{Alternate, Confirmation, Detail, Handler, show};
 use crate::consts::APPROVAL_ARMING_DELAY;
 use gpui_kit::component::dialog::DialogId;
-use gpui_kit::{Action, App, KeyDownEvent, Subscription, Window};
+use gpui_kit::{
+    Action, App, ClickEvent, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point,
+    Subscription, Window,
+};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Instant;
@@ -51,6 +56,10 @@ struct Gate {
     /// The key last pressed in the dialog's window, heard before any binding
     /// acts on it: a confirm action doesn't say which key it came from.
     last_pressed: RefCell<Option<String>>,
+    /// Where the left button last went down on the buttons, if the dialog had
+    /// armed by then and has stayed in front of the user since: the one press
+    /// whose click may answer.
+    armed_press: Cell<Option<Point<Pixels>>>,
     /// Hears [`Self::last_pressed`]; dropped with the dialog.
     _keystrokes: RefCell<Option<Subscription>>,
 }
@@ -102,14 +111,36 @@ impl Arming {
             (true, None) => gate
                 .attended_since
                 .set(Some(cx.background_executor().now())),
-            (false, Some(_)) => gate.attended_since.set(None),
+            (false, Some(_)) => {
+                gate.attended_since.set(None);
+                gate.armed_press.set(None);
+            }
             (true, Some(_)) | (false, None) => {}
         }
     }
 
-    /// Whether a mouse click on a confirm button counts.
-    fn click_ready(&self, cx: &App) -> bool {
-        self.gate.as_ref().is_none_or(|gate| gate.delay_passed(cx))
+    /// A mouse button went down on the dialog's buttons, heard before the
+    /// button under it. Each left press replaces the one before.
+    pub(super) fn mouse_pressed(&self, event: &MouseDownEvent, cx: &App) {
+        if let Some(gate) = &self.gate
+            && event.button == MouseButton::Left
+        {
+            let armed = gate.delay_passed(cx);
+            gate.armed_press.set(armed.then_some(event.position));
+        }
+    }
+
+    /// Whether a click on a confirm button that no key made counts: both its
+    /// press and its release came once the dialog had armed. A screen reader's
+    /// press is a mouse press and release at once, so it only has to wait.
+    fn click_ready(&self, event: &ClickEvent, cx: &App) -> bool {
+        let Some(gate) = &self.gate else { return true };
+        let pressed = gate.armed_press.take();
+        // GPUI makes no touch clicks on the desktop; one has no press to check.
+        let ClickEvent::Mouse(click) = event else {
+            return false;
+        };
+        pressed == Some(click.down.position) && gate.delay_passed(cx)
     }
 
     /// Whether a confirm key counts. One that doesn't, because the dialog
@@ -138,11 +169,11 @@ impl Arming {
 
     /// Whether a click on a confirm button answers: a press of the focused
     /// button with Space or Enter is a confirm key, a mouse click a click.
-    pub(super) fn answers(&self, event: &gpui_kit::ClickEvent, cx: &App) -> bool {
+    pub(super) fn answers(&self, event: &ClickEvent, cx: &App) -> bool {
         if event.is_keyboard() {
             self.key_ready(cx)
         } else {
-            self.click_ready(cx)
+            self.click_ready(event, cx)
         }
     }
 

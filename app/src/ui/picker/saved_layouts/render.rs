@@ -230,7 +230,7 @@ fn row(
 /// `&&`/`!` support at all - passing it a predicate string sends its
 /// recursive-descent parser into a non-terminating loop on the first
 /// unrecognized character, which overflows the stack rather than returning
-/// an error (gpui-pre#0.3.7's `parse_expr`, which keeps recursing on an
+/// an error (gpui 0.3.0's `parse_expr`, which keeps recursing on an
 /// unchanged remainder once it reads an empty identifier). The hint row is
 /// drawn whenever the picker itself is on screen, never while its rename
 /// field has focus and `!Input` would matter, so the plain context is exactly

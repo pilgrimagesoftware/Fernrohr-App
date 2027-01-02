@@ -253,7 +253,7 @@ fn show(
         arming.attend(attending, cx);
         // One each: every handler below outlives this frame.
         let (ok_armed, shortcut_armed) = (arming.clone(), arming.clone());
-        let (key_down, key_up) = (arming.clone(), arming.clone());
+        let (key_down, key_up, mouse_down) = (arming.clone(), arming.clone(), arming.clone());
         let (alt_key_armed, alt_enter_armed, alt_click_armed) =
             (arming.clone(), arming.clone(), arming.clone());
         let (enter_armed, click_armed) = (arming.clone(), arming.clone());
@@ -314,6 +314,9 @@ fn show(
                         .capture_key_down(move |event, window, cx| {
                             key_down.key_pressed(event, window, cx);
                             enter_runs_confirm(event, window, cx);
+                        })
+                        .capture_any_mouse_down(move |event, _, cx| {
+                            mouse_down.mouse_pressed(event, cx);
                         })
                         .capture_key_up(move |event, _, cx| {
                             let (key_up, key) = (key_up.clone(), event.keystroke.key.clone());
