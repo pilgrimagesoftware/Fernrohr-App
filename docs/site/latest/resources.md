@@ -165,7 +165,8 @@ to choose which columns it shows and in what order. **Choose Columns…** is als
 in the command palette and the View menu. It works in object lists, the Pods
 list, the Helm releases list and the events browser.
 
-The dialog lists every column the kind has, in order:
+The dialog lists every column the list has now, in order. Some, such as Ready,
+Message and Controlled By, join it once one of its objects needs them.
 
 | Action | Keyboard | Mouse |
 | --- | --- | --- |
